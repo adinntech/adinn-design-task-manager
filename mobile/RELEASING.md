@@ -7,45 +7,64 @@ which passes straight through. If the server can't be reached the app is never b
 
 "Build" = the number after `+` in `mobile/pubspec.yaml` (`version: 1.0.0+1` → build `1`).
 
-## Steps
+## Automatic release (normal way)
 
-1. Bump the version in `mobile/pubspec.yaml`, e.g. `version: 1.1.0+2`.
-2. Build the APK with the script (checks, then builds signed with the release key and pointed at the live server):
-   `cd mobile && .	ooluild_release.ps1 -ApiUrl https://<live-server>/api/v1`
-   (output: `mobile/build/app/outputs/flutter-apk/app-release.apk`). A plain `flutter build apk --release` is refused without
-   `android/key.properties`, and without `--dart-define=API_BASE_URL=...` it would point at the emulator's localhost.
-3. Publish the APK on the server: `php artisan app:publish-apk mobile/build/app/outputs/flutter-apk/app-release.apk`.
-   BD and Designers then download it from **Get the app** in the web top bar (`/app/download`, sign-in required) once
-   `APP_DOWNLOAD_ENABLED=true` is set in the server `.env` (it is **off by default**: while the app is only being tested,
-   leave it off and hand the APK file to testers directly).
-   (Or host it elsewhere and set `APP_APK_URL`; the button then sends them to that link.)
-4. On the server `.env`:
-   ```
-   APP_LATEST_BUILD=2
-   APP_LATEST_VERSION=1.1.0
-   APP_APK_URL=https://<host>/path/adinn-tasks.apk   # what the app's Update screen opens (needs a direct, public link)
-   APP_UPDATE_NOTES="What changed, shown on the update screen"
-   APP_MIN_BUILD=2        # raise this to FORCE everyone; leave the old value for an optional update
-   ```
-   then `php artisan config:clear` (or `config:cache`).
+Push app changes to the live branch `laravel-srinivashan-open-AI`. If the push changes anything under `mobile/`,
+GitHub Actions (`.github/workflows/mobile-release.yml`) does everything:
 
-5. Tell every phone: `php artisan app:announce-update` (add `--dry-run` first to see how many users would be notified).
-   Each phone gets an **Update available** push; tapping it opens the app, which re-checks the release and shows the
-   Update screen (or the small bar, if the update is optional).
+1. `flutter analyze` + `flutter test`, then builds the signed release APK (version name from `pubspec.yaml`,
+   build number = `100 + workflow run number`, so it only ever goes up).
+2. Refuses to continue unless the APK is signed with the expected release key.
+3. Uploads it to `POST /api/v1/internal/app-release` (secret token). The server checks the file, saves it in
+   `public/downloads/`, makes it the current release with `min_build = build` (**every release is a forced update**),
+   and sends the **Update available** push once.
+4. Checks `/api/v1/app-update` now shows the new build. The APK is also kept as a workflow artifact for 90 days.
 
-After a phone installs the new APK, the first launch shows a one-time **What's new** card with `APP_UPDATE_NOTES`
-(a brand-new install shows nothing). Keep the notes short and written for users.
+Notes for the update screen come from the first line of the commit message: write it for users.
+Add `[skip release]` to a commit message to push `mobile/` changes without releasing. Web-only pushes never build the app.
+Dry run: Actions > Mobile release > Run workflow (leave "dry run" ticked) builds and verifies without publishing.
 
-| Setting | Effect on phones below it |
+### Emergency: a bad release is blocking everyone
+
+On the server: `php artisan app:release --min-build=0` frees every phone immediately (no cache clearing needed).
+Then push a fixed version. `php artisan app:release` alone shows what is published.
+
+### One-time setup
+
+GitHub repo, Settings > Secrets and variables > Actions:
+
+| Secret | Value |
 |---|---|
-| `APP_MIN_BUILD` | Frozen behind the Update screen |
-| `APP_LATEST_BUILD` (≥ their build, ≤ min) | Small dismissible "Update available" bar |
-| `APP_MIN_BUILD=0` | Nothing is ever forced |
+| `ANDROID_KEYSTORE_BASE64` | base64 of `mobile/android/app/adinn-release.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("adinn-release.jks"))`) |
+| `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS` | from `mobile/android/key.properties` (alias `adinn`) |
+| `API_BASE_URL` | `https://adinntech.in/design-workflow/api/v1` |
+| `RELEASE_URL` | `https://adinntech.in/design-workflow/api/v1/internal/app-release` |
+| `RELEASE_TOKEN` | a long random string (you choose it) |
+| `RELEASE_CERT_SHA256` | `4d3ad2b24409db26294bef149f5334467ad31153e39f51575b9de2fbcbf93113` |
+
+Server `.env`: `RELEASE_UPLOAD_TOKEN=<same value as RELEASE_TOKEN>` (without it the endpoint does not exist).
+Also: `public/downloads/` must be writable by the web user; PHP `upload_max_filesize` and `post_max_size` must be at least 100M
+(and any proxy body limit too, the APK is about 65 MB); FCM credentials (`FCM_CREDENTIALS`) must be set for the push.
+
+## Manual release (fallback)
+
+Build with `mobile/tool/build_release.ps1 -ApiUrl https://<live-server>/api/v1`, put the APK where phones can download it,
+then set `APP_LATEST_BUILD`, `APP_LATEST_VERSION`, `APP_APK_URL`, `APP_UPDATE_NOTES`, `APP_MIN_BUILD` in the server `.env`
+and run `php artisan app:announce-update` (`--dry-run` first). Values stored by the pipeline take priority over `.env`.
+
+After a phone installs the new APK, the first launch shows a one-time **What's new** card with the notes
+(a brand-new install shows nothing).
+
+| Value | Effect on phones below it |
+|---|---|
+| `min_build` | Frozen behind the Update screen |
+| `latest_build` (>= their build, <= min) | Small dismissible "Update available" bar |
+| `min_build = 0` | Nothing is ever forced |
 
 ## Notes
 
 - First install on a phone: Android asks to allow "Install unknown apps" for the browser that downloads the APK.
-- The update only works for builds that already contain this feature — phones on older builds must be updated by hand once.
+- The update only works for builds that already contain this feature; phones on older builds must be updated by hand once.
 - Always sign release APKs with the same key, or Android will refuse to install over the old app.
 
 ## Signing key (read this once)
