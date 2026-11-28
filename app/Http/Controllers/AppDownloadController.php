@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * "Get the app": a signed-in BD or Designer downloads the Android APK straight from here.
- *
+ * test
  * The APK is the file published with `php artisan app:publish-apk <path>` (stored on the server, so it downloads
  * as a file with the right type). It is off until APP_DOWNLOAD_ENABLED=true. If none has been published but APP_APK_URL is set, the user is sent to that link
  * instead, so the button also works for an APK hosted elsewhere.
