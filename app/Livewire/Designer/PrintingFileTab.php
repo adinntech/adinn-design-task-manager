@@ -55,7 +55,7 @@ class PrintingFileTab extends Component
     /** @var array<int, array{id:int,name:string,mail:string}> */
     public array $ccResults = [];
 
-    /** @var array<int, array{name:string,mail:string}> */
+    /** @var array<int, array{name:string,mail:string}> **/
     public array $toRecipients = [];
 
     /** @var array<int, array{name:string,mail:string}> */

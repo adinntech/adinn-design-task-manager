@@ -79,6 +79,14 @@ class DesignTaskStatusService
                 ]);
             }
 
+            // prepare_printing_file may only be left by an actual Printing File
+            // mail send — never by kanban drag, detail button or mobile API.
+            if ($fromStatus === 'prepare_printing_file' && $source !== 'printing_file_mail') {
+                throw ValidationException::withMessages([
+                    'status' => 'Send the Printing File mail to complete this task.',
+                ]);
+            }
+
             if (! $this->designerCanMove($fromStatus, $targetStatus)) {
                 throw ValidationException::withMessages([
                     'status' => 'This status movement is not permitted for the Designer.',
