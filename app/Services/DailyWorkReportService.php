@@ -69,7 +69,7 @@ class DailyWorkReportService
             'pending_bd_approval' => 'New Task Requests',
             'draft' => 'Drafts',
         ] + collect(['assigned_tasks', 'review_analysis', 'need_clarification', 'yet_to_start', 'in_progress',
-            'waiting_confirmation', 'rework', 'prepare_printing_file', 'completed'])
+            'waiting_confirmation', 'rework', 'completed'])
             ->mapWithKeys(fn ($key) => [$key => $labels[$key]])
             ->all();
     }

@@ -28,11 +28,6 @@
 
     .adm-tab-pending{width:7px;height:7px;border-radius:50%;background:#f59e0b;flex:0 0 auto;animation:adm-tab-pulse 1.8s ease-out infinite}
     @keyframes adm-tab-pulse{0%{box-shadow:0 0 0 0 rgba(245,158,11,.55)}70%{box-shadow:0 0 0 6px rgba(245,158,11,0)}100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}}
-    .adm-pf-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 2px;border-top:1px solid #eef1f5}.adm-pf-row:first-child{border-top:0;padding-top:2px}.adm-pf-subject{font-size:11px;font-weight:850;color:#101828;overflow-wrap:anywhere}.adm-pf-meta{margin-top:4px;font-size:9px;color:#667085}
-    .adm-pf-backdrop{position:fixed;inset:0;z-index:90;background:rgba(16,24,40,.5);display:flex;align-items:center;justify-content:center;padding:16px}.adm-pf-modal{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:560px;max-height:85vh;overflow-y:auto;box-shadow:0 24px 60px rgba(16,24,40,.25)}.adm-pf-modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.adm-pf-close{border:0;background:#f2f4f7;color:#475467;width:28px;height:28px;border-radius:8px;font-size:16px;line-height:1;cursor:pointer}
-    .adm-pf-field{font-size:10px;line-height:1.55;color:#344054;margin-top:7px;overflow-wrap:anywhere}.adm-pf-field strong{color:#101828}.adm-pf-body{margin-top:10px;padding:10px 12px;border:1px solid #eaecf0;border-radius:9px;background:#f9fafb;font-size:10px;line-height:1.6;color:#344054;white-space:pre-wrap;overflow-wrap:anywhere}.adm-pf-link{color:#1d4ed8;text-decoration:none;word-break:break-all}.adm-pf-link:hover{text-decoration:underline}
-    .adm-pf-attachments{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.adm-pf-att{display:flex;align-items:center;gap:8px;border:1px solid #e4e7ec;border-radius:9px;padding:6px 8px;width:230px;max-width:100%}.adm-pf-thumb{width:44px;height:44px;border-radius:6px;object-fit:cover;cursor:zoom-in;flex:0 0 auto;border:0;padding:0;background:#f5f7fa}.adm-pf-thumb img{width:100%;height:100%;object-fit:cover;border-radius:6px;display:block}.adm-pf-icon{width:44px;height:44px;border-radius:6px;background:#f5f7fa;display:grid;place-items:center;font-size:9px;font-weight:900;color:#667085;flex:0 0 auto}.adm-pf-att-meta{flex:1;min-width:0}.adm-pf-att-name{font-size:10px;font-weight:750;color:#344054;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.adm-pf-att-size{font-size:9px;color:#667085;margin-top:2px}.adm-pf-download{flex:0 0 auto;color:#2970ff;text-decoration:none;font-size:15px;padding:4px}
-    .adm-pf-lightbox{position:fixed;inset:0;z-index:95;background:rgba(16,24,40,.8);display:flex;align-items:center;justify-content:center;padding:20px}.adm-pf-lightbox-inner{display:flex;flex-direction:column;gap:10px;max-width:92vw;max-height:92vh}.adm-pf-lightbox-head{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff;font-size:11px;font-weight:750}.adm-pf-lightbox-head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.adm-pf-lightbox img{max-width:92vw;max-height:80vh;object-fit:contain;border-radius:6px}
     @media (prefers-reduced-motion: reduce){.adm-tab-pending{animation:none}}
 </style>
 
@@ -72,11 +67,11 @@
         @php
             $eodPending = $eodRecords->isEmpty();
             $ratingPending = ! $taskRating;
-            $printingPending = $printingFileMails->isEmpty();
+            $operationsPending = ! $task->operations_status;
         @endphp
         <button class="bd-detail-tab" :class="{active:tab==='eod'}" @click="tab='eod'">Progress Updates @if($eodPending)<span class="adm-tab-pending" title="Not submitted yet"></span>@endif</button>
         <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings @if($ratingPending)<span class="adm-tab-pending" title="Not submitted yet"></span>@endif</button>
-        <button class="bd-detail-tab" :class="{active:tab==='printing'}" @click="tab='printing'">Printing File @if($printingPending)<span class="adm-tab-pending" title="Not submitted yet"></span>@endif</button>
+        <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">Operations @if($task->operations_status)<span class="bd-tab-count">1</span>@endif</button>
     </div>
 
     <section class="bd-tab-panel" x-show="tab==='overview'">
@@ -357,117 +352,9 @@
         @endif
     </div></div></section>
 
-    {{-- Printing File — read-only mail history for admin (no Resend / Send New Mail / edit). --}}
-    <section class="bd-tab-panel" x-show="tab==='printing'" x-cloak
-        x-data="{ openMail: null, previewSrc: null, previewName: '' }"
-        @keydown.escape.window="if (previewSrc) { previewSrc = null } else { openMail = null }">
-        <div class="panel">
-            <div class="panel-header">
-                <div><div class="panel-title">Printing File</div><div style="font-size:9px;color:#667085;margin-top:3px">Printing file mails sent by the Designer (read-only).</div></div>
-                @unless($printingPending)<span class="bd-tab-count">{{ $printingFileMails->count() }}</span>@endunless
-            </div>
-            <div class="panel-body">
-                @if($printingPending)
-                    @include('admin.tasks.partials.pending-submission', [
-                        'title' => 'Printing file not submitted yet',
-                        'message' => 'The Designer has not sent a printing file mail for this task. The mail history will appear here once the first mail is sent.',
-                        'role' => 'designer',
-                    ])
-                @else
-                    <div style="font-size:11px;font-weight:800;color:#344054;letter-spacing:.02em;text-transform:uppercase;margin-bottom:8px">Mail History</div>
-                    @foreach($printingFileMails as $mail)
-                        <div class="adm-pf-row">
-                            <div style="min-width:0">
-                                <div class="adm-pf-subject">{{ $mail->subject ?: '(No subject)' }}</div>
-                                <div class="adm-pf-meta">{{ $mail->sent_at?->format('d M Y') }} • {{ $mail->sent_at?->format('h:i A') }} · Sent by {{ $mail->sender?->name ?? $mail->sender?->email ?? 'Designer' }}</div>
-                            </div>
-                            <button type="button" class="btn btn-secondary" @click="openMail = {{ $mail->id }}">View Mail Details</button>
-                        </div>
-                    @endforeach
-                @endif
-            </div>
-        </div>
-
-        @php
-            $pfRecipientList = fn ($list) => collect($list ?? [])
-                ->map(fn ($r) => is_array($r)
-                    ? (($r['name'] ?? '') !== '' && ($r['name'] ?? '') !== ($r['mail'] ?? '') ? $r['name'].' <'.($r['mail'] ?? '').'>' : ($r['mail'] ?? $r['name'] ?? ''))
-                    : (string) $r)
-                ->filter()
-                ->implode(', ');
-            $pfImageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'];
-        @endphp
-        @foreach($printingFileMails as $mail)
-            @php
-                // Old single-link rows never had transfer_urls — fall back to transfer_url.
-                $pfLinks = $mail->transfer_urls ?: array_values(array_filter([$mail->transfer_url]));
-                $pfTo = $pfRecipientList($mail->to_recipients);
-                $pfCc = $pfRecipientList($mail->cc_recipients);
-            @endphp
-            <div class="adm-pf-backdrop" x-show="openMail === {{ $mail->id }}" x-cloak @click.self="openMail = null" role="dialog" aria-modal="true" aria-label="Mail details">
-                <div class="adm-pf-modal">
-                    <div class="adm-pf-modal-head">
-                        <div class="panel-title">Mail Details</div>
-                        <button type="button" class="adm-pf-close" @click="openMail = null" aria-label="Close">&times;</button>
-                    </div>
-                    @if($pfTo !== '')<div class="adm-pf-field"><strong>To:</strong> {{ $pfTo }}</div>@endif
-                    @if($pfCc !== '')<div class="adm-pf-field"><strong>CC:</strong> {{ $pfCc }}</div>@endif
-                    <div class="adm-pf-field"><strong>Subject:</strong> {{ $mail->subject }}</div>
-                    @if(filled($mail->body))<div class="adm-pf-body">{{ $mail->body }}</div>@endif
-
-                    @if(! empty($pfLinks))
-                        <div class="adm-pf-field"><strong>WeTransfer:</strong></div>
-                        @foreach($pfLinks as $pfLink)
-                            <div class="adm-pf-field" style="margin-top:2px"><a class="adm-pf-link" href="{{ $pfLink }}" target="_blank" rel="noopener">{{ $pfLink }}</a></div>
-                        @endforeach
-                    @endif
-
-                    <div class="adm-pf-field"><strong>Attachments:</strong></div>
-                    @if(empty($mail->attachments))
-                        <div style="font-size:9px;color:#98a2b3;margin-top:4px">No attachments</div>
-                    @else
-                        <div class="adm-pf-attachments">
-                            @foreach($mail->attachments as $attachment)
-                                @php
-                                    $pfUrl = is_array($attachment) ? ($attachment['url'] ?? '') : (string) $attachment;
-                                    $pfName = is_array($attachment) ? ($attachment['name'] ?? basename($pfUrl)) : basename($pfUrl);
-                                    $pfExt = strtolower(pathinfo($pfName, PATHINFO_EXTENSION));
-                                    $pfSize = is_array($attachment) && ! empty($attachment['size_bytes']) ? number_format($attachment['size_bytes'] / 1048576, 1).' MB' : '';
-                                @endphp
-                                <div class="adm-pf-att">
-                                    @if(in_array($pfExt, $pfImageExts, true) && $pfUrl !== '')
-                                        <button type="button" class="adm-pf-thumb" @click="previewSrc = @js($pfUrl); previewName = @js($pfName)" aria-label="Preview {{ $pfName }}"><img src="{{ $pfUrl }}" alt="{{ $pfName }}" loading="lazy"></button>
-                                    @else
-                                        <div class="adm-pf-icon">{{ $pfExt !== '' ? strtoupper(\Illuminate\Support\Str::limit($pfExt, 4, '')) : 'FILE' }}</div>
-                                    @endif
-                                    <div class="adm-pf-att-meta">
-                                        <div class="adm-pf-att-name" title="{{ $pfName }}">{{ $pfName }}</div>
-                                        @if($pfSize)<div class="adm-pf-att-size">{{ $pfSize }}</div>@endif
-                                    </div>
-                                    @if($pfUrl !== '')<a class="adm-pf-download" href="{{ $pfUrl }}" download="{{ $pfName }}" target="_blank" rel="noopener" title="Download">⬇</a>@endif
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    <div class="adm-pf-field" style="margin-top:12px;color:#667085">Sent by {{ $mail->sender?->name ?? $mail->sender?->email ?? 'Designer' }} · {{ $mail->sent_at?->format('d M Y') }} • {{ $mail->sent_at?->format('h:i A') }}</div>
-                    <button type="button" class="btn btn-secondary" style="margin-top:14px" @click="openMail = null">Close</button>
-                </div>
-            </div>
-        @endforeach
-
-        <div class="adm-pf-lightbox" x-show="previewSrc" x-cloak @click.self="previewSrc = null">
-            <div class="adm-pf-lightbox-inner">
-                <div class="adm-pf-lightbox-head">
-                    <span x-text="previewName"></span>
-                    <span style="display:flex;gap:8px;flex:0 0 auto">
-                        <a class="btn btn-secondary" :href="previewSrc" :download="previewName" target="_blank" rel="noopener">Download</a>
-                        <button type="button" class="btn btn-secondary" @click="previewSrc = null">Close</button>
-                    </span>
-                </div>
-                <img :src="previewSrc" :alt="previewName">
-            </div>
-        </div>
+    {{-- Operations — handover status and WeTransfer artwork links (admin may manage links). --}}
+    <section class="bd-tab-panel" x-show="tab==='operations'" x-cloak>
+        @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => true])
     </section>
 </div>
 

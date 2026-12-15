@@ -174,6 +174,7 @@ class TaskKanban extends Component
             'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo,
             'overdue' => $isOverdue,
+            'includeOperations' => true,
         ];
     }
 

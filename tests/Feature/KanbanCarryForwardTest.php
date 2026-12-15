@@ -106,7 +106,7 @@ class KanbanCarryForwardTest extends TestCase
     {
         return collect([
             'assigned_tasks', 'review_analysis', 'need_clarification', 'yet_to_start',
-            'in_progress', 'waiting_confirmation', 'rework', 'prepare_printing_file',
+            'in_progress', 'waiting_confirmation', 'rework',
         ])->mapWithKeys(fn ($s) => [$s => [$s]])->all();
     }
 
@@ -122,7 +122,7 @@ class KanbanCarryForwardTest extends TestCase
 
     public function test_task_from_two_months_ago_still_open_stays_visible(): void
     {
-        $task = $this->makeTask('prepare_printing_file', now()->subMonthsNoOverflow(2)->startOfMonth()->addDay());
+        $task = $this->makeTask('rework', now()->subMonthsNoOverflow(2)->startOfMonth()->addDay());
 
         $this->assertContains($task->id, $this->boardIds(['designerId' => (string) $this->designer->id]));
     }
@@ -158,9 +158,9 @@ class KanbanCarryForwardTest extends TestCase
         $this->assertNotContains($older->id, $ids);
     }
 
-    public function test_designer_and_bd_kanbans_render_previous_month_printing_task(): void
+    public function test_designer_and_bd_kanbans_render_previous_month_open_task(): void
     {
-        $task = $this->makeTask('prepare_printing_file', now()->subMonthNoOverflow()->endOfMonth()->subHour());
+        $task = $this->makeTask('rework', now()->subMonthNoOverflow()->endOfMonth()->subHour());
 
         Livewire::actingAs($this->designer)->test(DesignerTaskKanban::class)
             ->assertSee($task->task_id)

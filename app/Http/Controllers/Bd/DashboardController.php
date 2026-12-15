@@ -451,7 +451,9 @@ class DashboardController extends Controller
             'swapped' => $approvedInMonthFor('swap'),
             'rework_tasks' => $scopedTasks->where('status', 'rework')->count(),
             'pending_reviews' => $scopedTasks->where('status', 'waiting_confirmation')->count(),
-            'prepare_printing_file' => $scopedTasks->where('status', 'prepare_printing_file')->count(),
+            'operations' => $scopedTasks->where('operations_status', 'received')->count(),
+            // Legacy key kept for the mobile app (reads 'prepare_printing_file'); same count as 'operations'.
+            'prepare_printing_file' => $scopedTasks->where('operations_status', 'received')->count(),
             'clarification_tickets' => $scopedTasks->where('status', 'need_clarification')->count(),
             // Designer-created tasks awaiting THIS BD's confirmation decision —
             // uses the unscoped $tasks (not the month-filtered $scopedTasks) so

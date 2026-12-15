@@ -51,6 +51,17 @@ class DesignerBoardService
 
         $tasks = $visibleOwnTasks->concat($this->selfDeclinedTasks($designer, $filters))->concat($ownPendingConfirmations);
 
+        // Web My Tasks only: tickets BD handed over to Operations sit in their own always-visible column,
+        // before Completed, until this Designer submits the link. Not period-scoped — they stay until submitted.
+        // (The mobile API board does not pass this flag, so its columns are unchanged.)
+        if (! empty($filters['includeOperations'])) {
+            $statuses = $this->withOperationsColumn($statuses);
+            // The shared board query is period-scoped and already returns some Operations tickets; replace them
+            // with the always-visible set so each ticket appears exactly once.
+            $tasks = $tasks->reject(fn (DesignTask $t) => $t->status === DesignTask::STATUS_OPERATIONS)
+                ->concat($this->operationsTasks($designer, $filters));
+        }
+
         return [
             'statuses' => $statuses,
             'tasks' => $tasks,
@@ -67,6 +78,42 @@ class DesignerBoardService
                 'completed' => $ownTasks->where('status', 'completed')->count(),
             ],
         ];
+    }
+
+    /** Inserts the Operations column immediately before Completed (end of the pipeline). */
+    private function withOperationsColumn(array $statuses): array
+    {
+        $result = [];
+
+        foreach ($statuses as $key => $label) {
+            if ($key === 'completed') {
+                $result[DesignTask::STATUS_OPERATIONS] = 'Operations';
+            }
+            $result[$key] = $label;
+        }
+
+        return array_key_exists(DesignTask::STATUS_OPERATIONS, $result) ? $result : $result + [DesignTask::STATUS_OPERATIONS => 'Operations'];
+    }
+
+    /** This Designer's own tickets still with Operations (status=operations, operations_status=received). */
+    private function operationsTasks(User $designer, array $filters): Collection
+    {
+        $search = trim((string) ($filters['search'] ?? ''));
+        $vertical = (string) ($filters['vertical'] ?? '');
+        $priority = (string) ($filters['priority'] ?? '');
+        $bdId = (string) ($filters['bdId'] ?? '');
+
+        return DesignTask::query()
+            ->with(['assigner:id,name'])
+            ->where('designer_id', $designer->id)
+            ->inOperations()
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', "%{$search}%")
+                ->orWhere('task_name', 'like', "%{$search}%")->orWhere('party_name', 'like', "%{$search}%")))
+            ->when($vertical !== '', fn ($q) => $q->where('vertical', $vertical))
+            ->when(! in_array($priority, ['', 'overdue'], true), fn ($q) => $q->where('priority', $priority))
+            ->when($bdId !== '', fn ($q) => $q->where('assigned_by', $bdId))
+            ->orderByDesc('operations_handed_over_at')
+            ->get();
     }
 
     /**

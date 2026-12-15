@@ -1,7 +1,7 @@
 <div
     x-data="{
         // Comments now live in the floating chat on Overview; ?tab=comments (notification links) opens it.
-        tab: (new URLSearchParams(window.location.search).get('tab') || 'overview') === 'comments' ? 'overview' : (new URLSearchParams(window.location.search).get('tab') || 'overview'),
+        tab: (new URLSearchParams(window.location.search).get('tab') || '{{ $task->status === \App\Models\DesignTask::STATUS_OPERATIONS ? 'operations' : 'overview' }}') === 'comments' ? 'overview' : (new URLSearchParams(window.location.search).get('tab') || '{{ $task->status === \App\Models\DesignTask::STATUS_OPERATIONS ? 'operations' : 'overview' }}'),
         chatOpen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         commentsSeen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         toast: '',
@@ -417,14 +417,14 @@
         @endif
         <button class="detail-tab" :class="{ active: tab === 'history' }" @click="tab = 'history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="detail-tab" @click="tab = 'overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="detail-tab" :class="{ active: tab === 'eod' }" @click="tab = 'eod'">Progress Updates</button>
         @endif
-        @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+        @if(in_array($task->status, ['completed'], true))
             <button class="detail-tab" :class="{ active: tab === 'ratings' }" @click="tab = 'ratings'">Ratings</button>
         @endif
-        @if($task->status === 'prepare_printing_file' || ($task->status === 'completed' && $task->printingFileMails()->exists()))
-            <button class="detail-tab" :class="{ active: tab === 'printing-file' }" @click="tab = 'printing-file'">Printing File</button>
+        @if($task->operations_status)
+            <button class="detail-tab" :class="{ active: tab === 'operations' }" @click="tab = 'operations'">Operations</button>
         @endif
     </div>
 
@@ -898,7 +898,7 @@
     </div>
 
 
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section x-show="tab === 'eod'" style="display:none">
             <div class="panel">
                 <div class="panel-header">
@@ -1134,7 +1134,7 @@
 })();
 </script>
                         </div>
-                    @elseif(in_array($task->status, ['waiting_confirmation','completed','prepare_printing_file'], true))
+                    @elseif(in_array($task->status, ['waiting_confirmation','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
                             Creative progress is complete. Progress Updates history is view-only in this stage.
                         </div>
@@ -1149,7 +1149,7 @@
 
     @endif
 
-    @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+    @if(in_array($task->status, ['completed'], true))
         <section x-show="tab === 'ratings'" style="display:none">
             <div class="panel">
                 <div class="panel-header"><div><div class="panel-title">Ratings</div><div style="font-size:9px;color:#667085;margin-top:3px">Final BD rating submitted when the task was completed.</div></div></div>
@@ -1160,9 +1160,28 @@
         </section>
     @endif
 
-    @if($task->status === 'prepare_printing_file' || ($task->status === 'completed' && $task->printingFileMails()->exists()))
-        <section x-show="tab === 'printing-file'" style="display:none">
-            <livewire:designer.printing-file-tab :task="$task" :key="'printing-file-tab-'.$task->id" />
+    @if($task->operations_status)
+        <section x-show="tab === 'operations'" style="display:none">
+            @php
+                $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS
+                    && $task->operations_status === 'received'
+                    && (int) $task->designer_id === (int) auth()->id();
+            @endphp
+            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @if($opsPending)
+                <div class="panel" style="margin-bottom:14px">
+                    <div class="panel-header"><div class="panel-title">Submit Link</div></div>
+                    <div class="panel-body">
+                        <p style="font-size:11px;color:#667085;margin:0 0 10px">Add the link for this ticket and submit. Submitting moves the ticket to Completed and cannot be repeated.</p>
+                        <form method="POST" action="{{ route('designer.tasks.operations.submit', $task) }}" x-data="{ busy: false }" @submit="if (busy) { $event.preventDefault() } else { busy = true }" style="display:flex;gap:8px">
+                            @csrf
+                            <input class="premium-input" name="link" placeholder="https://we.tl/…" value="{{ old('link') }}" required>
+                            <button class="btn btn-primary" type="submit" :disabled="busy">Submit &amp; Complete</button>
+                        </form>
+                        @error('link')<div style="color:#b4232f;font-size:11px;margin-top:5px">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+            @endif
         </section>
     @endif
 

@@ -15,7 +15,22 @@ class DesignTask extends Model
         'contact_person', 'mobile_number', 'priority', 'due_at', 'designer_id', 'total_creatives', 'status', 'requirements',
         'zoho_project_number', 'bd_approval_status', 'bd_approval_comment', 'bd_decided_by', 'bd_decided_at',
         'cloned_from_task_id', 'task_category',
+        'operations_status', 'operations_handed_over_at', 'operations_handed_over_by', 'wetransfer_links',
     ];
+
+    /**
+     * `status` while the ticket is with Operations. Deliberately NOT in DesignTaskStatusService::STATUSES,
+     * so it never becomes a column on the Designer My Tasks / BD boards — it lives on the Operations board.
+     * The Designer's link submission moves it to `completed`.
+     */
+    public const STATUS_OPERATIONS = 'operations';
+
+    /** Operations board stage (operations_status). 'submitted' is only a record that the link was submitted — not a board stage. */
+    public const OPERATIONS_STATUSES = [
+        'received' => 'Operations',
+    ];
+
+    public const OPERATIONS_SUBMITTED = 'submitted';
 
     protected function casts(): array
     {
@@ -25,6 +40,8 @@ class DesignTask extends Model
             'requirements' => 'array',
             'deleted_at' => 'datetime',
             'bd_decided_at' => 'datetime',
+            'operations_handed_over_at' => 'datetime',
+            'wetransfer_links' => 'array',
         ];
     }
 
@@ -53,6 +70,18 @@ class DesignTask extends Model
         return $this->hasMany(DesignTaskEodRecord::class, 'design_task_id');
     }
 
+    /** Tickets currently on the Operations board (handed over by BD, link not yet submitted). */
+    public function scopeInOperations($query)
+    {
+        return $query->where('status', self::STATUS_OPERATIONS)->where('operations_status', 'received');
+    }
+
+    public function operationsHandedOverBy()
+    {
+        return $this->belongsTo(User::class, 'operations_handed_over_by');
+    }
+
+    /** Historical (read-only) — the Printing File mail workflow was removed. */
     public function printingFileMails()
     {
         return $this->hasMany(DesignTaskPrintingFileMail::class, 'design_task_id');

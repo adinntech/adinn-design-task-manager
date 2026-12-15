@@ -1,0 +1,44 @@
+{{-- Operations handover info + WeTransfer artwork links. Expects $task; optional $canEditLinks (bool). --}}
+@php($links = $task->wetransfer_links ?? [])
+<div class="panel" style="margin-bottom:14px">
+    <div class="panel-header">
+        <div class="panel-title">Operations</div>
+        @if($task->operations_status)
+            <span class="badge badge-warning">{{ \App\Models\DesignTask::OPERATIONS_STATUSES[$task->operations_status] ?? ucwords(str_replace('_',' ',$task->operations_status)) }}</span>
+        @endif
+    </div>
+    <div class="panel-body">
+        @if($task->operations_status)
+            <p style="font-size:11px;color:#667085;margin:0 0 12px">
+                Handed over to Operations {{ optional($task->operations_handed_over_at)->format('d M Y, h:i A') }}@if($task->operationsHandedOverBy) by {{ $task->operationsHandedOverBy->name }}@endif.
+                The design work is completed; the Operations workflow continues separately.
+            </p>
+        @else
+            <p style="font-size:11px;color:#667085;margin:0 0 12px">This task has not been moved to Operations yet.</p>
+        @endif
+
+        <div class="label">WeTransfer Artwork Link</div>
+        @forelse($links as $i => $url)
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+                <a class="file-link" href="{{ $url }}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">{{ $url }}</a>
+                @if($canEditLinks ?? false)
+                    <form method="POST" action="{{ route('tasks.wetransfer-links.destroy', [$task, $i]) }}" onsubmit="return confirm('Remove this link?')">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-danger" style="padding:4px 8px;font-size:10px">Remove</button>
+                    </form>
+                @endif
+            </div>
+        @empty
+            <div style="font-size:11px;color:#98a2b3;margin-bottom:6px">No WeTransfer link added yet.</div>
+        @endforelse
+
+        @if($canEditLinks ?? false)
+            <form method="POST" action="{{ route('tasks.wetransfer-links.store', $task) }}" style="display:flex;gap:8px;margin-top:8px">
+                @csrf
+                <input class="premium-input" name="link" placeholder="https://we.tl/…" value="{{ old('link') }}" required>
+                <button class="btn btn-primary" type="submit">Add Link</button>
+            </form>
+            @error('link')<div style="color:#b4232f;font-size:11px;margin-top:5px">{{ $message }}</div>@enderror
+        @endif
+    </div>
+</div>

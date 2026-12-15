@@ -43,6 +43,9 @@ Route::middleware(['auth', 'role:designer'])
 
         Route::get('/tasks/{task}', [TaskPageController::class, 'show'])->name('tasks.show');
 
+        // Submit the link on an Operations ticket (shown in the Operations column of My Tasks) -> Completed.
+        Route::post('/tasks/{task}/operations-submit', \App\Http\Controllers\Designer\OperationsSubmitController::class)->name('tasks.operations.submit');
+
         // Large-file (up to 6 GB) direct-to-Spaces multipart uploads for the
         // Progress Update / Rework ZIP fields — see CloudMultipartUploadService.
         Route::post('/uploads/initiate', [FileUploadController::class, 'initiate'])->name('uploads.initiate');

@@ -48,9 +48,7 @@ class TaskDetail extends Component
 
     protected $listeners = [
         'request-created' => '$refresh',
-        // Dispatched by the nested PrintingFileTab component after its mail
-        // send auto-completes the task, so this page's status pill/tabs
-        // reflect Completed immediately without a browser reload.
+        // Lets nested components refresh this page's status pill/tabs without a reload.
         'task-status-changed' => '$refresh',
     ];
 

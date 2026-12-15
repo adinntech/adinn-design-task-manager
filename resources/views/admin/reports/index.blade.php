@@ -275,7 +275,7 @@
     var previewSeq = 0;
     var statusColors = {
         assigned_tasks: '#2a78d6', review_analysis: '#eda100', need_clarification: '#e87ba4', yet_to_start: '#1baf7a',
-        in_progress: '#eb6834', waiting_confirmation: '#4a3aa7', rework: '#e34948', prepare_printing_file: '#00a3bf',
+        in_progress: '#eb6834', waiting_confirmation: '#4a3aa7', rework: '#e34948',
         completed: '#008300', swap_tasks: '#b07cf0', decline_tasks: '#667085'
     };
 

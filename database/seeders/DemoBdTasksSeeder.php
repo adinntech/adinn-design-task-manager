@@ -51,7 +51,7 @@ class DemoBdTasksSeeder extends Seeder
             ['in_progress', 'signage', 'mockup', 'Glow Sign Mockups', 'Saravana Stores', 'urgent', 5, 4, -1, 5, []],
             ['waiting_confirmation', 'pop_offsets', 'design_adaptation', 'Danglers & Wobblers', 'Nestle India', 'medium', 4, 4, 1, 3, []],
             ['rework', 'outdoor', 'mockup_requirements', 'Bus Shelter Mockups', 'Bata', 'high', 3, 3, 2, 6, ['rework' => true]],
-            ['prepare_printing_file', 'fixtures', 'design_without_creative', 'Wall Bay Fixtures', 'Max Fashion', 'medium', 4, 4, 3, 6, ['completed_review' => 4.5]],
+            ['completed', 'fixtures', 'design_without_creative', 'Wall Bay Fixtures', 'Max Fashion', 'medium', 4, 4, 3, 6, ['completed_review' => 4.5]],
             ['completed', 'roadshow', 'creative_adaptation_requirements', 'Kiosk Panel Adaptation', 'Airtel', 'low', 3, 3, -5, 6, ['completed_review' => 4.0]],
             ['completed', 'outdoor', 'creative_adaptation', 'Billboard Resize Pack', 'Dr Agarwals', 'medium', 5, 5, -3, 5, ['completed_review' => 5.0]],
         ];
@@ -151,24 +151,20 @@ class DemoBdTasksSeeder extends Seeder
 
     private function history(int $id, string $status, int $bdId, int $designerId, $created, array $extra): void
     {
-        $chain = ['assigned_tasks', 'review_analysis', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'rework', 'prepare_printing_file', 'completed'];
+        $chain = ['assigned_tasks', 'review_analysis', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'rework', 'completed'];
         $path = match ($status) {
             'draft', 'pending_bd_approval' => [],
             'need_clarification' => ['assigned_tasks', 'review_analysis', 'need_clarification'],
             'rework' => ['assigned_tasks', 'review_analysis', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'rework'],
-            'prepare_printing_file', 'completed' => ['assigned_tasks', 'review_analysis', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'completed'],
+            'completed' => ['assigned_tasks', 'review_analysis', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'completed'],
             default => array_slice($chain, 0, array_search($status, $chain, true) + 1),
         };
-        if ($status === 'prepare_printing_file') {
-            $path[count($path) - 1] = 'prepare_printing_file';
-        }
-
         $from = null;
         foreach ($path as $step => $to) {
             $at = $this->cap($created->copy()->addHours($step * 6));
             DB::table('design_task_status_histories')->insert([
                 'design_task_id' => $id, 'from_status' => $from, 'to_status' => $to,
-                'changed_by' => in_array($to, ['assigned_tasks', 'rework', 'completed', 'prepare_printing_file'], true) ? $bdId : $designerId,
+                'changed_by' => in_array($to, ['assigned_tasks', 'rework', 'completed'], true) ? $bdId : $designerId,
                 'change_source' => $from === null ? 'bd_create' : (in_array($to, ['rework', 'completed'], true) ? 'bd_action' : 'designer_move'),
                 'note' => 'Demo history entry.', 'created_at' => $at, 'updated_at' => $at,
             ]);

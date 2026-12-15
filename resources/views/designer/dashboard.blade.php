@@ -470,7 +470,7 @@
         $secondaryCards = [
             ['Waiting for BD Review', $stats['waiting_bd_review'], $focus('waiting_confirmation'), 'clock', 'purple', 'Completed by you, awaiting BD'],
             ['Awaiting BD Approval', $stats['waiting_bd_confirmation'], null, 'shield', 'blue', 'Tasks you created that are waiting for BD to approve or reject'],
-            ['Prepare Printing File Tasks', $stats['prepare_printing_file'], $focus('prepare_printing_file'), 'printer', 'purple', 'Assigned back to you for printing files'],
+            ['Moved to Operations', $stats['operations'], null, 'printer', 'purple', 'Completed by you and handed over to Operations'],
         ];
         $extraCards = [
             ['Swapped Tasks', $requestTypeCounts['swap'], $focus('swap_tasks'), 'shuffle', 'blue', 'Swap requests raised by you'],
@@ -705,7 +705,6 @@
             'in_progress' => ['In Progress', 'loader', 'progress'],
             'waiting_confirmation' => ['Waiting Confirmation', 'clock', 'waiting'],
             'rework' => ['Rework', 'refresh', 'rework'],
-            'prepare_printing_file' => ['Prepare Printing File', 'printer', 'waiting'],
             default => [ucwords(str_replace('_', ' ', $s === 'swap_tasks' ? 'swapped_tasks' : $s)), 'dot', 'default'],
         };
         $tovStatuses = $recentTasks->map(fn ($t) => $t->status)->unique()->values();

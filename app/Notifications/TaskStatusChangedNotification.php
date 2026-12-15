@@ -40,16 +40,17 @@ class TaskStatusChangedNotification extends Notification
             ];
         }
 
-        if ($this->toStatus === 'prepare_printing_file') {
+        if ($this->toStatus === 'moved_to_operations') {
             $taskName = $this->task->display_task_name ?? $this->task->task_name;
 
             $message = match ($notifiable->role ?? null) {
-                'designer' => "{$this->task->task_id} — {$taskName} moved to Prepare Printing File by {$this->changedBy->name}.\nPlease prepare printing files.\n".now()->format('d M Y \a\t h:i A'),
-                default => "{$this->task->task_id} moved to Prepare Printing File by {$this->changedBy->name}.",
+                'designer' => "{$this->task->task_id} — {$taskName} has been handed over to Operations by {$this->changedBy->name}. Open the Operations board to add the link and submit.\n".now()->format('d M Y \a\t h:i A'),
+                'operations' => "{$this->task->task_id} — {$taskName} was moved to Operations by {$this->changedBy->name}.",
+                default => "{$this->task->task_id} moved to Operations by {$this->changedBy->name}.",
             };
 
             return [
-                'title' => 'Prepare Printing File',
+                'title' => 'Moved to Operations',
                 'message' => $message,
                 'task_id' => $this->task->id,
                 'task_ref' => $this->task->task_id,

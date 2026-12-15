@@ -214,7 +214,7 @@ class TaskController extends Controller
             'meeting_deadline' => ['required', 'numeric', $half],
             'client_satisfaction' => ['required', 'numeric', $half],
             'rating_comment' => ['nullable', 'string', 'max:10000'],
-            'completion_type' => ['required', 'in:completed,prepare_printing_file'],
+            'completion_type' => ['required', 'in:completed,operations,prepare_printing_file'],
         ]);
 
         $updated = $reviews->completeWithRating($request->user(), $task, $data, $data['rating_comment'] ?? null, $data['completion_type']);

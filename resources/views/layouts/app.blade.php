@@ -13,7 +13,6 @@
     <link rel="stylesheet" href="{{ asset('css/adinn-premium.css') }}">
     <script src="{{ asset('js/large-zip-upload.js') }}?v={{ @filemtime(public_path('js/large-zip-upload.js')) }}"></script>
     <script src="{{ asset('js/multi-file-upload.js') }}?v={{ @filemtime(public_path('js/multi-file-upload.js')) }}"></script>
-    <script src="{{ asset('js/mail-attachment-upload.js') }}"></script>
     @livewireStyles
     @stack('styles')
 
@@ -105,6 +104,7 @@
         'bd' => 'Business Development',
         'designer' => 'Designer Workspace',
         'designer_head' => 'Designer Head',
+        'operations' => 'Operations',
         default => 'Design Operations',
     };
 @endphp
@@ -132,6 +132,7 @@
                 <a href="{{ route('admin.daily-reporting.index') }}" class="{{ request()->routeIs('admin.daily-reporting.*') ? 'active' : '' }}"><span>✎</span>Daily Reporting</a>
                 <a href="{{ route('admin.master.index') }}" class="{{ request()->routeIs('admin.master.*') ? 'active' : '' }}"><span>⌘</span>Master Controls</a>
                 <a href="{{ route('admin.activity.index') }}" class="{{ request()->routeIs('admin.activity.*') ? 'active' : '' }}"><span>↻</span>System Activity</a>
+                <a href="{{ route('operations.tasks.index') }}" class="{{ request()->routeIs('operations.tasks.*') ? 'active' : '' }}"><span>▤</span>Operations</a>
                 <a href="{{ route('admin.reports.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'active' : '' }}"><span>▥</span>Overall Reports</a>
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @elseif($role === 'bd')
@@ -148,6 +149,11 @@
                 @endif
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
                 <a href="{{ route('designer.tasks.create') }}" class="{{ request()->routeIs('designer.tasks.create') ? 'active' : '' }}"><span>＋</span>Create Task</a>
+            @elseif($role === 'operations')
+                <a href="{{ route('operations.tasks.index') }}" class="{{ request()->routeIs('operations.tasks.*') ? 'active' : '' }}"><span>▤</span>Operations</a>
+                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
+            @elseif(in_array($role, ['printing_manager', 'printer', 'store_manager'], true))
+                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @elseif($role === 'designer_head')
                 <a href="{{ route('designer-head.dashboard') }}" class="{{ request()->routeIs('designer-head.dashboard') ? 'active' : '' }}"><span>▦</span>Dashboard</a>
                 <a href="{{ route('designer-head.assigned-tasks') }}" class="{{ request()->routeIs('designer-head.assigned-tasks','designer-head.tasks.*') ? 'active' : '' }}"><span>▤</span>Assigned Tasks</a>
@@ -160,7 +166,7 @@
                 <div class="user-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
                 <div class="sidebar-user-copy">
                     <strong>{{ auth()->user()->name }}</strong>
-                    <span>{{ ucwords(str_replace('_', ' ', $role)) }}</span>
+                    <span>{{ \App\Models\User::ROLE_LABELS[$role] ?? ucwords(str_replace('_', ' ', $role)) }}</span>
                 </div>
             </div>
             <form method="POST" action="{{ route('logout') }}">

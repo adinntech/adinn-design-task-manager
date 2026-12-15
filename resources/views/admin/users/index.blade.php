@@ -20,7 +20,7 @@
 
             <select class="premium-select" name="role">
                 <option value="">All Roles</option>
-                @foreach(['admin'=>'Admin','bd'=>'BD','designer'=>'Designer','designer_head'=>'Designer Head'] as $k=>$v)
+                @foreach(\App\Models\User::ROLE_LABELS as $k=>$v)
                     <option value="{{ $k }}" @selected(request('role')===$k)>{{ $v }}</option>
                 @endforeach
             </select>

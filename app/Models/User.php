@@ -11,6 +11,11 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    /** Every assignable role. printing_manager / printer / store_manager are foundation-only (no workflow yet). */
+    public const ROLES = ['admin', 'bd', 'designer', 'designer_head', 'operations', 'printing_manager', 'printer', 'store_manager'];
+
+    public const ROLE_LABELS = ['admin' => 'Admin', 'bd' => 'BD', 'designer' => 'Designer', 'designer_head' => 'Designer Head', 'operations' => 'Operations', 'printing_manager' => 'Printing Manager', 'printer' => 'Printer', 'store_manager' => 'Store Manager'];
+
     protected $fillable = ['name', 'username', 'employee_code', 'email', 'password', 'role', 'role_name', 'phone_number', 'is_active', 'can_approve_requests', 'web_push_enabled', 'last_login_at', 'experienced_verticals', 'skills', 'designer_head_id'];
 
     protected $hidden = ['password', 'remember_token'];

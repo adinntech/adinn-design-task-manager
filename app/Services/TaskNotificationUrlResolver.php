@@ -18,9 +18,9 @@ use Illuminate\Support\Facades\Route;
  */
 class TaskNotificationUrlResolver
 {
-    private const PROGRESS_STATUSES = ['in_progress', 'waiting_confirmation', 'rework', 'completed', 'prepare_printing_file'];
+    private const PROGRESS_STATUSES = ['in_progress', 'waiting_confirmation', 'rework', 'completed'];
 
-    private const FINISHED_STATUSES = ['completed', 'prepare_printing_file'];
+    private const FINISHED_STATUSES = ['completed'];
 
     private const REQUEST_TABS = [
         'split' => 'split-details',
@@ -36,6 +36,7 @@ class TaskNotificationUrlResolver
             'designer' => 'designer.tasks.show',
             'designer_head' => 'designer-head.tasks.show',
             'admin' => 'admin.tasks.show',
+            'operations' => 'operations.tasks.show',
             default => null,
         };
 
@@ -85,7 +86,7 @@ class TaskNotificationUrlResolver
             $category === 'rating' => 'rating',
             $category === 'task_edit' => 'edited',
             $category === 'status' && ($data['to_status'] ?? null) === 'waiting_confirmation' => 'review',
-            $category === 'status' && ($data['to_status'] ?? null) === 'prepare_printing_file' => 'printing',
+            $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_operations' => 'operations',
             isset(self::REQUEST_TABS[$category]) => $category,
             default => null,
         };
@@ -102,11 +103,10 @@ class TaskNotificationUrlResolver
             'edited' => 'history',
             'rework', 'review' => in_array($status, self::PROGRESS_STATUSES, true) ? 'eod' : null,
             'rating' => in_array($status, self::FINISHED_STATUSES, true) ? 'ratings' : (in_array($status, self::PROGRESS_STATUSES, true) ? 'eod' : null),
-            'printing' => match (true) {
-                $status !== 'prepare_printing_file' => null,
-                $user->role === 'designer' => 'printing-file',
-                $user->role === 'admin' => 'printing',
-                default => 'eod',
+            'operations' => match (true) {
+                $user->role === 'admin' => 'operations',
+                $user->role === 'designer' => 'operations',
+                default => null,
             },
             'status_change' => $user->role === 'admin' ? null : self::REQUEST_TABS['status_change'],
             'split', 'swap', 'decline' => self::REQUEST_TABS[$key],

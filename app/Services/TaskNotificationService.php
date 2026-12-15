@@ -94,23 +94,23 @@ class TaskNotificationService
     }
 
     /**
-     * BD chose "Move to Prepare Printing File" on task completion — reuses the
-     * same TaskStatusChangedNotification/notifyRoleOfStatusChange() plumbing as
-     * statusChanged() above, just with the Designer (not BD) as the primary
-     * recipient since this move is BD-initiated rather than Designer-initiated.
+     * BD chose "Move to Operations" on task completion. The task is Completed for
+     * the Designer and a new active task for Operations — reuses the same
+     * TaskStatusChangedNotification/notifyRoleOfStatusChange() plumbing as statusChanged().
      */
-    public function preparePrintingFile(DesignTask $task, User $bd): void
+    public function movedToOperations(DesignTask $task, User $bd): void
     {
         $designer = $task->designer ?? User::find($task->designer_id);
 
         if ($designer) {
-            $this->send($designer, new TaskStatusChangedNotification($task, 'prepare_printing_file', $bd));
+            $this->send($designer, new TaskStatusChangedNotification($task, 'moved_to_operations', $bd));
             $this->flag($designer, 'status');
-            $this->push($designer, $task, 'Approved: prepare printing file', "Approved by {$bd->name}. Please prepare the printing files.", 'printing');
+            $this->push($designer, $task, 'New Operations ticket', "{$task->task_id} was handed over to Operations by {$bd->name}. Add the link and submit.", 'rating');
         }
 
-        $this->notifyRoleOfStatusChange('designer_head', $task, 'prepare_printing_file', $bd);
-        $this->notifyRoleOfStatusChange('admin', $task, 'prepare_printing_file', $bd);
+        $this->notifyRoleOfStatusChange('operations', $task, 'moved_to_operations', $bd);
+        $this->notifyRoleOfStatusChange('designer_head', $task, 'moved_to_operations', $bd);
+        $this->notifyRoleOfStatusChange('admin', $task, 'moved_to_operations', $bd);
     }
 
     private function notifyRoleOfStatusChange(string $role, DesignTask $task, string $toStatus, User $changedBy): void
@@ -444,7 +444,7 @@ class TaskNotificationService
 
 
     /** Tag → resolver event, so a click opens the tab that shows what the alert is about. */
-    private const PUSH_TAB_EVENTS = ['review' => 'review', 'printing' => 'printing', 'rework' => 'rework', 'completed' => 'rating', 'comment' => 'comment', 'edited' => 'edited'];
+    private const PUSH_TAB_EVENTS = ['review' => 'review', 'rework' => 'rework', 'completed' => 'rating', 'comment' => 'comment', 'edited' => 'edited'];
 
     private function pushUrl(User $user, DesignTask $task, ?string $event): ?string
     {

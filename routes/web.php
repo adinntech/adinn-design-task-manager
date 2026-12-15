@@ -66,6 +66,13 @@ require __DIR__.'/auth.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/designer.php';
 require __DIR__.'/designer-head.php';
+require __DIR__.'/operations.php';
+
+// WeTransfer artwork link for Operations handover (replaces the removed Printing File mail).
+Route::middleware(['auth', 'role:admin,operations,designer,bd'])->group(function () {
+    Route::post('/tasks/{task}/wetransfer-links', [\App\Http\Controllers\WeTransferLinkController::class, 'store'])->name('tasks.wetransfer-links.store');
+    Route::delete('/tasks/{task}/wetransfer-links/{index}', [\App\Http\Controllers\WeTransferLinkController::class, 'destroy'])->whereNumber('index')->name('tasks.wetransfer-links.destroy');
+});
 require __DIR__.'/premium-ui.php';
 require __DIR__.'/profile.php';
 require __DIR__.'/push.php';

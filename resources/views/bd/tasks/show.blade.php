@@ -302,11 +302,14 @@
         @if($statusChangeRequests->isNotEmpty())<button class="bd-detail-tab" :class="{active:tab==='status-change-request'}" @click="tab='status-change-request'">Status Change Request</button>@endif
         <button class="bd-detail-tab" :class="{active:tab==='history'}" @click="tab='history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="bd-detail-tab" @click="tab='overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="bd-detail-tab" :class="{active:tab==='eod'}" @click="tab='eod'">Progress Updates</button>
         @endif
-        @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+        @if($task->status === 'completed')
             <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings</button>
+        @endif
+        @if($task->operations_status)
+            <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">Operations</button>
         @endif
     </div>
 
@@ -745,7 +748,7 @@
         </div>
     </section>
 
-    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section class="bd-tab-panel" x-show="tab==='eod'" x-cloak>
         <div class="panel">
             <div class="panel-header">
@@ -936,15 +939,15 @@
                                         <span class="bdc-option-radio"></span>
                                         <div>
                                             <strong>Move to Completed</strong>
-                                            <span>Mark this task as completed. It will not move to the printing preparation process.</span>
+                                            <span>Mark this task as completed. It will not be sent to Operations.</span>
                                         </div>
                                     </label>
-                                    <label class="bdc-option" :class="{'is-selected': completionType === 'prepare_printing_file'}">
-                                        <input type="radio" name="completion_type_choice" value="prepare_printing_file" x-model="completionType" @change="completionTypeError = false">
+                                    <label class="bdc-option" :class="{'is-selected': completionType === 'operations'}">
+                                        <input type="radio" name="completion_type_choice" value="operations" x-model="completionType" @change="completionTypeError = false">
                                         <span class="bdc-option-radio"></span>
                                         <div>
-                                            <strong>Move to Prepare Printing File</strong>
-                                            <span>Designer prepares the printing file, raises the required mail, and continues the printing process.</span>
+                                            <strong>Move to Operations</strong>
+                                            <span>Task is completed for the Designer and handed over to the Operations team, who continue the printing process.</span>
                                         </div>
                                     </label>
 
@@ -969,7 +972,13 @@
     </section>
     @endif
 
-    @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+    @if($task->operations_status)
+    <section class="bd-tab-panel" x-show="tab==='operations'" x-cloak>
+        @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => (int) $task->assigned_by === (int) auth()->id()])
+    </section>
+    @endif
+
+    @if($task->status === 'completed')
     <section class="bd-tab-panel" x-show="tab==='ratings'" x-cloak>
         <div class="panel">
             <div class="panel-header">

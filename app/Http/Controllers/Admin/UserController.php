@@ -58,7 +58,7 @@ class UserController extends Controller
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
             'employee_code' => ['required', 'string', 'max:100', 'unique:users,employee_code'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['admin', 'bd', 'designer', 'designer_head'])],
+            'role' => ['required', Rule::in(\App\Models\User::ROLES)],
             'role_name' => ['required', 'string', 'max:255'],
             'phone_number' => ['required', 'regex:'.self::PHONE_REGEX, 'unique:users,phone_number'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -193,7 +193,7 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
-            'role' => ['required', Rule::in(['admin', 'bd', 'designer', 'designer_head'])],
+            'role' => ['required', Rule::in(\App\Models\User::ROLES)],
             'role_name' => ['required', 'string', 'max:255'],
             'phone_number' => [
                 'required', 'regex:'.self::PHONE_REGEX,

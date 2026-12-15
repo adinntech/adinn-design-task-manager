@@ -118,7 +118,7 @@
                     ['Active Tasks', $relationship['active'], '#2a78d6', null, 'Not completed, swapped or cancelled'],
                     [$statuses['in_progress'], $relationship['in_progress'], '#eb6834', 'in_progress', null],
                     [$statuses['waiting_confirmation'], $relationship['waiting_confirmation'], '#4a3aa7', 'waiting_confirmation', null],
-                    [$statuses['prepare_printing_file'], $relationship['prepare_printing_file'], '#00a3bf', 'prepare_printing_file', null],
+                    ['Moved to Operations', $relationship['operations'], '#9333ea', null, 'Handed over to Operations (completed for the Designer)'],
                     [$statuses['completed'], $relationship['completed'], '#008300', 'completed', null],
                     ['Cancelled', $relationship['cancelled'], '#667085', null, 'Approved decline requests (reassigned to another designer)'],
                     ['Swapped Tasks', $relationship['swapped'], '#b07cf0', 'swap_tasks', null],
