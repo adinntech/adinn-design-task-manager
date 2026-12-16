@@ -31,9 +31,15 @@ class DesignTask extends Model
         self::STATUS_OPERATIONS => 'Operations',
     ];
 
+    /** Display only: teams that are no longer selectable but may be stored on older tickets. */
+    public const LEGACY_OPERATIONS_TEAMS = [
+        'roadshow_signage' => 'Roadshow and Signage',
+    ];
+
     /** Selectable on the Printing File tab; stored in `operations_team`. */
     public const OPERATIONS_TEAMS = [
-        'roadshow_signage' => 'Roadshow and Signage',
+        'roadshow' => 'Roadshow',
+        'signage' => 'Signage',
         'outdoor' => 'Outdoor',
         'fixtures' => 'Fixtures',
         'events' => 'Events',
@@ -100,7 +106,7 @@ class DesignTask extends Model
 
     public function getOperationsTeamLabelAttribute(): ?string
     {
-        return $this->operations_team ? (self::OPERATIONS_TEAMS[$this->operations_team] ?? $this->operations_team) : null;
+        return $this->operations_team ? ((self::OPERATIONS_TEAMS + self::LEGACY_OPERATIONS_TEAMS)[$this->operations_team] ?? $this->operations_team) : null;
     }
 
     /** Who may fill in the Printing File tab and hand the ticket over (the stage is checked separately). */

@@ -191,7 +191,8 @@ class PreparePrintingFileWorkflowTest extends TestCase
             ->assertSee('WeTransfer Link(s)')
             ->assertSee('Attachments')
             ->assertSee('Select Operations Team')
-            ->assertSeeInOrder(['Roadshow and Signage', 'Outdoor', 'Fixtures', 'Events'])
+            ->assertSeeInOrder(['Roadshow', 'Signage', 'Outdoor', 'Fixtures', 'Events'])
+            ->assertDontSee('Roadshow and Signage')
             ->assertSee('Cancel')
             ->assertSee('Move to Operations')
             ->assertDontSee('Submit Link');
@@ -243,6 +244,43 @@ class PreparePrintingFileWorkflowTest extends TestCase
         foreach (['>To<', '>CC<', 'Subject', 'Mail Body', 'Signature', 'Mail Attachments', 'Send Mail'] as $needle) {
             $this->assertStringNotContainsString($needle, $html);
         }
+    }
+
+    public static function selectableTeams(): array
+    {
+        return [['roadshow', 'Roadshow'], ['signage', 'Signage'], ['outdoor', 'Outdoor'], ['fixtures', 'Fixtures'], ['events', 'Events']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('selectableTeams')]
+    public function test_each_team_can_be_selected_and_displays_when_the_ticket_is_reopened(string $key, string $label): void
+    {
+        $task = $this->prepared();
+
+        $this->tab($task)->set('operationsTeam', $key)->call('moveToOperations')->assertHasNoErrors();
+
+        $fresh = $task->fresh();
+        $this->assertSame($key, $fresh->operations_team);
+        $this->assertSame($label, $fresh->operations_team_label);
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertOk()->assertSee($label);
+    }
+
+    public function test_legacy_combined_team_still_displays_but_cannot_be_selected(): void
+    {
+        $done = $this->makeTask('completed');
+        $done->update(['operations_status' => 'received', 'operations_team' => 'roadshow_signage']);
+
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $done))->assertOk()->assertSee('Roadshow and Signage');
+        $this->actingAs($this->bd)->get(route('bd.tasks.show', $done))->assertOk()->assertSee('Roadshow and Signage');
+        $this->assertSame('roadshow_signage', $done->fresh()->operations_team, 'Stored value is untouched.');
+
+        $task = $this->prepared();
+        $task->update(['operations_team' => 'roadshow_signage']);
+
+        $this->tab($task)->assertSet('operationsTeam', '')
+            ->set('operationsTeam', 'roadshow_signage')->call('moveToOperations')->assertHasErrors('operationsTeam');
+
+        $this->expectException(ValidationException::class);
+        app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow_signage');
     }
 
     public function test_6_operations_team_is_required_and_must_be_in_the_list(): void
@@ -468,7 +506,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         // The typed link and the finished upload have not been saved yet: the handover saves both.
         $this->tab($task)
-            ->set('operationsTeam', 'roadshow_signage')
+            ->set('operationsTeam', 'roadshow')
             ->set('linkInput', 'https://we.tl/t-final')
             ->set('uploadIds', (string) $upload->id)
             ->call('moveToOperations')
@@ -478,7 +516,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $fresh = $task->fresh();
         $this->assertSame($count, DesignTask::count(), 'No duplicate task record.');
         $this->assertSame($task->task_id, $fresh->task_id);
-        $this->assertSame(['completed', 'received', 'roadshow_signage'], [$fresh->status, $fresh->operations_status, $fresh->operations_team]);
+        $this->assertSame(['completed', 'received', 'roadshow'], [$fresh->status, $fresh->operations_status, $fresh->operations_team]);
         $this->assertSame($this->designer->id, (int) $fresh->operations_handed_over_by);
         $this->assertNotNull($fresh->operations_handed_over_at);
         $this->assertSame(['https://we.tl/t-final'], $fresh->wetransfer_links);
@@ -488,9 +526,9 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         // Everything stays on the completed ticket, for both the Designer and the BD.
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))
-            ->assertOk()->assertSee('Roadshow and Signage')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf')->assertSee('a.pdf')->assertDontSee('Submit Link');
+            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf')->assertSee('a.pdf')->assertDontSee('Submit Link');
         $this->actingAs($this->bd)->get(route('bd.tasks.show', $task))
-            ->assertOk()->assertSee('Roadshow and Signage')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf');
+            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf');
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }

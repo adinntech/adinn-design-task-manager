@@ -47,7 +47,10 @@ class PreparePrintingFile extends Component
         $this->task = $task;
         $this->guard();
 
-        $this->operationsTeam = (string) $task->operations_team;
+        // A retired team (e.g. roadshow_signage) is not pre-selected: the Designer picks a current one.
+        $this->operationsTeam = array_key_exists((string) $task->operations_team, DesignTask::OPERATIONS_TEAMS)
+            ? (string) $task->operations_team
+            : '';
 
         $previous = url()->previous();
         $taskPage = route('designer.tasks.show', $task);
