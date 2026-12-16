@@ -851,7 +851,7 @@ class TaskDetail extends Component
             // Additive merge for display only — pending_bd_approval/bd_rejected are
             // deliberately kept out of DesignTaskStatusService::STATUSES (the real
             // state machine), same as the 'draft' status is.
-            'statuses' => DesignTaskStatusService::STATUSES + [
+            'statuses' => DesignTaskStatusService::STATUSES + DesignTask::HANDOVER_STAGE_LABELS + [
                 'pending_bd_approval' => 'Awaiting BD Approval',
                 'bd_rejected' => 'Rejected by BD',
             ],

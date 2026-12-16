@@ -308,8 +308,8 @@
         @if($task->status === 'completed')
             <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings</button>
         @endif
-        @if($task->operations_status)
-            <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">Operations</button>
+        @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">{{ $task->operations_status ? 'Operations' : 'Printing File' }}</button>
         @endif
     </div>
 
@@ -939,15 +939,15 @@
                                         <span class="bdc-option-radio"></span>
                                         <div>
                                             <strong>Move to Completed</strong>
-                                            <span>Mark this task as completed. It will not be sent to Operations.</span>
+                                            <span>Mark this task as completed. It will not be sent for printing or to Operations.</span>
                                         </div>
                                     </label>
-                                    <label class="bdc-option" :class="{'is-selected': completionType === 'operations'}">
-                                        <input type="radio" name="completion_type_choice" value="operations" x-model="completionType" @change="completionTypeError = false">
+                                    <label class="bdc-option" :class="{'is-selected': completionType === 'prepare_printing_file'}">
+                                        <input type="radio" name="completion_type_choice" value="prepare_printing_file" x-model="completionType" @change="completionTypeError = false">
                                         <span class="bdc-option-radio"></span>
                                         <div>
-                                            <strong>Move to Operations</strong>
-                                            <span>Task is completed for the Designer and handed over to the Operations team, who continue the printing process.</span>
+                                            <strong>Move to Prepare Printing File</strong>
+                                            <span>The Designer prepares the printing files and then moves the task to the Operations team.</span>
                                         </div>
                                     </label>
 
@@ -972,9 +972,9 @@
     </section>
     @endif
 
-    @if($task->operations_status)
+    @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
     <section class="bd-tab-panel" x-show="tab==='operations'" x-cloak>
-        @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => (int) $task->assigned_by === (int) auth()->id()])
+        @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => $task->operations_status && (int) $task->assigned_by === (int) auth()->id()])
     </section>
     @endif
 

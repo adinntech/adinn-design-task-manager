@@ -16,6 +16,27 @@ class DesignTask extends Model
         'zoho_project_number', 'bd_approval_status', 'bd_approval_comment', 'bd_decided_by', 'bd_decided_at',
         'cloned_from_task_id', 'task_category',
         'operations_status', 'operations_handed_over_at', 'operations_handed_over_by', 'wetransfer_links',
+        'operations_team', 'printing_attachments',
+    ];
+
+    /**
+     * `status` between BD's "Move to Prepare Printing File" and the Designer's "Move to Operations".
+     * Like STATUS_OPERATIONS it is NOT in DesignTaskStatusService::STATUSES: no drag / next-status moves.
+     */
+    public const STATUS_PREPARE_PRINTING_FILE = 'prepare_printing_file';
+
+    /** Display labels for the two post-review stages. */
+    public const HANDOVER_STAGE_LABELS = [
+        self::STATUS_PREPARE_PRINTING_FILE => 'Prepare Printing File',
+        self::STATUS_OPERATIONS => 'Operations',
+    ];
+
+    /** Selectable on the Printing File tab; stored in `operations_team`. */
+    public const OPERATIONS_TEAMS = [
+        'roadshow_signage' => 'Roadshow and Signage',
+        'outdoor' => 'Outdoor',
+        'fixtures' => 'Fixtures',
+        'events' => 'Events',
     ];
 
     /**
@@ -42,6 +63,7 @@ class DesignTask extends Model
             'bd_decided_at' => 'datetime',
             'operations_handed_over_at' => 'datetime',
             'wetransfer_links' => 'array',
+            'printing_attachments' => 'array',
         ];
     }
 
@@ -74,6 +96,32 @@ class DesignTask extends Model
     public function scopeInOperations($query)
     {
         return $query->where('status', self::STATUS_OPERATIONS)->where('operations_status', 'received');
+    }
+
+    public function getOperationsTeamLabelAttribute(): ?string
+    {
+        return $this->operations_team ? (self::OPERATIONS_TEAMS[$this->operations_team] ?? $this->operations_team) : null;
+    }
+
+    /** Who may fill in the Printing File tab and hand the ticket over (the stage is checked separately). */
+    public function canBePreparedForPrintingBy(?User $user): bool
+    {
+        return $user !== null
+            && $user->role === 'designer'
+            && (int) $this->designer_id === (int) $user->id
+            && ! data_get($this->requirements, '_swap_shadow', false);
+    }
+
+    /** Single-ticket counterpart of scopeInOperations(): handed over, link not yet submitted. */
+    public function isInOperationsStage(): bool
+    {
+        return $this->status === self::STATUS_OPERATIONS && $this->operations_status === 'received';
+    }
+
+    /** Prepare Printing File or Operations: the stages whose Designer detail page shows all five tabs. */
+    public function isInPrintingWorkflowStage(): bool
+    {
+        return $this->status === self::STATUS_PREPARE_PRINTING_FILE || $this->isInOperationsStage();
     }
 
     public function operationsHandedOverBy()

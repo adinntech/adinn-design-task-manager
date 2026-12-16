@@ -13,6 +13,10 @@
                 Handed over to Operations {{ optional($task->operations_handed_over_at)->format('d M Y, h:i A') }}@if($task->operationsHandedOverBy) by {{ $task->operationsHandedOverBy->name }}@endif.
                 The design work is completed; the Operations workflow continues separately.
             </p>
+            @if($task->operations_team_label)
+                <div class="label">Operations Team</div>
+                <div style="font-size:12px;font-weight:800;margin-bottom:12px">{{ $task->operations_team_label }}</div>
+            @endif
         @else
             <p style="font-size:11px;color:#667085;margin:0 0 12px">This task has not been moved to Operations yet.</p>
         @endif
@@ -31,6 +35,17 @@
         @empty
             <div style="font-size:11px;color:#98a2b3;margin-bottom:6px">No WeTransfer link added yet.</div>
         @endforelse
+
+        @if(!empty($task->printing_attachments))
+            <div class="label" style="margin-top:12px">Printing Files</div>
+            @foreach($task->printing_attachments as $i => $file)
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:11px">
+                    <span style="word-break:break-all">{{ $file['name'] }}</span>
+                    <span class="badge">{{ strtoupper(pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'FILE') }}</span>
+                    <a class="file-link" href="{{ route('tasks.printing-attachments.download', [$task, $i]) }}">Download</a>
+                </div>
+            @endforeach
+        @endif
 
         @if($canEditLinks ?? false)
             <form method="POST" action="{{ route('tasks.wetransfer-links.store', $task) }}" style="display:flex;gap:8px;margin-top:8px">

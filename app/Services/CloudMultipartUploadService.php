@@ -25,7 +25,7 @@ use Throwable;
  */
 class CloudMultipartUploadService
 {
-    public const PURPOSES = ['progress_update', 'rework', 'mail_attachment', 'comment'];
+    public const PURPOSES = ['progress_update', 'rework', 'mail_attachment', 'comment', 'printing_file'];
 
     public const MAX_SIZE_BYTES = 6 * 1024 * 1024 * 1024; // 6 GB — matches the app-wide cap
 
@@ -62,6 +62,8 @@ class CloudMultipartUploadService
             if ($sizeBytes > self::COMMENT_MAX_TOTAL_BYTES) {
                 throw ValidationException::withMessages(['file' => 'Chat attachments can total up to 350 MB.']);
             }
+        } elseif ($purpose === 'printing_file') {
+            app(PrintingFileUploadPolicy::class)->assertFile($filename, $sizeBytes);
         } elseif ($purpose === 'mail_attachment') {
             if ($sizeBytes >= self::MAIL_ATTACHMENT_ZIP_ONLY_THRESHOLD_BYTES && $extension !== 'zip') {
                 throw ValidationException::withMessages(['file' => 'Files smaller than 1 GB can be uploaded in any supported format. Files that are 1 GB or larger must be in ZIP format.']);
@@ -186,6 +188,7 @@ class CloudMultipartUploadService
         $extension = strtolower((string) pathinfo($upload->original_filename, PATHINFO_EXTENSION));
         $zipOnlyThreshold = match ($upload->purpose) {
             'mail_attachment' => self::MAIL_ATTACHMENT_ZIP_ONLY_THRESHOLD_BYTES,
+            'printing_file' => PHP_INT_MAX, // non-ZIP files are capped at 350 MB on initiate
             'comment' => PHP_INT_MAX, // chat files are capped at 350 MB; only a file named .zip is verified as a ZIP
             default => self::PROGRESS_UPDATE_ZIP_ONLY_THRESHOLD_BYTES,
         };

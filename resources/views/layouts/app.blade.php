@@ -132,7 +132,6 @@
                 <a href="{{ route('admin.daily-reporting.index') }}" class="{{ request()->routeIs('admin.daily-reporting.*') ? 'active' : '' }}"><span>✎</span>Daily Reporting</a>
                 <a href="{{ route('admin.master.index') }}" class="{{ request()->routeIs('admin.master.*') ? 'active' : '' }}"><span>⌘</span>Master Controls</a>
                 <a href="{{ route('admin.activity.index') }}" class="{{ request()->routeIs('admin.activity.*') ? 'active' : '' }}"><span>↻</span>System Activity</a>
-                <a href="{{ route('operations.tasks.index') }}" class="{{ request()->routeIs('operations.tasks.*') ? 'active' : '' }}"><span>▤</span>Operations</a>
                 <a href="{{ route('admin.reports.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'active' : '' }}"><span>▥</span>Overall Reports</a>
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @elseif($role === 'bd')
@@ -149,10 +148,7 @@
                 @endif
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
                 <a href="{{ route('designer.tasks.create') }}" class="{{ request()->routeIs('designer.tasks.create') ? 'active' : '' }}"><span>＋</span>Create Task</a>
-            @elseif($role === 'operations')
-                <a href="{{ route('operations.tasks.index') }}" class="{{ request()->routeIs('operations.tasks.*') ? 'active' : '' }}"><span>▤</span>Operations</a>
-                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
-            @elseif(in_array($role, ['printing_manager', 'printer', 'store_manager'], true))
+            @elseif(in_array($role, ['operations', 'printing_manager', 'printer', 'store_manager'], true))
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @elseif($role === 'designer_head')
                 <a href="{{ route('designer-head.dashboard') }}" class="{{ request()->routeIs('designer-head.dashboard') ? 'active' : '' }}"><span>▦</span>Dashboard</a>

@@ -133,7 +133,7 @@ class MobileDesignerDashboardApiTest extends TestCase
         $this->assertSame(1, $s['waiting_bd_review']);
         $this->assertSame(1, $s['waiting_bd_confirmation']);
         $this->assertSame(1, $s['operations']);
-        $this->assertSame(1, $s['prepare_printing_file'], 'legacy key kept for the mobile app');
+        $this->assertSame(0, $s['prepare_printing_file'], 'a ticket already with Operations is no longer in Prepare Printing File');
         $this->assertSame(1, $s['completed']);
         $this->assertSame(1, $s['overdue']); // only the in-progress one; the completed late task is not "overdue"
 

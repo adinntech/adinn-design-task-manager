@@ -14,6 +14,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-waiting_confirmation .kanban-column-header{border-top-color:#db2777;background:#fdf2f8}
 .kanban-column.status-rework .kanban-column-header{border-top-color:#ea580c;background:#fff7ed}
 .kanban-column.status-completed .kanban-column-header{border-top-color:#16a34a;background:#f0fdf4}
+.kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
+.kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
 .kanban-column.status-operations .kanban-column-header{border-top-color:#9333ea;background:#faf5ff}
 .kanban-column.status-swap_tasks .kanban-column-header{border-top-color:#0f766e;background:#f0fdfa}
 .kanban-column.status-self_declined .kanban-column-header{border-top-color:#6b7280;background:#f9fafb}
@@ -677,7 +679,7 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                             // (or rejected from) BD confirmation isn't in the pipeline yet either —
                             // none of these are draggable (server-side enforced too, see
                             // DesignTaskStatusService::designerCanMove()).
-                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'operations'].includes(list.dataset.status);
+                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'prepare_printing_file', 'operations'].includes(list.dataset.status);
 
                             this.sortables.push(new Sortable(list, {
                                 group: isReadOnlyColumn ? { name: 'designer-kanban', pull: false, put: false } : 'designer-kanban',

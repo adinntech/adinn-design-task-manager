@@ -51,15 +51,21 @@ class DesignerBoardService
 
         $tasks = $visibleOwnTasks->concat($this->selfDeclinedTasks($designer, $filters))->concat($ownPendingConfirmations);
 
-        // Web My Tasks only: tickets BD handed over to Operations sit in their own always-visible column,
-        // before Completed, until this Designer submits the link. Not period-scoped — they stay until submitted.
+        // Web My Tasks only: Prepare Printing File has its own column before Completed. Move to Operations now
+        // completes a ticket, so the Operations column appears only while a ticket handed over under the old
+        // flow is still waiting for this Designer's link. Neither is period-scoped.
         // (The mobile API board does not pass this flag, so its columns are unchanged.)
         if (! empty($filters['includeOperations'])) {
-            $statuses = $this->withOperationsColumn($statuses);
+            $handover = $this->handoverTasks($designer, $filters);
+            $columns = DesignTask::HANDOVER_STAGE_LABELS;
+            if (! $handover->contains('status', DesignTask::STATUS_OPERATIONS)) {
+                unset($columns[DesignTask::STATUS_OPERATIONS]);
+            }
+            $statuses = $this->withHandoverColumns($statuses, $columns);
             // The shared board query is period-scoped and already returns some Operations tickets; replace them
             // with the always-visible set so each ticket appears exactly once.
-            $tasks = $tasks->reject(fn (DesignTask $t) => $t->status === DesignTask::STATUS_OPERATIONS)
-                ->concat($this->operationsTasks($designer, $filters));
+            $tasks = $tasks->reject(fn (DesignTask $t) => array_key_exists($t->status, DesignTask::HANDOVER_STAGE_LABELS))
+                ->concat($handover);
         }
 
         return [
@@ -80,23 +86,23 @@ class DesignerBoardService
         ];
     }
 
-    /** Inserts the Operations column immediately before Completed (end of the pipeline). */
-    private function withOperationsColumn(array $statuses): array
+    /** Inserts the handover-stage columns immediately before Completed. */
+    private function withHandoverColumns(array $statuses, array $columns): array
     {
         $result = [];
 
         foreach ($statuses as $key => $label) {
             if ($key === 'completed') {
-                $result[DesignTask::STATUS_OPERATIONS] = 'Operations';
+                $result += $columns;
             }
             $result[$key] = $label;
         }
 
-        return array_key_exists(DesignTask::STATUS_OPERATIONS, $result) ? $result : $result + [DesignTask::STATUS_OPERATIONS => 'Operations'];
+        return $result + $columns;
     }
 
-    /** This Designer's own tickets still with Operations (status=operations, operations_status=received). */
-    private function operationsTasks(User $designer, array $filters): Collection
+    /** This Designer's own tickets in Prepare Printing File or still with Operations. */
+    private function handoverTasks(User $designer, array $filters): Collection
     {
         $search = trim((string) ($filters['search'] ?? ''));
         $vertical = (string) ($filters['vertical'] ?? '');
@@ -106,7 +112,7 @@ class DesignerBoardService
         return DesignTask::query()
             ->with(['assigner:id,name'])
             ->where('designer_id', $designer->id)
-            ->inOperations()
+            ->where(fn ($q) => $q->where('status', DesignTask::STATUS_PREPARE_PRINTING_FILE)->orWhere(fn ($w) => $w->inOperations()))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', "%{$search}%")
                 ->orWhere('task_name', 'like', "%{$search}%")->orWhere('party_name', 'like', "%{$search}%")))
             ->when($vertical !== '', fn ($q) => $q->where('vertical', $vertical))

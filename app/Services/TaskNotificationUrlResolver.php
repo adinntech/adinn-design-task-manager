@@ -36,7 +36,6 @@ class TaskNotificationUrlResolver
             'designer' => 'designer.tasks.show',
             'designer_head' => 'designer-head.tasks.show',
             'admin' => 'admin.tasks.show',
-            'operations' => 'operations.tasks.show',
             default => null,
         };
 
@@ -87,6 +86,7 @@ class TaskNotificationUrlResolver
             $category === 'task_edit' => 'edited',
             $category === 'status' && ($data['to_status'] ?? null) === 'waiting_confirmation' => 'review',
             $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_operations' => 'operations',
+            $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_prepare_printing_file' => 'printing',
             isset(self::REQUEST_TABS[$category]) => $category,
             default => null,
         };
@@ -106,6 +106,12 @@ class TaskNotificationUrlResolver
             'operations' => match (true) {
                 $user->role === 'admin' => 'operations',
                 $user->role === 'designer' => 'operations',
+                default => null,
+            },
+            'printing' => match (true) {
+                $status !== DesignTask::STATUS_PREPARE_PRINTING_FILE => null,
+                $user->role === 'designer' => 'printing-file',
+                $user->role === 'admin' => 'operations',
                 default => null,
             },
             'status_change' => $user->role === 'admin' ? null : self::REQUEST_TABS['status_change'],

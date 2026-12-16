@@ -94,23 +94,36 @@ class TaskNotificationService
     }
 
     /**
-     * BD chose "Move to Operations" on task completion. The task is Completed for
-     * the Designer and a new active task for Operations — reuses the same
-     * TaskStatusChangedNotification/notifyRoleOfStatusChange() plumbing as statusChanged().
+     * BD chose "Move to Prepare Printing File". Operations is deliberately NOT told yet —
+     * the ticket is not theirs until the Designer hands it over.
      */
-    public function movedToOperations(DesignTask $task, User $bd): void
+    public function movedToPreparePrintingFile(DesignTask $task, User $bd): void
     {
         $designer = $task->designer ?? User::find($task->designer_id);
 
         if ($designer) {
-            $this->send($designer, new TaskStatusChangedNotification($task, 'moved_to_operations', $bd));
+            $this->send($designer, new TaskStatusChangedNotification($task, 'moved_to_prepare_printing_file', $bd));
             $this->flag($designer, 'status');
-            $this->push($designer, $task, 'New Operations ticket', "{$task->task_id} was handed over to Operations by {$bd->name}. Add the link and submit.", 'rating');
+            $this->push($designer, $task, 'Prepare printing file', "{$task->task_id} was moved to Prepare Printing File by {$bd->name}.", 'rating');
         }
 
-        $this->notifyRoleOfStatusChange('operations', $task, 'moved_to_operations', $bd);
-        $this->notifyRoleOfStatusChange('designer_head', $task, 'moved_to_operations', $bd);
-        $this->notifyRoleOfStatusChange('admin', $task, 'moved_to_operations', $bd);
+        $this->notifyRoleOfStatusChange('designer_head', $task, 'moved_to_prepare_printing_file', $bd);
+        $this->notifyRoleOfStatusChange('admin', $task, 'moved_to_prepare_printing_file', $bd);
+    }
+
+    /** Final handover from Prepare Printing File: tell the ticket's BD, Heads and Admins. Operations has no task pages yet. */
+    public function movedToOperations(DesignTask $task, User $handedOverBy): void
+    {
+        $bd = $task->assigner ?? User::find($task->assigned_by);
+
+        if ($bd && (int) $bd->id !== (int) $handedOverBy->id) {
+            $this->send($bd, new TaskStatusChangedNotification($task, 'moved_to_operations', $handedOverBy));
+            $this->flag($bd, 'status');
+        }
+
+        foreach (['designer_head', 'admin'] as $role) {
+            $this->notifyRoleOfStatusChange($role, $task, 'moved_to_operations', $handedOverBy);
+        }
     }
 
     private function notifyRoleOfStatusChange(string $role, DesignTask $task, string $toStatus, User $changedBy): void

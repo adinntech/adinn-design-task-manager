@@ -159,7 +159,7 @@ class AssignedTaskController extends Controller
             'task' => $task,
             // Additive merge for display only — pending_bd_approval/bd_rejected are
             // deliberately kept out of DesignTaskStatusService::STATUSES itself.
-            'statuses' => DesignTaskStatusService::STATUSES + [
+            'statuses' => DesignTaskStatusService::STATUSES + DesignTask::HANDOVER_STAGE_LABELS + [
                 'pending_bd_approval' => 'Waiting for Confirmation',
                 'bd_rejected' => 'Rejected by BD',
             ],
@@ -312,13 +312,13 @@ class AssignedTaskController extends Controller
             'rework_iteration.required' => $missingRatingMessage,
             'meeting_deadline.required' => $missingRatingMessage,
             'client_satisfaction.required' => $missingRatingMessage,
-            'completion_type.required' => 'Choose Move to Completed or Move to Operations.',
+            'completion_type.required' => 'Choose Move to Completed or Move to Prepare Printing File.',
         ]);
 
-        // 'prepare_printing_file' is the legacy name of the Operations handover (kept so old clients keep working).
-        $toOperations = in_array($data['completion_type'], ['operations', 'prepare_printing_file'], true);
-        // Move to Operations does NOT complete the task: it waits on the Operations board until the Designer submits the link.
-        $targetStatus = $toOperations ? DesignTask::STATUS_OPERATIONS : 'completed';
+        // BD never hands over to Operations directly: both values enter Prepare Printing File
+        // ('operations' is still accepted so a page or client from before this change keeps working).
+        $toPrintingFile = in_array($data['completion_type'], ['operations', 'prepare_printing_file'], true);
+        $targetStatus = $toPrintingFile ? DesignTask::STATUS_PREPARE_PRINTING_FILE : 'completed';
 
         // Snap the average to the nearest 0.5 so the stored overall rating is always
         // a valid half-star value (0.5, 1, 1.5 ... 5) — averaging five independently
@@ -337,7 +337,7 @@ class AssignedTaskController extends Controller
                 ->withInput();
         }
 
-        DB::transaction(function () use ($request, $task, $data, $overall, $targetStatus, $toOperations) {
+        DB::transaction(function () use ($request, $task, $data, $overall, $targetStatus, $toPrintingFile) {
             $lockedTask = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
             if ($lockedTask->status !== 'waiting_confirmation') {
@@ -368,31 +368,26 @@ class AssignedTaskController extends Controller
             ]);
 
             $fromStatus = $lockedTask->status;
-            $lockedTask->update($toOperations ? [
-                'status' => DesignTask::STATUS_OPERATIONS,
-                'operations_status' => 'received',
-                'operations_handed_over_at' => now(),
-                'operations_handed_over_by' => $request->user()->id,
-            ] : ['status' => 'completed']);
+            $lockedTask->update(['status' => $targetStatus]);
 
             DesignTaskStatusHistory::create([
                 'design_task_id' => $lockedTask->id,
                 'from_status' => $fromStatus,
                 'to_status' => $targetStatus,
                 'changed_by' => $request->user()->id,
-                'change_source' => $toOperations ? 'bd_move_to_operations' : 'bd_completion_rating',
-                'note' => $toOperations
-                    ? 'Task moved to Operations by BD with an overall rating of '.number_format($overall, 2).' / 5. Awaiting the Designer\'s link submission on the Operations board.'
+                'change_source' => $toPrintingFile ? 'bd_move_to_prepare_printing_file' : 'bd_completion_rating',
+                'note' => $toPrintingFile
+                    ? 'Task moved to Prepare Printing File by BD with an overall rating of '.number_format($overall, 2).' / 5.'
                     : 'Task completed by BD with an overall rating of '.number_format($overall, 2).' / 5.',
             ]);
         });
 
-        if ($toOperations) {
-            app(TaskNotificationService::class)->movedToOperations($task->fresh(), $request->user());
+        if ($toPrintingFile) {
+            app(TaskNotificationService::class)->movedToPreparePrintingFile($task->fresh(), $request->user());
 
             return redirect()
                 ->route('bd.tasks.show', ['task' => $task, 'tab' => 'eod'])
-                ->with('success', $task->task_id.' moved to Operations.');
+                ->with('success', $task->task_id.' moved to Prepare Printing File.');
         }
 
         $review = DesignTaskBdReview::query()

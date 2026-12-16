@@ -40,6 +40,8 @@
         .kanban-column.status-in_progress .kanban-column-header{border-top-color:#0891b2;background:#ecfeff}
         .kanban-column.status-waiting_confirmation .kanban-column-header{border-top-color:#db2777;background:#fdf2f8}
         .kanban-column.status-rework .kanban-column-header{border-top-color:#ea580c;background:#fff7ed}
+        .kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
+        .kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
         .kanban-column.status-completed .kanban-column-header{border-top-color:#16a34a;background:#f0fdf4}
         .kanban-column.status-swap_tasks .kanban-column-header{border-top-color:#0f766e;background:#f0fdfa}
         .kanban-column.status-decline_tasks .kanban-column-header{border-top-color:#b42318;background:#fff5f5}

@@ -42,6 +42,10 @@ class TaskAttachmentCatalog
             $items[] = ['group' => Str::headline($group), 'name' => basename($value), 'path' => $value, 'disk' => 'spaces'];
         };
 
+        foreach ($task->printing_attachments ?? [] as $file) {
+            $items[] = ['group' => 'Printing Files', 'name' => $file['name'], 'path' => $file['path'], 'disk' => $file['disk'] ?? 'spaces'];
+        }
+
         $walk($task->requirements ?? [], 'Task Attachments');
 
         DesignTaskCommentAttachment::query()

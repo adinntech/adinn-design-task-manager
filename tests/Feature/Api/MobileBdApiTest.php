@@ -275,22 +275,23 @@ class MobileBdApiTest extends TestCase
         $this->postJson("/api/v1/bd/tasks/{$task->id}/complete", $this->ratings())->assertStatus(422);
     }
 
-    public function test_complete_can_route_to_operations(): void
+    public function test_complete_can_route_to_prepare_printing_file(): void
     {
         $task = $this->task();
         $this->fullProgress($task);
 
         $this->actingAs($this->bd, 'sanctum')
             ->postJson("/api/v1/bd/tasks/{$task->id}/complete", $this->ratings(['completion_type' => 'operations']))
-            ->assertOk()->assertJsonPath('task.status', 'operations');
+            ->assertOk()->assertJsonPath('task.status', 'prepare_printing_file');
 
-        $this->assertSame('received', $task->fresh()->operations_status);
+        $this->assertNull($task->fresh()->operations_status);
 
-        // The shipped mobile app still sends the legacy value — it must hand over to Operations too.
+        // The shipped mobile app sends 'prepare_printing_file' — same stage, no Operations handover yet.
         $legacy = $this->task();
         $this->fullProgress($legacy);
         $this->postJson("/api/v1/bd/tasks/{$legacy->id}/complete", $this->ratings(['completion_type' => 'prepare_printing_file']))->assertOk();
-        $this->assertSame('received', $legacy->fresh()->operations_status);
+        $this->assertSame('prepare_printing_file', $legacy->fresh()->status);
+        $this->assertNull($legacy->fresh()->operations_status);
     }
 
     public function test_approve_and_reject_designer_created_tasks(): void

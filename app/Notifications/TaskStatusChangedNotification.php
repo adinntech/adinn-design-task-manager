@@ -40,14 +40,26 @@ class TaskStatusChangedNotification extends Notification
             ];
         }
 
-        if ($this->toStatus === 'moved_to_operations') {
-            $taskName = $this->task->display_task_name ?? $this->task->task_name;
-
+        if ($this->toStatus === 'moved_to_prepare_printing_file') {
             $message = match ($notifiable->role ?? null) {
-                'designer' => "{$this->task->task_id} — {$taskName} has been handed over to Operations by {$this->changedBy->name}. Open the Operations board to add the link and submit.\n".now()->format('d M Y \a\t h:i A'),
-                'operations' => "{$this->task->task_id} — {$taskName} was moved to Operations by {$this->changedBy->name}.",
-                default => "{$this->task->task_id} moved to Operations by {$this->changedBy->name}.",
+                'designer' => "{$this->task->task_id} was moved to Prepare Printing File by {$this->changedBy->name}. Add the printing files, select the Operations Team and move it to Operations.",
+                default => "{$this->task->task_id} moved to Prepare Printing File by {$this->changedBy->name}.",
             };
+
+            return [
+                'title' => 'Prepare Printing File',
+                'message' => $message,
+                'task_id' => $this->task->id,
+                'task_ref' => $this->task->task_id,
+                'task_name' => $this->task->display_task_name ?? $this->task->task_name,
+                'category' => 'status',
+                'to_status' => $this->toStatus,
+            ];
+        }
+
+        if ($this->toStatus === 'moved_to_operations') {
+            $team = $this->task->operations_team_label ? " ({$this->task->operations_team_label})" : '';
+            $message = "{$this->task->task_id} moved to Operations{$team} by {$this->changedBy->name}.";
 
             return [
                 'title' => 'Moved to Operations',

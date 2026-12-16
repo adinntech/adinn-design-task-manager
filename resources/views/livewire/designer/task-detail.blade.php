@@ -1,7 +1,8 @@
 <div
     x-data="{
         // Comments now live in the floating chat on Overview; ?tab=comments (notification links) opens it.
-        tab: (new URLSearchParams(window.location.search).get('tab') || '{{ $task->status === \App\Models\DesignTask::STATUS_OPERATIONS ? 'operations' : 'overview' }}') === 'comments' ? 'overview' : (new URLSearchParams(window.location.search).get('tab') || '{{ $task->status === \App\Models\DesignTask::STATUS_OPERATIONS ? 'operations' : 'overview' }}'),
+        // ?tab=printing-file (older links and notifications) is the Operations tab.
+        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE], true) ? 'operations' : 'overview' }}'),
         chatOpen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         commentsSeen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         toast: '',
@@ -315,7 +316,14 @@
                     <span class="badge {{ str_contains($task->decline_outcome_label,'Rejected') ? 'badge-danger' : 'badge-success' }}">{{ $task->decline_outcome_label }}</span>
                 @endif
             </div>
-            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? $task->status }}</p>
+            @if($task->isInPrintingWorkflowStage())
+                <div class="td-meta">
+                    <span class="td-id">{{ $task->task_id }}</span>
+                    <span class="td-stage"><span class="td-stage-label">Current stage</span>{{ $statuses[$task->status] ?? $task->status }}</span>
+                </div>
+            @else
+                <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? $task->status }}</p>
+            @endif
         </div>
 
         <div class="page-actions">
@@ -401,7 +409,23 @@
         </div>
     @endif
 
-    <div class="detail-tabs">
+    @if($task->isInPrintingWorkflowStage())
+        <style>
+            .td-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+            .td-id{display:inline-flex;align-items:center;min-height:26px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid #e4e7ec;color:#344054;font-size:10px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+            .td-stage{display:inline-flex;align-items:center;gap:7px;min-height:26px;padding:4px 11px;border-radius:999px;background:#fff1f2;border:1px solid #fecdd3;color:#b42318;font-size:10px;font-weight:900}
+            .td-stage::before{content:'';width:7px;height:7px;border-radius:999px;background:#e30613}
+            .td-stage-label{font-weight:700;color:#98636a}
+            .detail-tabs.is-printing{gap:4px;padding:5px;background:#fff;border:1px solid #e7e9ef;border-radius:12px;margin-bottom:18px;scrollbar-width:thin}
+            .detail-tabs.is-printing .detail-tab{padding:9px 15px;min-height:36px;font-size:11px!important;transition:background-color .15s,color .15s}
+            .detail-tabs.is-printing .detail-tab:hover{background:#f5f6f8;color:#101828}
+            .detail-tabs.is-printing .detail-tab.active{background:#fff1f2;color:#e30613;box-shadow:inset 0 0 0 1px #fecdd3}
+            .detail-tabs.is-printing .detail-tab:focus-visible{outline:2px solid #e30613;outline-offset:1px}
+            @media(max-width:640px){.detail-tabs.is-printing{width:100%}}
+        </style>
+    @endif
+
+    <div class="detail-tabs{{ $task->isInPrintingWorkflowStage() ? ' is-printing' : '' }}">
         <button class="detail-tab" :class="{ active: tab === 'overview' }" @click="tab = 'overview'">Overview</button>
         @if($requests->where('request_type', 'decline')->isNotEmpty())
             <button class="detail-tab" :class="{ active: tab === 'decline-details' }" @click="tab = 'decline-details'">Decline Details</button>
@@ -417,13 +441,14 @@
         @endif
         <button class="detail-tab" :class="{ active: tab === 'history' }" @click="tab = 'history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="detail-tab" @click="tab = 'overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+        {{-- Prepare Printing File and Operations tickets get all five tabs; every other stage keeps its own tabs. --}}
+        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="detail-tab" :class="{ active: tab === 'eod' }" @click="tab = 'eod'">Progress Updates</button>
         @endif
-        @if(in_array($task->status, ['completed'], true))
+        @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
             <button class="detail-tab" :class="{ active: tab === 'ratings' }" @click="tab = 'ratings'">Ratings</button>
         @endif
-        @if($task->operations_status)
+        @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
             <button class="detail-tab" :class="{ active: tab === 'operations' }" @click="tab = 'operations'">Operations</button>
         @endif
     </div>
@@ -898,7 +923,7 @@
     </div>
 
 
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section x-show="tab === 'eod'" style="display:none">
             <div class="panel">
                 <div class="panel-header">
@@ -1134,7 +1159,7 @@
 })();
 </script>
                         </div>
-                    @elseif(in_array($task->status, ['waiting_confirmation','completed'], true))
+                    @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operations','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
                             Creative progress is complete. Progress Updates history is view-only in this stage.
                         </div>
@@ -1149,7 +1174,7 @@
 
     @endif
 
-    @if(in_array($task->status, ['completed'], true))
+    @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
         <section x-show="tab === 'ratings'" style="display:none">
             <div class="panel">
                 <div class="panel-header"><div><div class="panel-title">Ratings</div><div style="font-size:9px;color:#667085;margin-top:3px">Final BD rating submitted when the task was completed.</div></div></div>
@@ -1160,7 +1185,17 @@
         </section>
     @endif
 
-    @if($task->operations_status)
+    @if($task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
         <section x-show="tab === 'operations'" style="display:none">
             @php
                 $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS

@@ -397,7 +397,33 @@ class TaskKanban extends Component
         $statuses = $board['statuses'];
         $statuses = ['pending_bd_approval' => 'New Task Requests', 'draft' => 'Draft'] + $statuses;
 
-        $tasks = $tasks->concat($drafts)->concat($pendingConfirmations);
+        // Prepare Printing File is its own stage before Completed, and is not period-scoped:
+        // a ticket stays here until the Designer moves it to Operations.
+        $filters = $this->filterArray();
+        $term = '%'.trim($this->search).'%';
+        $printingTasks = DesignTask::query()
+            ->with(['designer:id,name'])
+            ->where('status', DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            ->where('assigned_by', Auth::id())
+            ->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', $term)
+                ->orWhere('task_name', 'like', $term)->orWhere('party_name', 'like', $term)))
+            ->when(trim($this->projectNumber) !== '', fn ($q) => $q->where('zoho_project_number', 'like', '%'.trim($this->projectNumber).'%'))
+            ->when($filters['vertical'] !== '', fn ($q) => $q->where('vertical', $filters['vertical']))
+            ->when($filters['priority'] !== '', fn ($q) => $q->where('priority', $filters['priority']))
+            ->when($filters['overdue'], fn ($q) => $q->where('due_at', '<', now()))
+            ->when($this->designerId !== '', fn ($q) => $q->where('designer_id', $this->designerId))
+            ->orderByDesc('updated_at')
+            ->get();
+
+        $printingColumn = [DesignTask::STATUS_PREPARE_PRINTING_FILE => DesignTask::HANDOVER_STAGE_LABELS[DesignTask::STATUS_PREPARE_PRINTING_FILE]];
+        $completedAt = array_search('completed', array_keys($statuses), true);
+        $statuses = $completedAt === false
+            ? $statuses + $printingColumn
+            : array_slice($statuses, 0, $completedAt, true) + $printingColumn + array_slice($statuses, $completedAt, null, true);
+
+        $tasks = $tasks
+            ->reject(fn (DesignTask $t) => $t->status === DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            ->concat($drafts)->concat($pendingConfirmations)->concat($printingTasks);
 
         $periodLabel = $this->period === 'custom'
             ? $periodStart->format('d M Y').' – '.$board['periodEnd']->format('d M Y')
