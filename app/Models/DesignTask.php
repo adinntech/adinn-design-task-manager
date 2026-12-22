@@ -219,7 +219,7 @@ class DesignTask extends Model
         return $this->head_control === 'hold';
     }
 
-    /** Operations Head rejected the job: permanent, it never continues. */
+    /** Operations Head aborted the job (stored as 'rejected'): permanent, it never continues. */
     public function isRejectedByHead(): bool
     {
         return $this->head_control === 'rejected';
@@ -229,8 +229,8 @@ class DesignTask extends Model
     public function headControlBlock(): ?string
     {
         return match ($this->head_control) {
-            'hold' => 'This job is On Hold by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue until it is released.',
-            'rejected' => 'This job was rejected by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue.',
+            'hold' => 'This job is On Hold by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue until the Operations Head continues it.',
+            'rejected' => 'This job was aborted by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue.',
             default => null,
         };
     }

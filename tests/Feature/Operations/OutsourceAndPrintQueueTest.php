@@ -127,7 +127,7 @@ class OutsourceAndPrintQueueTest extends TestCase
             ->assertHasErrors(['outsourceReason', 'mediaType', 'squareFeet', 'vendorName', 'zohoUrl', 'zohoPo']);
 
         $form->set('outsourceReason', 'not_a_reason')->set('mediaType', 'paper')->set('squareFeet', '-2')
-            ->set('vendorName', 'Vendor '.$this->tag)->set('zohoUrl', 'not a url')
+            ->set('outsourceDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('vendorName', 'Vendor '.$this->tag)->set('zohoUrl', 'not a url')
             ->call('confirm')->assertHasErrors(['outsourceReason', 'mediaType', 'squareFeet', 'zohoUrl']);
 
         $this->assertSame(0, OperationsOutsourceJob::where('design_task_id', $task->id)->count());
@@ -140,7 +140,7 @@ class OutsourceAndPrintQueueTest extends TestCase
 
         $this->form($task)
             ->set('outsourceReason', 'deadline_was_short')->set('mediaType', 'vinyl')->set('squareFeet', '240.75')
-            ->set('vendorName', 'PrintHub '.$this->tag)->set('vendorContact', '9000000001')->set('vendorAddress', 'Guindy, Chennai')
+            ->set('outsourceDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('vendorName', 'PrintHub '.$this->tag)->set('vendorContact', '9000000001')->set('vendorAddress', 'Guindy, Chennai')
             ->set('zohoPo', UploadedFile::fake()->create('PO-123.pdf', 40, 'application/pdf'))
             ->set('vendorFiles', [UploadedFile::fake()->create('quote.xlsx', 20)])
             ->call('confirm')->assertHasNoErrors()->assertRedirect(route('operations.queue', ['tab' => 'outsource']));
@@ -172,7 +172,7 @@ class OutsourceAndPrintQueueTest extends TestCase
 
         try {
             app(OutsourceDetailsService::class)->confirm($task, $this->ops, [
-                'outsource_reason' => 'location_too_far', 'media_type' => 'vinyl', 'square_feet' => 10, 'vendor_name' => 'X',
+                'outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'vinyl', 'square_feet' => 10, 'vendor_name' => 'X',
                 'zoho_url' => 'https://books.zoho.in/po/1', 'design_file' => 'creative:0',
             ]);
             $this->fail('A second outsource task was created.');
@@ -195,7 +195,7 @@ class OutsourceAndPrintQueueTest extends TestCase
             ['disk' => 'spaces', 'path' => 'p/board-v2-unreviewed.pdf', 'name' => 'board-v2-unreviewed.pdf', 'size' => 10, 'version' => 2],
         ])]);
 
-        $data = ['outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '50', 'vendor_name' => 'V', 'zoho_url' => 'https://books.zoho.in/po/77'];
+        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '50', 'vendor_name' => 'V', 'zoho_url' => 'https://books.zoho.in/po/77'];
 
         try {
             app(OutsourceDetailsService::class)->confirm($task->fresh(), $this->ops, $data + ['design_file' => 'creative:1']);
@@ -215,7 +215,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $task->update(['printing_method' => 'outsource', 'operations_status' => 'under_review']);
 
         $this->actingAs($this->ops)->get(route('operations.outsource.edit', $task->task_id))->assertNotFound();
-        $data = ['outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '5', 'vendor_name' => 'V', 'zoho_url' => 'https://z.example/po', 'design_file' => 'creative:0'];
+        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '5', 'vendor_name' => 'V', 'zoho_url' => 'https://z.example/po', 'design_file' => 'creative:0'];
 
         try {
             app(OutsourceDetailsService::class)->confirm($task->fresh(), $this->ops, $data);
@@ -229,7 +229,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $other = $this->user('operations', ['operation_verticals' => ['outdoor']]);
 
         $this->actingAs($other)->get(route('operations.outsource.edit', $verified->task_id))->assertNotFound();
-        $this->actingAs($head)->get(route('operations.outsource.edit', $verified->task_id))->assertOk()->assertSee('have not been submitted yet')->assertDontSee('Confirm Outsource Details');
+        $this->actingAs($head)->get(route('operations.outsource.edit', $verified->task_id))->assertForbidden(); // the Operations Head has the Calendar only
 
         foreach ([$head, $other, $this->designer] as $user) {
             try {
@@ -255,7 +255,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $this->actingAs($this->ops)->get(route('operations.queue', ['tab' => 'outsource']))->assertOk()->assertSee('Vendor Details')->assertDontSee('Flex Ready Deadline</th>', false);
         $this->actingAs($this->ops)->get(route('operations.rework.index'))->assertOk()->assertSee('Rework Jobs')->assertSee('Correction Details');
         $this->actingAs($this->ops)->get(route('operations.outsource.index'))->assertOk()->assertSee('Outsource jobs that passed operational verification');
-        $this->actingAs($this->user('operations_head'))->get(route('operations.dashboard'))->assertOk();
+        $this->actingAs($this->user('operations_head'))->get(route('operations.dashboard'))->assertForbidden(); // the Operations Head has the Calendar only
 
         foreach ([$this->designer, $this->bd] as $user) {
             foreach (['operations.dashboard', 'operations.queue', 'operations.outsource.index'] as $name) {

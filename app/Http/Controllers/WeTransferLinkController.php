@@ -90,7 +90,7 @@ class WeTransferLinkController extends Controller
         $allowed = match ($user->role) {
             'admin' => true,
             // Same vertical scope as Incoming Submissions (handed-over tasks in the user's own verticals).
-            'operations', 'operations_head' => app(IncomingSubmissionService::class)->canView($user, $task),
+            'operations' => app(IncomingSubmissionService::class)->canView($user, $task),
             'designer' => (int) $task->designer_id === (int) $user->id,
             'bd' => (int) $task->assigned_by === (int) $user->id,
             default => false,

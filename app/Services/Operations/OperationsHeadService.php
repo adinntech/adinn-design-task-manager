@@ -13,10 +13,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The Operations Head's only two controls over a job: Hold (temporary, Release returns it) and Reject
- * (permanent). Neither changes the job's own statuses (status, operations_status, the printing
+ * The Operations Head's only two controls over a job: Hold (temporary, Continue returns it) and Abort
+ * (permanent: Abort). Neither changes the job's own statuses (status, operations_status, the printing
  * allocation): design_tasks.head_control overlays them, and the review / printing services refuse to
- * move a held or rejected job (headControlBlock()). So Release restores the job exactly as it was and
+ * move a held or aborted job (headControlBlock()). So Continue restores the job exactly as it was and
  * no review or printing history is overwritten. Every action is written to the append-only
  * operations_activity_logs with the user, the reason, the time and the previous / new status.
  */
@@ -29,7 +29,7 @@ class OperationsHeadService
         private readonly IncomingSubmissionService $submissions,
     ) {}
 
-    /** Hold / Reject are offered: the job is not rejected and its printing is not finished yet. */
+    /** Hold / Abort are offered: the job is not aborted and its printing is not finished yet. */
     public function canControl(DesignTask $task, ?PrintingAllocation $allocation = null): bool
     {
         return $task->operations_status !== null && ! $task->isRejectedByHead()
@@ -44,7 +44,7 @@ class OperationsHeadService
                 $this->fail('reason', 'This job is already On Hold.');
             }
             if (! $this->canControl($locked, $allocation)) {
-                $this->fail('reason', $locked->isRejectedByHead() ? 'This job was rejected. It cannot be put on hold.' : 'This job is already fully collected. It cannot be put on hold.');
+                $this->fail('reason', $locked->isRejectedByHead() ? 'This job was aborted. It cannot be put on hold.' : 'This job is already fully collected. It cannot be put on hold.');
             }
             $from = $this->monitor->status($locked, $allocation)['label'];
             OperationsTaskWriter::update($locked, ['head_control' => 'hold', 'head_control_reason' => $reason, 'head_control_at' => now(), 'head_control_by' => $head->id]);
@@ -59,41 +59,38 @@ class OperationsHeadService
     {
         $this->apply($task, $head, function (DesignTask $locked, ?PrintingAllocation $allocation) use ($head) {
             if (! $locked->isHeldByHead()) {
-                $this->fail('release', $locked->isRejectedByHead() ? 'A rejected job cannot be released.' : 'This job is not On Hold.');
+                $this->fail('release', $locked->isRejectedByHead() ? 'An aborted job cannot be continued.' : 'This job is not On Hold, so there is nothing to continue.');
             }
             $reason = (string) $locked->head_control_reason;
             OperationsTaskWriter::update($locked, ['head_control' => null, 'head_control_reason' => null, 'head_control_at' => null, 'head_control_by' => null]);
             $to = $this->monitor->status($locked, $allocation)['label'];
-            $this->activity->log($locked, 'head', 'head_released', 'Job released from Hold by the Operations Head. It continues from '.$to.'.', $head, $this->cycle($locked), ['from' => 'On Hold', 'to' => $to, 'meta' => ['hold_reason' => $reason]]);
+            $this->activity->log($locked, 'head', 'head_released', 'Job continued after Hold by the Operations Head. It continues from '.$to.'.', $head, $this->cycle($locked), ['from' => 'On Hold', 'to' => $to, 'meta' => ['hold_reason' => $reason]]);
 
             return ['released', $reason];
         });
     }
 
     /** Permanent. There is no Release or Undo; nothing is deleted. */
-    public function reject(DesignTask $task, User $head, ?string $reason, mixed $confirmed): void
+    public function abort(DesignTask $task, User $head, ?string $reason): void
     {
-        $reason = $this->reason($reason, 'reject_reason', 'Enter the reason for rejecting this job.');
-        if (! in_array($confirmed, [true, 1, '1', 'on', 'yes'], true)) {
-            $this->fail('reject_confirm', 'Confirm that this job is rejected permanently.');
-        }
+        $reason = $this->reason($reason, 'reason', 'Enter the reason for aborting this job.');
         $this->apply($task, $head, function (DesignTask $locked, ?PrintingAllocation $allocation) use ($head, $reason) {
             if (! $this->canControl($locked, $allocation)) {
-                $this->fail('reject_reason', $locked->isRejectedByHead() ? 'This job is already rejected.' : 'This job is already fully collected. It cannot be rejected.');
+                $this->fail('reason', $locked->isRejectedByHead() ? 'This job is already aborted.' : 'This job is already fully collected. It cannot be aborted.');
             }
             $from = $this->monitor->status($locked, $allocation)['label'];
             OperationsTaskWriter::update($locked, ['head_control' => 'rejected', 'head_control_reason' => $reason, 'head_control_at' => now(), 'head_control_by' => $head->id]);
-            $this->activity->log($locked, 'head', 'head_rejected', 'Job rejected permanently by the Operations Head.', $head, $this->cycle($locked), ['from' => $from, 'to' => 'Rejected', 'remarks' => $reason]);
+            $this->activity->log($locked, 'head', 'head_aborted', 'Job aborted permanently by the Operations Head.', $head, $this->cycle($locked), ['from' => $from, 'to' => 'Aborted', 'remarks' => $reason]);
 
-            return ['rejected', $reason];
+            return ['aborted', $reason];
         });
     }
 
-    /** Locks the job, runs the change in one transaction, then tells the vertical's Executives and, for a job in printing, the Printing Manager. */
+    /** Locks the job, runs the change in one transaction, then tells the vertical's Executives and, for a job in printing, the Printing Manager and the assigned Printer. */
     private function apply(DesignTask $task, User $head, \Closure $change): void
     {
         if (! $head->isOperationsHead()) {
-            throw new AuthorizationException('Only the Operations Head can hold, release or reject a job.');
+            throw new AuthorizationException('Only the Operations Head can hold, continue or abort a job.');
         }
 
         [$action, $reason, $locked] = DB::transaction(function () use ($task, $head, $change) {

@@ -41,6 +41,9 @@ class OutsourceDetails extends Component
 
     public string $zohoUrl = '';
 
+    /** Outsource Deadline ("2026-12-25T18:00"), mandatory. */
+    public string $outsourceDeadline = '';
+
     /** "creative:<index>" (a file of the approved version) or "upload" */
     public string $designFile = '';
 
@@ -82,12 +85,13 @@ class OutsourceDetails extends Component
                 'vendor_address' => $this->vendorAddress,
                 'vendor_info' => $this->vendorInfo,
                 'zoho_url' => $this->zohoUrl,
+                'outsource_deadline' => $this->outsourceDeadline,
                 'design_file' => $this->designFile,
             ], $this->zohoPo, $this->vendorFiles, $this->designFile === 'upload' ? $this->designUpload : null);
         } catch (ValidationException $e) {
             // Map the service's keys onto this form's fields.
             $map = ['outsource_reason' => 'outsourceReason', 'media_type' => 'mediaType', 'square_feet' => 'squareFeet', 'vendor_name' => 'vendorName',
-                'vendor_contact' => 'vendorContact', 'vendor_address' => 'vendorAddress', 'vendor_info' => 'vendorInfo', 'zoho_url' => 'zohoUrl',
+                'vendor_contact' => 'vendorContact', 'vendor_address' => 'vendorAddress', 'vendor_info' => 'vendorInfo', 'zoho_url' => 'zohoUrl', 'outsource_deadline' => 'outsourceDeadline',
                 'zoho_po_document' => 'zohoPo', 'design_file' => 'designFile', 'design_upload' => 'designUpload'];
             foreach ($e->errors() as $key => $messages) {
                 $field = $map[$key] ?? (str_starts_with($key, 'vendor_attachments') ? 'vendorFiles' : $key);

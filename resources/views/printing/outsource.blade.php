@@ -32,13 +32,14 @@
         </div>
         <div class="sj-table-wrap">
             <table class="sj-table aj-table pt-table" data-testid="pt-outsource">
-                <thead><tr><th>Print Job ID</th><th>Zoho Project Number</th><th>Client / Task</th><th>Media Type</th><th>Sq. Ft.</th><th>Reason</th><th>Vendor</th><th>{{ $tab === 'printing' ? 'Confirmed' : 'Operations Approval' }}</th><th>Action</th></tr></thead>
+                <thead><tr><th>Print Job ID</th><th>Zoho Project Number</th><th>Client / Task</th><th>Media Type</th><th>Sq. Ft.</th><th>Reason</th><th>Vendor</th><th>Deadline</th><th>{{ $tab === 'printing' ? 'Confirmed' : 'Operations Approval' }}</th><th>Action</th></tr></thead>
                 <tbody>
                     @forelse($rows as $row)
                         <tr data-row="{{ $row['task_id'] }}">
                             @include('printing.partials.job-cells', ['planned' => 'Sq. Ft.'])
                             <td data-label="Reason">{{ $row['reason'] ?? $dash }}</td>
                             <td data-label="Vendor"><span>{{ $row['vendor'] ?? $dash }}</span></td>
+                            <td data-label="Deadline">@if($row['outsource_deadline'] ?? null)<span @if($row['deadline_over']) style="color:#b91c1c;font-weight:600" @endif>{{ $row['outsource_deadline'] }}</span>@else{{ $dash }}@endif</td>
                             <td data-label="{{ $tab === 'printing' ? 'Confirmed' : 'Operations Approval' }}"><span>
                                 @if($row['moved']){{ $row['moved']->user_name }}<small class="rw-time">{{ $row['moved']->created_at->format('d M Y · h:i A') }}</small>
                                 @else{{ $row['approved_by'] ?? $dash }}<small class="rw-time">{{ $row['approved_at'] }}</small>@endif
@@ -46,7 +47,7 @@
                             <td data-label="Action"><a class="sj-view" href="{{ route('printing.job.show', $row['task_id']) }}" aria-label="View {{ $row['print_id'] }}">View</a></td>
                         </tr>
                     @empty
-                        <tr class="sj-empty-row"><td colspan="9"><div class="sj-empty">
+                        <tr class="sj-empty-row"><td colspan="10"><div class="sj-empty">
                             <strong>{{ $filters['search'] !== '' ? 'No jobs match your search.' : 'No outsource jobs.' }}</strong>
                             <span>{{ $tab === 'printing' ? 'To move an approved In-house job here, open it in Incoming Jobs and choose Outsource.' : 'Jobs appear here as soon as the Operational Team approves them for Outsource.' }}</span>
                         </div></td></tr>

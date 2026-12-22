@@ -38,6 +38,7 @@
             <section class="ops-card jr-card">
                 <h2>Zoho &amp; Design File</h2>
                 <dl class="jr-kv">
+                    <div><dt>Outsource Deadline</dt><dd>{{ $job->outsource_deadline_at?->format('d M Y, h:i A') ?? $dash }}</dd></div>
                     <div><dt>Zoho URL</dt><dd>@if($job->zoho_url)<a href="{{ $job->zoho_url }}" target="_blank" rel="noopener noreferrer">{{ \Illuminate\Support\Str::limit($job->zoho_url, 60) }}</a>@else{{ $dash }}@endif</dd></div>
                     <div><dt>Zoho PO Document</dt><dd>@if($job->zoho_po_document)<a href="{{ route('operations.outsource.files', [$task->task_id, 'po', 0]) }}">{{ $job->zoho_po_document['name'] }}</a>@else{{ $dash }}@endif</dd></div>
                     <div><dt>Verified Design File</dt><dd><a href="{{ route('operations.outsource.files', [$task->task_id, 'design', 0]) }}" data-testid="od-design-link">{{ $job->design_file['name'] ?? 'Download' }}</a>
@@ -121,6 +122,15 @@
                             <div class="jr-chosen">{{ $f->getClientOriginalName() }} <button type="button" wire:click="removeVendorFile({{ $i }})">Remove</button></div>
                         @endforeach
                         @error('vendorFiles')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                </section>
+
+                <section class="ops-card jr-card">
+                    <h2>Outsource Deadline <small>required</small></h2>
+                    <div class="opsr-field">
+                        <label for="odDeadline">Deadline date and time</label>
+                        <input id="odDeadline" class="ops-control" type="datetime-local" wire:model="outsourceDeadline" min="{{ now()->format('Y-m-d\TH:i') }}" required data-testid="od-deadline">
+                        @error('outsourceDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
                     </div>
                 </section>
 

@@ -22,6 +22,7 @@ Route::middleware(['auth', 'role:printing_manager,printer'])
         Route::get('/', [PrintingController::class, 'home'])->name('home');
         Route::get('/dashboard', [PrintingController::class, 'home'])->name('dashboard');
         Route::get('/calendar', CalendarController::class)->name('calendar');
+        Route::get('/calendar/version', [CalendarController::class, 'version'])->name('calendar.version'); // live updates of the calendar page
 
         Route::middleware(EnsurePrintingReady::class)->group(function () {
             Route::get('/jobs', [PrintingController::class, 'jobs'])->name('jobs.index');

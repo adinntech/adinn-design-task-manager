@@ -12,7 +12,7 @@
 @section('content')
 @php $dash = html_entity_decode('&mdash;', ENT_QUOTES, 'UTF-8'); @endphp
 <div class="rv pt-job pt-narrow" x-data="{
-        f: { reason: @js(old('outsource_reason', '')), vendor: @js(old('vendor_name', '')), phone: @js(old('vendor_contact', '')), address: @js(old('vendor_address', '')), url: @js(old('zoho_url', '')), file: '' },
+        f: { reason: @js(old('outsource_reason', '')), vendor: @js(old('vendor_name', '')), phone: @js(old('vendor_contact', '')), address: @js(old('vendor_address', '')), url: @js(old('zoho_url', '')), deadline: @js(old('outsource_deadline', '')), file: '' },
         reasons: @js($reasons), open: false, sending: false,
         review() { if (this.$refs.form.reportValidity()) this.open = true; },
     }" @keydown.escape.window="open = false">
@@ -31,6 +31,7 @@
                 <select name="outsource_reason" x-model="f.reason" required><option value="">Select the reason</option>@foreach($reasons as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select>
             </label>
             <label class="pt-field"><span>Zoho PO URL <i>*</i></span><input type="url" name="zoho_url" x-model.trim="f.url" maxlength="1000" required placeholder="https://"></label>
+            <label class="pt-field"><span>Outsource Deadline <i>*</i></span><input type="datetime-local" name="outsource_deadline" x-model="f.deadline" min="{{ now()->format('Y-m-d\TH:i') }}" required data-testid="pt-out-deadline"></label>
             <fieldset class="pt-vendor pt-wide" data-testid="pt-out-vendor">
                 <legend>Printing Vendor Details <i>*</i></legend>
                 <label class="pt-field"><span>Vendor Name <i>*</i></span><input type="text" name="vendor_name" x-model.trim="f.vendor" minlength="2" maxlength="191" required placeholder="e.g. ABC Print Solutions" autocomplete="off" data-testid="pt-out-vname">
@@ -60,6 +61,7 @@
                         <div><dt>Vendor Phone No</dt><dd x-text="f.phone"></dd></div>
                         <div><dt>Vendor Address</dt><dd class="pt-pre" x-text="f.address"></dd></div>
                         <div><dt>Zoho PO URL</dt><dd x-text="f.url"></dd></div>
+                        <div><dt>Outsource Deadline</dt><dd x-text="f.deadline ? new Date(f.deadline).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''"></dd></div>
                         <div><dt>Attached Document</dt><dd x-text="f.file || 'None'"></dd></div>
                     </dl>
                 </div>

@@ -57,6 +57,9 @@ class SubmissionReview extends Component
 
     public string $outZohoUrl = '';
 
+    /** Outsource Deadline ("2026-12-25T18:00"), mandatory for an Outsource job. */
+    public string $outDeadline = '';
+
     public string $outVendorName = '';
 
     public string $outVendorPhone = '';
@@ -418,6 +421,7 @@ class SubmissionReview extends Component
             'outsource_reason' => $this->outReason, 'media_type' => $this->outMediaType, 'square_feet' => $this->outSqFt,
             'zoho_url' => $this->outZohoUrl, 'vendor_name' => $this->outVendorName,
             'vendor_contact' => $this->outVendorPhone, 'vendor_address' => $this->outVendorAddress,
+            'outsource_deadline' => $this->outDeadline,
         ];
     }
 
@@ -440,6 +444,7 @@ class SubmissionReview extends Component
             $this->outVendorName = (string) $job->vendor_name;
             $this->outVendorPhone = (string) $job->vendor_contact;
             $this->outVendorAddress = (string) $job->vendor_address;
+            $this->outDeadline = (string) $job->outsource_deadline_at?->format('Y-m-d\TH:i');
         }
         // Sq/Ft is taken from the job's Overview whenever it has one.
         if ($overviewSqFt = SubmissionOverview::squareFeet($task)) {

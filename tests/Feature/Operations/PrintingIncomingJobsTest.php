@@ -105,7 +105,7 @@ class PrintingIncomingJobsTest extends TestCase
 
     private function details(): array
     {
-        return ['outsource_reason' => 'flex_size_huge', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => '12 Anna Salai, Chennai'];
+        return ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'flex_size_huge', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => '12 Anna Salai, Chennai'];
     }
 
     private function approve(DesignTask $task): void

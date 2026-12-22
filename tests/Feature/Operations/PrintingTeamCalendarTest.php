@@ -230,7 +230,7 @@ class PrintingTeamCalendarTest extends TestCase
     public function test_calendar_button_is_on_operations_and_printing_pages_only(): void
     {
         foreach ([[$this->ops, 'operations.submissions.index', 'operations.calendar'], [$this->manager, 'printing.incoming.index', 'printing.calendar'], [$this->printer, 'printing.jobs.index', 'printing.calendar']] as [$user, $page, $calendar]) {
-            $this->actingAs($user)->get(route($page))->assertOk()->assertSee('class="ops-cal-fab" href="'.route($calendar).'"', false);
+            $this->actingAs($user)->get(route($page))->assertOk()->assertSee('class="ops-cal-fab" data-cal-go href="'.route($calendar).'"', false);
             $this->actingAs($user)->get(route($calendar))->assertOk()->assertDontSee('class="ops-cal-fab"', false);
         }
         $this->actingAs($this->designer)->get(route('profile.show'))->assertOk()->assertDontSee('ops-cal-fab', false);

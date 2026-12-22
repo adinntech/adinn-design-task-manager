@@ -50,7 +50,7 @@ class OperationsOutsourceJob extends Model
     protected $fillable = [
         'design_task_id', 'review_cycle_id', 'outsource_reason', 'media_type', 'square_feet',
         'vendor_name', 'vendor_contact', 'vendor_address', 'vendor_info', 'vendor_attachments',
-        'zoho_url', 'zoho_po_document', 'design_file', 'status', 'created_by', 'approved_by', 'updated_by', 'confirmed_at',
+        'zoho_url', 'zoho_po_document', 'design_file', 'status', 'created_by', 'approved_by', 'updated_by', 'confirmed_at', 'outsource_deadline_at',
     ];
 
     protected function casts(): array
@@ -61,6 +61,7 @@ class OperationsOutsourceJob extends Model
             'zoho_po_document' => 'array',
             'design_file' => 'array',
             'confirmed_at' => 'datetime',
+            'outsource_deadline_at' => 'datetime',
         ];
     }
 

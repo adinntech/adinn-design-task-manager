@@ -41,7 +41,7 @@ class OperationsHeadMonitor
         'partially_collected' => ['label' => 'Partially Collected', 'tone' => 'lime', 'card' => true],
         'collected' => ['label' => 'Collected', 'tone' => 'green', 'card' => true],
         'outsource' => ['label' => 'Outsource', 'tone' => 'violet', 'card' => false],
-        'rejected' => ['label' => 'Rejected', 'tone' => 'dark', 'card' => false],
+        'rejected' => ['label' => 'Aborted', 'tone' => 'dark', 'card' => false],
     ];
 
     /** Steps of the job timeline, in order. */

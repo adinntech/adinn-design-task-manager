@@ -116,7 +116,7 @@ class PrintingJobController extends Controller
     public function outsource(Request $request, string $printJobId): RedirectResponse
     {
         $task = $this->approved($request, $printJobId);
-        $this->workflow->routeToOutsource($task, $request->user(), $request->only(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_url']), $request->file('zoho_document'));
+        $this->workflow->routeToOutsource($task, $request->user(), $request->only(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_url', 'outsource_deadline']), $request->file('zoho_document'));
 
         return redirect()->route('printing.outsource.index', ['tab' => 'printing'])->with('printing_status', $this->ref($task).' is moved to Printing Team Outsource.');
     }

@@ -19,6 +19,7 @@
         {{-- Operational Team / Printing Team shell (sidebar + header), loaded after the page styles so it wins. --}}
         <link rel="stylesheet" href="{{ asset('css/operations-shell.css') }}?v={{ @filemtime(public_path('css/operations-shell.css')) }}">
         <link rel="stylesheet" href="{{ asset('css/ops-polish.css') }}?v={{ @filemtime(public_path('css/ops-polish.css')) }}">
+        @if((auth()->user()->role ?? null) === 'operations_head' || request()->routeIs('operations.calendar', 'printing.calendar'))<link rel="stylesheet" href="{{ asset('css/ops-head-calendar.css') }}?v={{ @filemtime(public_path('css/ops-head-calendar.css')) }}">@endif
     @endif
 
 <style>
@@ -125,11 +126,15 @@
     // Printing Team (Printing Manager, Printer) uses the same shell as the Operational Team.
     $printModule = in_array($role, ['printing_manager', 'printer'], true);
     $opsShell = $opsModule || $printModule;
+    // Operations Head: Calendar only, full screen, no sidebar (profile and Logout are in the header menu).
+    $calPage = $opsShell && request()->routeIs('operations.calendar', 'printing.calendar');
+    $headOnly = $role === 'operations_head' || $calPage; // calendar page: no sidebar, like the Operations Head's
     $calFab = $opsShell && ! request()->routeIs('operations.calendar', 'printing.calendar', 'ops-head.calendar');
     $opsInitials = $opsShell ? collect(preg_split('/\s+/', trim((string) auth()->user()->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') : '';
 @endphp
 
-<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $calFab ? 'has-cal-fab' : '' }}" x-data="{ mobileNav: false }">
+<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $headOnly ? 'ops-head-shell' : '' }} {{ $calFab ? 'has-cal-fab' : '' }}" x-data="{ mobileNav: false }">
+    @unless($headOnly)
     <aside class="workspace-sidebar" id="workspaceSidebar" :class="{ 'is-open': mobileNav }">
         <div class="sidebar-brand">
             <div class="sidebar-logo-card">
@@ -171,15 +176,9 @@
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
                 <a href="{{ route('designer.tasks.create') }}" class="{{ request()->routeIs('designer.tasks.create') ? 'active' : '' }}"><span>＋</span>Create Task</a>
             @elseif($role === 'operations_head')
-                {{-- Operations Head: monitoring only (Hold / Release / Reject on the job page). --}}
+                {{-- Operations Head: Calendar only. Profile and Logout are in the header user menu. --}}
                 <div class="ops-nav-label">Operations Head</div>
-                <a href="{{ route('ops-head.dashboard') }}" class="{{ request()->routeIs('ops-head.dashboard') ? 'active' : '' }}" data-testid="oh-nav-dashboard"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Dashboard</a>
-                <a href="{{ route('ops-head.jobs.index') }}" class="{{ request()->routeIs('ops-head.jobs.*') ? 'active' : '' }}" data-testid="oh-nav-jobs"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></span>All Jobs</a>
-                <a href="{{ route('ops-head.printing.index') }}" class="{{ request()->routeIs('ops-head.printing.*') ? 'active' : '' }}" data-testid="oh-nav-printing"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3"/><path d="M7 14h10v6H7z"/></svg></span>Printing Jobs</a>
-                <a href="{{ route('ops-head.outsource.index') }}" class="{{ request()->routeIs('ops-head.outsource.*') ? 'active' : '' }}" data-testid="oh-nav-outsource"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Outsource Jobs</a>
-                <a href="{{ route('ops-head.rejected.index') }}" class="{{ request()->routeIs('ops-head.rejected.*') ? 'active' : '' }}" data-testid="oh-nav-rejected"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span>Rejected Jobs</a>
                 <a href="{{ route('ops-head.calendar') }}" class="{{ request()->routeIs('ops-head.calendar') ? 'active' : '' }}" data-testid="oh-nav-calendar"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Calendar</a>
-                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Profile</a>
             @elseif($opsModule)
                 {{-- Operational Team module navigation (Outsource Tasks is reached from Approved Job > Outsource). --}}
                 <div class="ops-nav-label">Operations</div>
@@ -241,10 +240,12 @@
         </div>
         @endif
     </aside>
+    @endunless
 
     <div class="workspace-main">
         <header class="workspace-topbar">
             <div class="topbar-left">
+                @unless($headOnly)
                 <button class="mobile-menu-btn" type="button" @click="mobileNav = !mobileNav">☰</button>
                 <button class="sb-toggle" type="button" data-testid="sidebar-toggle" aria-controls="workspaceSidebar"
                         x-data="{ collapsed: document.documentElement.classList.contains('sb-collapsed'),
@@ -257,10 +258,11 @@
                         aria-expanded="true" :aria-expanded="(!collapsed).toString()" aria-label="Collapse sidebar" :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'" :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sb-arrow" d="m16.5 9.5-3 2.5 3 2.5"/></svg>
                 </button>
+                @endunless
                 @if($opsShell)
                     {{-- Operational Team / Printing Team header: breadcrumb (Operations or Printing > page). --}}
                     <nav class="ops-crumbs" aria-label="Breadcrumb">
-                        @if($printModule)<a href="{{ route('printing.dashboard') }}">Printing</a>@else<a href="{{ route('operations.dashboard') }}">Operations</a>@endif
+                        @if($printModule)<a href="{{ route('printing.dashboard') }}">Printing</a>@elseif($role === 'operations_head')<a href="{{ route('ops-head.calendar') }}">Operations</a>@else<a href="{{ route('operations.dashboard') }}">Operations</a>@endif
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                         @hasSection('ops-crumbs')
                             @yield('ops-crumbs')
@@ -303,11 +305,14 @@
                         <div class="ops-profile-menu" x-show="open" x-transition.origin.top.right x-cloak role="menu">
                             <strong>{{ auth()->user()->name }}</strong>
                             <span>{{ auth()->user()->email }}</span>
-                            <span>{{ $printModule ? (\App\Models\User::ROLE_LABELS[$role] ?? 'Printing Team') : (auth()->user()->operationVerticalLabels() ?? 'No verticals assigned') }}</span>
+                            <span>{{ $printModule ? (\App\Models\User::ROLE_LABELS[$role] ?? 'Printing Team') : ($role === 'operations_head' ? 'All verticals' : (auth()->user()->operationVerticalLabels() ?? 'No verticals assigned')) }}</span>
                             <a href="{{ route('profile.show') }}" role="menuitem">Profile</a>
                             <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" role="menuitem">Logout</button></form>
                         </div>
                     </div>
+                    @if($calPage)
+                        <a class="ops-cal-close" data-cal-go href="{{ route($printModule ? 'printing.dashboard' : 'operations.dashboard') }}" aria-label="Close calendar" title="Close calendar" data-testid="cal-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
+                    @endif
                 @else
                     <div class="topbar-avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
                 @endif
@@ -363,7 +368,7 @@
 @yield('content')
         </main>
         @if($calFab)
-            <a class="ops-cal-fab" href="{{ route($printModule ? 'printing.calendar' : ($role === 'operations_head' ? 'ops-head.calendar' : 'operations.calendar')) }}" aria-label="Open Calendar" title="Calendar" data-testid="cal-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg></a>
+            <a class="ops-cal-fab" data-cal-go href="{{ route($printModule ? 'printing.calendar' : ($role === 'operations_head' ? 'ops-head.calendar' : 'operations.calendar')) }}" aria-label="Open Calendar" title="Calendar" data-testid="cal-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg></a>
         @endif
     </div>
 </div>
@@ -575,6 +580,8 @@
             auth: { headers: { 'X-CSRF-TOKEN': csrfToken() } },
         });
 
+        window.AdinnPusher = pusher; // pages may subscribe to their own channels (e.g. the live calendar)
+        window.dispatchEvent(new CustomEvent('adinn-pusher-ready'));
         var channel = pusher.subscribe('private-App.Models.User.' + cfg.userId);
 
         // Every App\Notifications\* class broadcasts under this one fixed
@@ -604,5 +611,17 @@
 
 @livewireScripts
 @stack('scripts')
+<script>
+    // Calendar icon / close button: the page fades out smoothly, then the next page fades in.
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('[data-cal-go]');
+        if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        document.body.classList.add('cal-leaving');
+        var go = a.href;
+        setTimeout(function () { window.location.href = go; }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260);
+    });
+    window.addEventListener('pageshow', function () { document.body.classList.remove('cal-leaving'); });
+</script>
 </body>
 </html>

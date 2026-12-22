@@ -92,8 +92,40 @@ class OutsourceDetailsService
         'outsource_reason' => 'Reason', 'media_type' => 'Media Type', 'square_feet' => 'Sq/Ft',
         'zoho_po_document' => 'Zoho PO Document', 'zoho_url' => 'Zoho PO URL',
         'vendor_attachments' => 'Vendor Attachments', 'design_file' => 'Printing File', 'vendor_name' => 'Vendor Name',
-        'vendor_contact' => 'Vendor Phone No', 'vendor_address' => 'Vendor Address',
+        'vendor_contact' => 'Vendor Phone No', 'vendor_address' => 'Vendor Address', 'outsource_deadline' => 'Outsource Deadline',
     ];
+
+    /** Validator hook: the deadline's error is reported together with the other field errors. */
+    public static function deadlineCheck(array $data): \Closure
+    {
+        return function ($validator) use ($data) {
+            try {
+                self::deadline($data['outsource_deadline'] ?? null);
+            } catch (ValidationException $e) {
+                foreach ($e->errors() as $key => $messages) {
+                    $validator->errors()->add($key, $messages[0]);
+                }
+            }
+        };
+    }
+
+    /** The outsource deadline (date and time, "2026-12-25T18:00"): mandatory and in the future. Returns it as a date. */
+    public static function deadline(?string $value, string $field = 'outsource_deadline'): \Illuminate\Support\Carbon
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            throw ValidationException::withMessages([$field => 'Select the Outsource Deadline date and time.']);
+        }
+        $at = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value) ? \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $value) : false;
+        if (! $at) {
+            throw ValidationException::withMessages([$field => 'Enter a valid Outsource Deadline date and time.']);
+        }
+        if ($at->lte(now())) {
+            throw ValidationException::withMessages([$field => 'The Outsource Deadline must be a future date and time.']);
+        }
+
+        return $at->seconds(0);
+    }
 
     /**
      * Validates the Outsource Printing Details on the server. The Zoho PO Document and vendor attachments
@@ -161,9 +193,11 @@ class OutsourceDetailsService
             'printing_file.required' => 'Attach the printing file.',
             'printing_file.file' => 'Attach the printing file as a file.',
             'printing_file.max' => 'The printing file may not be larger than 50 MB.',
-        ])->validate();
+        ])->after(self::deadlineCheck($data))->validate();
+        $deadline = self::deadline($data['outsource_deadline'] ?? null);
 
         return [
+            'outsource_deadline_at' => $deadline,
             'outsource_reason' => $valid['outsource_reason'],
             'media_type' => $valid['media_type'],
             'square_feet' => round((float) $valid['square_feet'], 2),
@@ -339,7 +373,8 @@ class OutsourceDetailsService
             .'. Zoho PO URL: '.$job->zoho_url.'. Zoho PO Document: '.($job->zoho_po_document['name'] ?? '-')
             .'. Vendor Name: '.($job->vendor_name ?: '-').'. Vendor Phone No: '.($job->vendor_contact ?: '-').'. Vendor Address: '.($job->vendor_address ?: '-')
             .($job->vendor_attachments ? '. Vendor Attachments: '.collect($job->vendor_attachments)->pluck('name')->join(', ') : '')
-            .'. Printing File: '.($job->design_file['name'] ?? '-').'.';
+            .'. Printing File: '.($job->design_file['name'] ?? '-')
+            .'. Outsource Deadline: '.($job->outsource_deadline_at?->format('d M Y, h:i A') ?? '-').'.';
     }
 
     /** @return array<string, string> */
@@ -356,6 +391,7 @@ class OutsourceDetailsService
             'vendor_name' => (string) $job->vendor_name,
             'vendor_contact' => (string) $job->vendor_contact,
             'vendor_address' => (string) $job->vendor_address,
+            'outsource_deadline' => (string) $job->outsource_deadline_at?->format('Y-m-d H:i'),
         ];
     }
 
@@ -414,7 +450,8 @@ class OutsourceDetailsService
             'design_file.required' => 'Select the verified design file.',
             'design_upload.required' => 'Upload the verified design file.',
             'design_upload.max' => 'The design file may not be larger than 50 MB.',
-        ])->validate();
+        ])->after(self::deadlineCheck($data))->validate();
+        $deadline = self::deadline($data['outsource_deadline'] ?? null);
 
         // Files are stored first; if the confirmation fails they are removed again.
         $stored = [];
@@ -441,7 +478,7 @@ class OutsourceDetailsService
                 ];
             }
 
-            return DB::transaction(function () use ($task, $user, $data, $po, $vendor, $design) {
+            return DB::transaction(function () use ($task, $user, $data, $po, $vendor, $design, $deadline) {
                 $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
                 if (! $this->submissions->canReview($user, $locked)) {
@@ -478,6 +515,7 @@ class OutsourceDetailsService
                     'status' => OperationsOutsourceJob::STATUS_PENDING,
                     'created_by' => $user->id,
                     'confirmed_at' => now(),
+                    'outsource_deadline_at' => $deadline,
                 ]);
 
                 OperationsTaskWriter::update($locked, ['operations_status' => 'outsource_pending']);

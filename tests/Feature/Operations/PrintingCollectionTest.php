@@ -323,7 +323,7 @@ class PrintingCollectionTest extends TestCase
         $both = $this->user('operations', ['operation_verticals' => ['signage', 'roadshow']]);
         $this->assertSame([$two, $one], $this->rows($both, 'operations.collection.index'));
         $this->assertSame([], $this->rows($this->user('operations', ['operation_verticals' => ['media']]), 'operations.collection.index'));
-        $this->assertSame([$two, $one], $this->rows($this->user('operations_head'), 'operations.collection.index'));
+        $this->actingAs($this->user('operations_head'))->get(route('operations.collection.index'))->assertForbidden(); // the Operations Head has the Calendar only
 
         foreach ([[$this->manager, $route], [$this->ops, 'operations.collection.index']] as [$user, $page]) {
             $html = $this->actingAs($user)->get(route($page))->assertOk()->assertSee('read only')->assertSee('Submitted By')

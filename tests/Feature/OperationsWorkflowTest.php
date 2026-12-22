@@ -267,7 +267,7 @@ class OperationsWorkflowTest extends TestCase
                 'name' => "New {$role}", 'username' => "new_{$role}", 'employee_code' => "EMP{$i}".uniqid(), 'email' => "new_{$role}@example.test",
                 'role' => $role, 'role_name' => ucfirst($role), 'phone_number' => '9'.random_int(100000000, 999999999),
                 'password' => 'Password@123', 'password_confirmation' => 'Password@123',
-                'operation_verticals' => ['signage'], // required for Operations, ignored for the other roles
+                'operation_vertical' => 'signage', // required for Operations, ignored for the other roles
             ])->assertSessionHasNoErrors();
 
             $this->assertDatabaseHas('users', ['email' => "new_{$role}@example.test", 'role' => $role]);

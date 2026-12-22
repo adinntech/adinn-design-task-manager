@@ -32,21 +32,26 @@ class PrintingNotifier
     }
 
     /**
-     * Operations Head Hold / Release / Reject: the vertical's Operations Executives are told, and the
+     * Operations Head Hold / Continue / Abort: the vertical's Operations Executives are told, and the
      * Printing Manager too once the job is approved for printing.
      */
     public function headControl(DesignTask $task, User $by, string $action, string $reason): void
     {
         [$title, $what] = match ($action) {
-            'hold' => ['Job put On Hold', ' was put On Hold by the Operations Head ('.$by->name.'). Reason: '.$reason.'. It cannot continue until it is released.'],
-            'released' => ['Job released from Hold', ' was released from Hold by the Operations Head ('.$by->name.'). It can continue.'],
-            default => ['Job rejected', ' was rejected permanently by the Operations Head ('.$by->name.'). Reason: '.$reason.'.'],
+            'hold' => ['Job put On Hold', ' was put On Hold by the Operations Head ('.$by->name.'). Reason: '.$reason.'. It cannot continue until the Operations Head continues it.'],
+            'released' => ['Job continued', ' was continued by the Operations Head ('.$by->name.') after being On Hold. It can continue.'],
+            default => ['Job aborted', ' was aborted permanently by the Operations Head ('.$by->name.'). Reason: '.$reason.'. No further action is possible on it.'],
         };
         foreach (app(IncomingSubmissionService::class)->recipientsFor($task) as $user) {
             $this->send($user, $title, $this->ref($task).$what, $task, 'head_'.$action);
         }
         if (\App\Services\Operations\PrintQueueService::destination($task) !== null) {
             $this->toRole('printing_manager', $by, $title, $this->ref($task).$what, $task, 'head_'.$action);
+        }
+        // The Printer(s) assigned to the job: whoever started its printing.
+        $printerIds = \App\Models\PrintingAllocation::query()->where('design_task_id', $task->id)->whereNotNull('started_by')->pluck('started_by')->unique();
+        foreach (User::query()->whereIn('id', $printerIds)->where('role', 'printer')->where('is_active', true)->whereKeyNot($by->id)->get() as $printer) {
+            $this->send($printer, $title, $this->ref($task).$what, $task, 'head_'.$action);
         }
     }
 

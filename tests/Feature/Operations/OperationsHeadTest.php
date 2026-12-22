@@ -3,27 +3,17 @@
 namespace Tests\Feature\Operations;
 
 use App\Models\DesignTask;
-use App\Models\OperationsActivityLog;
 use App\Models\OperationsReviewCycle;
-use App\Models\OperationsReviewItem;
-use App\Models\OperationsReviewStage;
 use App\Models\PrintingAllocation;
 use App\Models\User;
 use App\Notifications\PrintingUpdateNotification;
-use App\Services\Operations\OperationsActivityLogger;
-use App\Services\Operations\SubmissionReviewService;
-use App\Services\Printing\PrintingWorkflowService;
-use App\Support\Operations\ReviewChecklist;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-/** Operations Head: login, monitoring (dashboard, All Jobs, timeline, checklists, calendar), Hold / Release / Reject and the Printing Manager. Scratch DB only. */
+/** Operations Head: Calendar only (read only, every vertical). Scratch DB only. */
 class OperationsHeadTest extends TestCase
 {
     use DatabaseTransactions;
@@ -57,12 +47,6 @@ class OperationsHeadTest extends TestCase
         $this->printer = $this->user('printer');
     }
 
-    protected function tearDown(): void
-    {
-        Carbon::setTestNow();
-        parent::tearDown();
-    }
-
     private function user(string $role, array $attributes = []): User
     {
         $name = strtolower(str_replace('_', '', $role).Str::random(8));
@@ -70,14 +54,14 @@ class OperationsHeadTest extends TestCase
         return User::create($attributes + ['name' => ucfirst($name), 'username' => $name, 'email' => "{$name}@adinn-test.com", 'password' => 'Password@123', 'role' => $role, 'is_active' => true]);
     }
 
-    /** An approved In-house job (Ready for Printing) unless $attributes say otherwise. */
-    private function job(array $attributes = [], bool $verified = true): DesignTask
+    private function job(array $attributes = []): DesignTask
     {
         static $n = 0;
         $n++;
         $path = "print/{$this->tag}/{$n}/final.pdf";
         Storage::disk('spaces')->put($path, 'final');
-        $task = DesignTask::create($attributes + [
+
+        return DesignTask::create($attributes + [
             'task_id' => "DT-OH{$this->tag}-{$n}", 'print_id' => "PF-OH{$this->tag}-{$n}", 'assigned_at' => now()->subDays(3), 'assigned_by' => $this->bd->id,
             'task_name' => "Head board {$n}", 'vertical' => 'signage', 'task_nature' => 'creative_adaptation_requirements', 'party_type' => 'client', 'party_name' => "Client {$this->tag}",
             'contact_person' => 'Jo', 'mobile_number' => '9898989898', 'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->bd->id, 'total_creatives' => 1,
@@ -86,307 +70,307 @@ class OperationsHeadTest extends TestCase
             'operations_handed_over_at' => now()->subDay(), 'operations_handed_over_by' => $this->bd->id, 'print_type' => 'solvent_backlit', 'print_material' => 'Star Flex', 'print_sq_ft' => 40,
             'printing_attachments' => [['disk' => 'spaces', 'path' => $path, 'name' => 'final.pdf', 'size' => 5, 'version' => 1]],
         ]);
-        if ($verified) {
-            OperationsReviewCycle::create(['design_task_id' => $task->id, 'cycle_no' => 1, 'status' => OperationsReviewCycle::STATUS_VERIFIED, 'started_at' => now(), 'completed_at' => now(), 'verified_by' => $this->ops->id, 'verified_at' => now(), 'approved_version' => 1]);
+    }
+
+    public function test_an_operations_head_logs_in_to_a_full_screen_calendar_without_a_sidebar(): void
+    {
+        $this->post(route('login'), ['login' => $this->head->email, 'password' => 'Password@123'])->assertRedirect(route('ops-head.calendar'));
+
+        foreach (['month', 'week'] as $view) {
+            $page = $this->get(route('ops-head.calendar', ['view' => $view]))->assertOk()->getContent();
+
+            // No sidebar, no workspace card, no sidebar Logout, no menu items of the old pages.
+            foreach (['id="workspaceSidebar"', 'ops-workspace-card', 'ops-sidebar-logout', 'data-testid="sidebar-toggle"', 'oh-nav-', 'sidebar-nav'] as $gone) {
+                $this->assertStringNotContainsString($gone, $page, "{$gone} is not on the Head calendar ({$view}).");
+            }
+            $this->assertStringContainsString('ops-head-shell', $page);
+            $this->assertStringContainsString('ops-head-calendar.css', $page);
+            $this->assertStringNotContainsString(route('operations.dashboard'), $page);
+
+            // Profile name and avatar at the top right open the menu with Profile and the only Logout.
+            $this->assertStringContainsString('ops-user-chip', $page);
+            $this->assertStringContainsString('role="menuitem">Profile</a>', $page);
+            $this->assertSame(1, substr_count($page, 'action="'.route('logout').'"'), 'Exactly one Logout, in the profile menu.');
+
+            // Header: no Today button and no date picker; Month / Week plus the new status cards and filter bar.
+            foreach (['data-testid="cal-today"', 'data-testid="cal-date"', 'type="date"'] as $gone) {
+                $this->assertStringNotContainsString($gone, $page);
+            }
+            $this->assertStringContainsString('data-testid="cal-view-month"', $page);
+            $this->assertStringContainsString('data-testid="cal-view-week"', $page);
+            $this->assertStringContainsString('data-testid="cal-prev"', $page);
+            $this->assertStringContainsString('data-testid="cal-grid"', $page);
+
+            // The selected-day panel is a closed drawer until a date is clicked (no day is pre-selected).
+            $this->assertStringContainsString('opsCalendar(true)', $page);
+            $this->assertStringContainsString('gcal-drawer', $page);
+            $this->assertMatchesRegularExpression('/<aside class="gcal-day gcal-drawer" x-show="panel" x-cloak/', $page);
         }
 
-        return $task;
+        // A date can be clicked in both views.
+        $this->assertStringContainsString("@click=\"pick('", $this->get(route('ops-head.calendar', ['view' => 'month']))->getContent());
+        $this->assertStringContainsString('data-testid="cal-pick-day"', $this->get(route('ops-head.calendar', ['view' => 'week']))->getContent());
+
+        $this->get(route('ops-head.home'))->assertRedirect(route('ops-head.calendar'));
     }
 
-    private function listed(User $user, string $route, DesignTask $task, array $query = []): bool
+    public function test_the_operations_and_printing_calendars_use_the_same_ui_with_a_close_button(): void
     {
-        return str_contains($this->actingAs($user)->get(route($route, $query + ['search' => $task->task_id]))->assertOk()->getContent(), 'data-row="'.$task->task_id.'"');
+        foreach ([[$this->ops, 'operations.calendar', 'operations.dashboard'], [$this->manager, 'printing.calendar', 'printing.dashboard'], [$this->printer, 'printing.calendar', 'printing.dashboard']] as [$user, $route, $home]) {
+            $page = $this->actingAs($user)->get(route($route))->assertOk()->getContent();
+            foreach (['ops-head-shell', 'ops-head-calendar.css', 'data-testid="cal-cards"', 'data-testid="cal-filters"', 'data-testid="cal-f-search"', 'gcal-drawer', 'data-testid="cal-close"'] as $has) {
+                $this->assertStringContainsString($has, $page, "{$has} is on the {$route} page.");
+            }
+            $this->assertStringContainsString('href="'.route($home).'"', $page);
+            $this->assertStringNotContainsString('id="workspaceSidebar"', $page);
+            $this->assertStringNotContainsString('data-testid="cal-today"', $page);
+        }
+        // The close button is only on the calendar of these logins, not on the Head's (which has no other page).
+        $this->actingAs($this->head)->get(route('ops-head.calendar'))->assertOk()->assertDontSee('data-testid="cal-close"', false);
     }
 
-    private function hold(DesignTask $task, string $reason = 'Client asked to wait')
-    {
-        return $this->actingAs($this->head)->from(route('ops-head.jobs.show', $task->task_id))->post(route('ops-head.jobs.hold', $task->task_id), ['reason' => $reason]);
-    }
-
-    // ------------------------------------------------------------------ login and access
-
-    public function test_admin_creates_an_operations_head_who_logs_in_to_their_own_dashboard(): void
-    {
-        $admin = $this->user('admin');
-        $email = "head.{$this->tag}@adinn-test.com";
-        $this->actingAs($admin)->get(route('admin.users.create'))->assertOk()->assertSee('Operations Head');
-        $this->post(route('admin.users.store'), [
-            'name' => 'Head '.$this->tag, 'username' => 'head'.strtolower($this->tag), 'employee_code' => 'EMPH'.$this->tag, 'email' => $email,
-            'role_name' => 'Operations Head', 'phone_number' => '9876501234', 'role' => 'operations_head', 'is_active' => '1',
-            'password' => 'Secret@123', 'password_confirmation' => 'Secret@123',
-        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.users.index'));
-        $head = User::where('email', $email)->sole();
-        $this->assertSame(['operations_head', true], [$head->role, (bool) $head->is_active]);
-
-        $this->post(route('logout'));
-        $this->post(route('login'), ['login' => $email, 'password' => 'Secret@123'])->assertRedirect(route('ops-head.dashboard'));
-        $this->get(route('ops-head.dashboard'))->assertOk()->assertSee('data-testid="oh-nav-jobs"', false)->assertSee('data-testid="oh-nav-calendar"', false)
-            ->assertDontSee('Submission Job')->assertDontSee('Approved Jobs');
-        // Profile: opens from the sidebar with their own details.
-        $this->get(route('profile.show'))->assertOk()->assertSee('Head '.$this->tag)->assertSee('Operations Head')->assertSee('All verticals');
-
-        // Deactivated: the login is refused.
-        $this->post(route('logout'));
-        $head->update(['is_active' => false]);
-        $this->post(route('login'), ['login' => $email, 'password' => 'Secret@123']);
-        $this->assertGuest();
-    }
-
-    public function test_other_roles_cannot_open_or_use_the_operations_head_pages(): void
+    public function test_every_other_page_is_closed_to_the_operations_head_by_direct_url(): void
     {
         $task = $this->job();
-        foreach ([$this->ops, $this->manager, $this->printer, $this->bd, $this->user('designer'), $this->user('admin')] as $user) {
-            $this->actingAs($user)->get(route('ops-head.dashboard'))->assertForbidden();
-            $this->get(route('ops-head.jobs.show', $task->task_id))->assertForbidden();
-            $this->post(route('ops-head.jobs.hold', $task->task_id), ['reason' => 'x'])->assertForbidden();
-            $this->post(route('ops-head.jobs.reject', $task->task_id), ['reject_reason' => 'x', 'reject_confirm' => 1])->assertForbidden();
+        $this->actingAs($this->head);
+
+        // The old Operations Head pages and actions no longer exist.
+        foreach (['dashboard', 'jobs', 'printing-jobs', 'outsource-jobs', 'rejected-jobs'] as $path) {
+            $this->get('/operations-head/'.$path)->assertNotFound();
         }
+        foreach (['release', 'reject'] as $action) {
+            $this->post("/operations-head/jobs/{$task->task_id}/{$action}", ['reason' => 'x'])->assertStatus(404);
+        }
+
+        // The Operational Team module and the Printing Team module are not available to this role.
+        foreach (['operations.dashboard', 'operations.submissions.index', 'operations.rework.index', 'operations.queue', 'operations.outsource.index', 'operations.calendar', 'printing.dashboard', 'printing.jobs.index', 'printing.calendar'] as $name) {
+            $this->get(route($name))->assertForbidden();
+        }
+        $this->get(route('operations.submissions.show', $task->task_id))->assertForbidden();
+        $this->get(route('printing.job.show', $task->task_id))->assertForbidden();
+
+        // Files of a job are closed too.
+        $this->get(route('tasks.printing-attachments.download', [$task, 0]))->assertForbidden();
         $this->assertNull($task->fresh()->head_control);
     }
 
-    // ------------------------------------------------------------------ monitoring
-
-    public function test_dashboard_and_all_jobs_show_every_vertical_with_counts_and_filters(): void
+    public function test_other_roles_cannot_open_the_operations_head_calendar(): void
     {
-        $ready = $this->job();
-        $outdoor = $this->job(['vertical' => 'outdoor', 'operations_status' => 'received', 'printing_method' => null, 'flex_ready_deadline_at' => null], false);
-        $rework = $this->job(['operations_status' => 'correction_required', 'status' => 'rework', 'printing_method' => 'outsource'], false);
-        $printing = $this->job();
-        app(PrintingWorkflowService::class)->allocate($printing, $this->manager, 'grando_solvent');
-        app(PrintingWorkflowService::class)->start($printing, $this->printer);
-
-        $resub = $this->job(['operations_status' => 'resubmitted', 'printing_method' => 'in_house'], false);
-        $review = $this->job(['operations_status' => 'under_review'], false);
-        $page = $this->actingAs($this->head)->get(route('ops-head.dashboard'))->assertOk()->assertDontSee('Ready for Printing')->getContent();
-        foreach (['new', 'yet_to_review', 'hold', 'rework', 'resubmitted', 'yet_to_print', 'printed', 'partially_collected', 'collected'] as $key) {
-            $this->assertMatchesRegularExpression('/data-testid="oh-count-'.$key.'">\d+</', $page);
+        foreach ([$this->ops, $this->manager, $this->printer, $this->bd, $this->user('designer'), $this->user('admin')] as $user) {
+            $this->actingAs($user)->get(route('ops-head.calendar'))->assertForbidden();
         }
-        $this->assertStringNotContainsString('oh-count-rejected', $page);
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $resub, ['status' => 'resubmitted']));
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $review, ['status' => 'yet_to_review']));
-
-        foreach ([$ready, $outdoor, $rework, $printing] as $task) {
-            $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $task));
-        }
-        $this->get(route('ops-head.jobs.index', ['search' => $outdoor->task_id]))->assertSee('Outdoor')->assertSee('New')->assertSee('Awaiting Operations review');
-        $this->get(route('ops-head.jobs.index', ['search' => $printing->task_id]))->assertSee('Printing · Grando Solvent');
-
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $ready, ['status' => 'yet_to_print']));
-        $this->assertFalse($this->listed($this->head, 'ops-head.jobs.index', $ready, ['status' => 'printed']));
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $printing, ['status' => 'yet_to_print', 'stage' => 'printing']));
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $rework, ['status' => 'rework', 'stage' => 'designer_rework', 'method' => 'outsource']));
-        // Printing Jobs: the In-house jobs with the Printing Team only.
-        $this->assertTrue($this->listed($this->head, 'ops-head.printing.index', $printing));
-        $this->assertTrue($this->listed($this->head, 'ops-head.printing.index', $ready));
-        $this->assertFalse($this->listed($this->head, 'ops-head.printing.index', $outdoor));
-        $this->get(route('ops-head.printing.index', ['search' => $printing->task_id]))->assertSee('Grando Solvent')->assertSee('Yet to Print');
-        $this->assertFalse($this->listed($this->head, 'ops-head.jobs.index', $rework, ['method' => 'in_house']));
-        $this->assertTrue($this->listed($this->head, 'ops-head.jobs.index', $outdoor, ['vertical' => 'outdoor']));
-        $this->assertFalse($this->listed($this->head, 'ops-head.jobs.index', $outdoor, ['vertical' => 'signage']));
-        $this->assertTrue(str_contains($this->get(route('ops-head.jobs.index', ['search' => 'Head board']))->getContent(), 'data-row="'.$ready->task_id.'"'), 'Search by task name.');
-        // The executive still sees only their own vertical.
-        $this->actingAs($this->ops)->get(route('operations.submissions.show', $outdoor->task_id))->assertNotFound();
+        auth()->logout();
+        $this->get(route('ops-head.calendar'))->assertRedirect();
     }
 
-    public function test_job_page_shows_the_timeline_and_every_review_cycle_and_stage_read_only(): void
-    {
-        $task = $this->job([], false);
-        $logger = app(OperationsActivityLogger::class);
-        $first = OperationsReviewCycle::create(['design_task_id' => $task->id, 'cycle_no' => 1, 'rework_no' => 0, 'status' => OperationsReviewCycle::STATUS_CORRECTION_REQUESTED, 'started_at' => now()->subHours(5), 'started_by' => $this->ops->id, 'correction_requested_at' => now()->subHours(4), 'correction_requested_by' => $this->ops->id]);
-        $stage = OperationsReviewStage::create(['review_cycle_id' => $first->id, 'stage_key' => 'content_verification', 'result' => OperationsReviewStage::RESULT_CORRECTION, 'reasons' => ['wrong_project_number'], 'remarks' => 'Fix the project number '.$this->tag, 'reviewed_by' => $this->ops->id, 'saved_at' => now()->subHours(4)]);
-        OperationsReviewItem::create(['review_stage_id' => $stage->id, 'item_key' => 'project_number', 'result' => OperationsReviewItem::FAILED, 'reason_key' => 'wrong_project_number', 'reviewed_by' => $this->ops->id, 'reviewed_at' => now()->subHours(4)]);
-        OperationsReviewItem::create(['review_stage_id' => $stage->id, 'item_key' => 'text_spelling', 'result' => OperationsReviewItem::PASSED, 'reviewed_by' => $this->ops->id, 'reviewed_at' => now()->subHours(4)]);
-        $logger->log($task, 'correction', 'correction_requested', 'Correction sent to the Designer.', $this->ops, $first, ['from' => 'under_review', 'to' => 'correction_required']);
-        $second = OperationsReviewCycle::create(['design_task_id' => $task->id, 'cycle_no' => 2, 'rework_no' => 1, 'status' => OperationsReviewCycle::STATUS_VERIFIED, 'started_at' => now()->subHour(), 'verified_at' => now(), 'verified_by' => $this->ops->id, 'approved_version' => 2]);
-        OperationsReviewStage::create(['review_cycle_id' => $second->id, 'stage_key' => 'content_verification', 'result' => OperationsReviewStage::RESULT_VERIFIED, 'reviewed_by' => $this->ops->id, 'saved_at' => now()]);
-        $logger->log($task, 'approval', 'job_approved', 'Job approved for In-house printing.', $this->ops, $second, ['from' => 'under_review', 'to' => 'approved']);
-        app(PrintingWorkflowService::class)->allocate($task, $this->manager, 'grando_solvent');
-
-        $page = $this->actingAs($this->head)->get(route('ops-head.jobs.show', $task->task_id))->assertOk()
-            ->assertSeeInOrder(['Designer Submitted', 'Operational Team Verified', 'Rework', 'Resubmitted', 'Approved', 'Machine Allocation', 'Printed', 'Collected'])
-            ->assertSee('data-testid="oh-step-rework" data-state="done"', false)->assertSee('data-testid="oh-step-approved" data-state="done"', false)
-            ->assertSee('data-testid="oh-step-machine" data-state="current"', false)->assertSee('data-testid="oh-step-printed" data-state="pending"', false)
-            ->assertSee('Machine allocated')
-            ->assertSee('Sent back to the Designer for rework')->assertDontSee('Correction sent to the Designer.')->assertSee('Fix the project number '.$this->tag)->assertSee('Reason: Wrong project number')
-            ->assertSee('Reviewed by '.$this->ops->name)->assertSee('Machine allocated · Grando Solvent')->getContent();
-        // All seven stages in each of the two cycles.
-        $this->assertSame(2 * ReviewChecklist::count(), substr_count($page, 'data-testid="oh-stage-card"'));
-        foreach (ReviewChecklist::stageKeys() as $key) {
-            $this->assertStringContainsString(e(ReviewChecklist::stageLabel($key)), $page);
-        }
-        // Monitoring only: no review controls, and the review service refuses the Head.
-        $content = (string) strstr($page, 'data-testid="oh-job"'); // the page, without the shared layout
-        $this->assertStringNotContainsString('wire:click', $content);
-        $this->assertStringNotContainsString('data-testid="opsr-', $content);
-        $this->assertStringNotContainsString(route('operations.submissions.show', $task->task_id), $page);
-        $this->expectException(AuthorizationException::class);
-        app(SubmissionReviewService::class)->saveRemark($task, $this->head, 'content_verification', 'changed');
-    }
-
-    public function test_calendar_shows_flex_ready_deadlines_with_hold_and_without_rejected_jobs(): void
+    public function test_the_calendar_itself_is_unchanged_for_the_head_every_vertical_with_hold_and_without_rejected_jobs(): void
     {
         $at = now()->startOfMonth()->addDays(10)->setTime(15, 0);
         $ready = $this->job(['flex_ready_deadline_at' => $at]);
-        $review = $this->job(['flex_ready_deadline_at' => $at, 'operations_status' => 'under_review'], false);
-        $held = $this->job(['flex_ready_deadline_at' => $at]);
-        $gone = $this->job(['flex_ready_deadline_at' => $at]);
-        $this->hold($held, 'Waiting for client PO');
-        $this->post(route('ops-head.jobs.reject', $gone->task_id), ['reject_reason' => 'Cancelled', 'reject_confirm' => 1]);
+        $review = $this->job(['flex_ready_deadline_at' => $at, 'operations_status' => 'under_review']);
+        $held = $this->job(['flex_ready_deadline_at' => $at, 'head_control' => 'hold', 'head_control_reason' => 'Waiting for client PO']);
+        $other = $this->job(['flex_ready_deadline_at' => $at, 'vertical' => 'outdoor', 'operations_team' => 'outdoor']);
+        $gone = $this->job(['flex_ready_deadline_at' => $at, 'head_control' => 'rejected', 'head_control_reason' => 'Cancelled']);
 
         $page = $this->actingAs($this->head)->get(route('ops-head.calendar', ['view' => 'month', 'date' => $at->format('Y-m-d')]))->assertOk()
-            ->assertSee('data-testid="cal-status-on_hold"', false)->assertDontSee('Open Job Review')->getContent();
+            ->assertSee('data-testid="cal-status-on_hold"', false)->getContent();
         $json = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
         $this->assertIsArray($json, 'The calendar data is on the page.');
         $byId = collect($json)->keyBy('task_id');
         $this->assertSame(['Yet to Print', 'In Review', 'On Hold'], [$byId[$ready->task_id]['status'], $byId[$review->task_id]['status'], $byId[$held->task_id]['status']]);
         $this->assertSame('Waiting for client PO', $byId[$held->task_id]['hold_reason']);
         $this->assertSame($at->format('Y-m-d'), $byId[$ready->task_id]['date']);
-        $this->assertSame(route('ops-head.jobs.show', $ready->task_id), $byId[$ready->task_id]['url']);
-        $this->assertFalse($byId->has($gone->task_id), 'A rejected job is not on the calendar.');
-        // The calendar has no deadline controls.
-        $this->assertStringNotContainsString('method="POST"', (string) strstr($page, 'data-testid="cal-statuses"'));
+        $this->assertTrue($byId->has($other->task_id), 'Every vertical is on the Head calendar.');
+        $this->assertSame('Aborted', $byId[$gone->task_id]['status'], 'An aborted job stays on the Head calendar, labelled Aborted.');
+        $this->assertFalse($byId[$gone->task_id]['can_control'], 'No control is left on an aborted job.');
+        // The Head has no job page, so an event carries no link.
+        $this->assertNull($byId[$ready->task_id]['url']);
     }
 
-    // ------------------------------------------------------------------ hold / release
-
-    public function test_hold_blocks_machine_allocation_until_the_head_releases_it(): void
+    public function test_the_head_timeline_names_the_user_and_time_of_every_action_and_other_calendars_do_not_change(): void
     {
-        $task = $this->job();
-        $this->hold($task, ' ')->assertSessionHasErrors('reason');
-        $this->assertNull($task->fresh()->head_control);
+        $at = now()->startOfMonth()->addDays(10)->setTime(15, 0);
+        $job = $this->job(['flex_ready_deadline_at' => $at, 'operations_handed_over_by' => $this->bd->id, 'operations_handed_over_at' => $at->copy()->subDays(4)]);
+        OperationsReviewCycle::create(['design_task_id' => $job->id, 'cycle_no' => 1, 'status' => OperationsReviewCycle::STATUS_VERIFIED, 'started_by' => $this->ops->id, 'started_at' => $at->copy()->subDays(3), 'completed_at' => $at->copy()->subDays(3)->addHours(2), 'verified_by' => $this->ops->id, 'verified_at' => $at->copy()->subDays(3)->addHours(2)]);
+        PrintingAllocation::create(['design_task_id' => $job->id, 'machine' => 'grando_solvent', 'status' => 'printing', 'planned_sq_ft' => 40, 'allocated_by' => $this->manager->id, 'allocated_at' => $at->copy()->subDays(2), 'started_by' => $this->printer->id, 'started_at' => $at->copy()->subDay()]);
 
-        $before = $task->fresh()->only(['status', 'operations_status', 'printing_method']);
-        $this->hold($task)->assertSessionHasNoErrors()->assertRedirect(route('ops-head.jobs.show', $task->task_id));
-        $fresh = $task->fresh();
-        $this->assertSame(['hold', 'Client asked to wait', $this->head->id], [$fresh->head_control, $fresh->head_control_reason, $fresh->head_control_by]);
-        $this->assertNotNull($fresh->head_control_at);
-        $this->assertSame($before, $fresh->only(array_keys($before)), 'The job status is kept.');
-        $log = OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'head_hold')->sole();
-        $this->assertSame([$this->head->id, 'operations_head', 'Yet to Print', 'On Hold', 'Client asked to wait'], [$log->user_id, $log->user_role, $log->meta['from'], $log->meta['to'], $log->meta['remarks']]);
-        $this->hold($task)->assertSessionHasErrors('reason');
-        Notification::assertSentTo($this->manager, PrintingUpdateNotification::class, fn ($n) => str_contains(json_encode($n->toArray($this->manager)), 'On Hold'));
-        Notification::assertSentTo($this->ops, PrintingUpdateNotification::class);
+        $json = function (User $user, string $route) use ($at, $job) {
+            $page = $this->actingAs($user)->get(route($route, ['view' => 'month', 'date' => $at->format('Y-m-d')]))->assertOk()->getContent();
+            $data = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
 
-        $this->get(route('ops-head.jobs.show', $task->task_id))->assertSee('data-testid="oh-release"', false)->assertDontSee('data-testid="oh-hold"', false)->assertSee('On Hold')->assertSee('Job put On Hold by the Operations Head')->assertSee('Nobody can move this job until it is released.');
+            return collect($data)->keyBy('task_id')[$job->task_id]['timeline'];
+        };
 
-        // Printing Manager: still listed, marked On Hold with the reason; allocation is disabled and refused.
-        $this->assertTrue($this->listed($this->manager, 'printing.incoming.index', $task));
-        $this->get(route('printing.incoming.index', ['search' => $task->task_id]))->assertSee('data-testid="pt-head-hold"', false);
-        $this->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('data-testid="pt-head-banner"', false)->assertSee('Client asked to wait')
-            ->assertDontSee('data-testid="pt-machines"', false)->assertDontSee('data-testid="pt-to-outsource"', false);
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertSessionHasErrors('head_control');
-        $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
-        // The Operations Executive cannot move it either (their own Hold / Resume included).
-        try {
-            app(SubmissionReviewService::class)->resume($task->fresh(), $this->ops);
-            $this->fail('An executive action went through a Head hold.');
-        } catch (ValidationException $e) {
-            $this->assertStringContainsString('On Hold by the Operations Head', json_encode($e->errors()));
+        $steps = collect($json($this->head, 'ops-head.calendar'))->keyBy('label');
+        $this->assertSame(['Handed to Operations', 'Operations Verified', 'Machine Allocated', 'Printing Started'], $steps->keys()->all());
+        $this->assertSame($this->bd->name, $steps['Handed to Operations']['by']);
+        $this->assertSame($this->ops->name, $steps['Operations Verified']['by']);
+        $this->assertSame($this->manager->name, $steps['Machine Allocated']['by']);
+        $this->assertSame($this->printer->name, $steps['Printing Started']['by']);
+        $this->assertSame($at->copy()->subDays(3)->addHours(2)->format('d M Y, h:i A'), $steps['Operations Verified']['at']);
+
+        // The Printing Manager's popup keeps its own steps, with no extra names.
+        $own = collect($json($this->manager, 'printing.calendar'));
+        $this->assertSame(['Operations Verified', 'Awaiting Printing', 'Printing Started'], $own->pluck('label')->all());
+        $this->assertTrue($own->every(fn ($s) => ! array_key_exists('by', $s)));
+    }
+
+    public function test_status_cards_count_the_jobs_and_the_filters_narrow_the_calendar(): void
+    {
+        $at = now()->startOfMonth()->addDays(10)->setTime(15, 0);
+        $ready = $this->job(['flex_ready_deadline_at' => $at, 'party_name' => 'Zeta Retail']);
+        $outdoor = $this->job(['flex_ready_deadline_at' => $at, 'vertical' => 'outdoor', 'operations_team' => 'outdoor']);
+        $outsourced = $this->job(['flex_ready_deadline_at' => $at, 'printing_method' => 'outsource']);
+        $review = $this->job(['flex_ready_deadline_at' => $at, 'operations_status' => 'under_review']);
+        $held = $this->job(['flex_ready_deadline_at' => $at, 'head_control' => 'hold', 'head_control_reason' => 'Wait']);
+        PrintingAllocation::create(['design_task_id' => $ready->id, 'machine' => 'grando_solvent', 'status' => 'ready', 'planned_sq_ft' => 40, 'allocated_by' => $this->manager->id, 'allocated_at' => $at->copy()->subDay()]);
+
+        $get = function (array $query = []) use ($at) {
+            $page = $this->actingAs($this->head)->get(route('ops-head.calendar', ['view' => 'month', 'date' => $at->format('Y-m-d')] + $query))->assertOk()->getContent();
+            $data = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
+            preg_match_all('/data-testid="cal-count-(\w+)">(\d+)</', $page, $m);
+
+            return [$page, collect($data)->pluck('task_id')->sort()->values()->all(), array_combine($m[1], array_map('intval', $m[2]))];
+        };
+        $ids = fn (...$jobs) => collect($jobs)->pluck('task_id')->sort()->values()->all();
+
+        // Cards: one per status, with the counts of the month; and the filter bar.
+        [$page, $all, $counts] = $get();
+        $this->assertSame($ids($ready, $outdoor, $review, $held), $all);
+        $this->assertSame(['yet_to_print' => 2, 'printed' => 0, 'collected' => 0, 'in_review' => 1, 'on_hold' => 1, 'aborted' => 0], $counts);
+        foreach (['cal-cards', 'cal-filters', 'cal-f-period', 'cal-f-vertical', 'cal-f-machine', 'cal-f-search'] as $testid) {
+            $this->assertStringContainsString('data-testid="'.$testid.'"', $page);
         }
 
-        // Release: confirmed, recorded, and allocation works again.
-        $this->actingAs($this->head)->post(route('ops-head.jobs.release', $task->task_id))->assertSessionHasNoErrors();
-        $this->assertSame([null, null, null], [$task->fresh()->head_control, $task->fresh()->head_control_reason, $task->fresh()->head_control_by]);
-        $release = OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'head_released')->sole();
-        $this->assertSame(['On Hold', 'Yet to Print', 'Client asked to wait'], [$release->meta['from'], $release->meta['to'], $release->meta['hold_reason']]);
-        $this->post(route('ops-head.jobs.release', $task->task_id))->assertSessionHasErrors('release');
-        $this->actingAs($this->manager)->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertSessionHasNoErrors();
-        $this->assertSame('ready', PrintingAllocation::where('design_task_id', $task->id)->sole()->status);
+        // Vertical, method, machine and search each narrow the jobs; the cards count what is left.
+        $this->assertSame($ids($outdoor), $get(['vertical' => 'outdoor'])[1]);
+        // Outsourced jobs are not on the Head calendar at all.
+        $this->assertNotContains($outsourced->task_id, $all);
+        $this->assertSame($ids($ready), $get(['machine' => 'grando_solvent'])[1]);
+        $this->assertSame($ids($ready), $get(['q' => 'zeta retail'])[1]);
+        $this->assertSame(['yet_to_print' => 1, 'printed' => 0, 'collected' => 0, 'in_review' => 0, 'on_hold' => 0, 'aborted' => 0], $get(['vertical' => 'outdoor'])[2]);
+
+        // The cards open a table; a leftover status in the URL never narrows the calendar.
+        [, $all, $withStatus] = $get(['status' => 'on_hold']);
+        $this->assertSame($ids($ready, $outdoor, $review, $held), $all);
+        $this->assertSame(2, $withStatus['yet_to_print']);
+
+        // Anything that is not a real option is ignored.
+        $this->assertSame($all, $get(['vertical' => 'nonsense', 'status' => 'x', 'method' => 'y', 'machine' => 'z'])[1]);
+
+        // Filters follow the Head through the arrows and the Month / Week switch.
+        $page = $get(['vertical' => 'outdoor'])[0];
+        $this->assertMatchesRegularExpression('/href="[^"]*vertical=outdoor[^"]*"[^>]*data-testid="cal-next"/', $page);
+
+        // The Printing Manager gets the same calendar UI, with the three print statuses and no On Hold / In Review.
+        $mgr = $this->actingAs($this->manager)->get(route('printing.calendar', ['vertical' => 'outdoor']))->assertOk()->assertSee('data-testid="cal-filters"', false)->assertSee('data-testid="cal-count-yet_to_print"', false)->assertDontSee('data-testid="cal-count-on_hold"', false)->getContent();
+        $this->assertStringContainsString('data-testid="cal-close"', $mgr);
+    }
+    public function test_a_custom_date_range_shows_only_jobs_inside_it_and_a_bad_range_is_ignored(): void
+    {
+        $base = now()->startOfMonth()->addDays(5)->setTime(10, 0);
+        $in = $this->job(['flex_ready_deadline_at' => $base->copy()->addDays(2)]);
+        $out = $this->job(['flex_ready_deadline_at' => $base->copy()->addDays(12)]);
+        $from = $base->copy()->addDay()->format('Y-m-d');
+        $to = $base->copy()->addDays(4)->format('Y-m-d');
+
+        $page = $this->actingAs($this->head)->get(route('ops-head.calendar', ['from' => $from, 'to' => $to]))->assertOk()->assertSee('data-testid="cal-range"', false)->getContent();
+        $data = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
+        $ids = collect($data)->pluck('task_id');
+        $this->assertTrue($ids->contains($in->task_id));
+        $this->assertFalse($ids->contains($out->task_id));
+
+        // Backwards or oversized ranges fall back to the normal month.
+        $bad = $this->actingAs($this->head)->get(route('ops-head.calendar', ['from' => $to, 'to' => $from]))->assertOk()->getContent();
+        $this->assertStringContainsString($base->format('F Y'), $bad);
+        $this->actingAs($this->head)->get(route('ops-head.calendar', ['from' => '2026-01-01', 'to' => '2027-12-31']))->assertOk();
     }
 
-    public function test_a_job_can_be_held_until_it_is_fully_collected_and_a_held_job_cannot_be_finished_or_collected(): void
+    public function test_the_head_can_hold_continue_and_abort_a_job_from_the_calendar_and_the_printing_team_is_told(): void
     {
-        $task = $this->job();
-        $flow = app(PrintingWorkflowService::class);
-        $flow->allocate($task, $this->manager, 'grando_solvent');
-        $flow->start($task, $this->printer);
-        $this->hold($task)->assertSessionHasNoErrors();
+        $at = now()->startOfMonth()->addDays(10)->setTime(15, 0);
+        $task = $this->job(['flex_ready_deadline_at' => $at]);
+        PrintingAllocation::create(['design_task_id' => $task->id, 'machine' => 'grando_solvent', 'status' => 'printing', 'planned_sq_ft' => 40, 'allocated_by' => $this->manager->id, 'allocated_at' => $at->copy()->subDay(), 'started_by' => $this->printer->id, 'started_at' => $at->copy()->subHours(2)]);
+        $url = fn (string $a) => route("ops-head.job.{$a}", $task->task_id);
+        $event = function () use ($at, $task) {
+            $page = $this->actingAs($this->head)->get(route('ops-head.calendar', ['view' => 'month', 'date' => $at->format('Y-m-d')]))->assertOk()->getContent();
+            $data = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
 
-        $page = $this->actingAs($this->printer)->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('data-testid="pt-head-banner"', false)->getContent();
-        $this->assertMatchesRegularExpression('/data-testid="pt-complete"\s+disabled/', $page);
-        $operate = fn (string $action, array $data = []) => $this->actingAs($this->printer)->from(route('printing.job.show', $task->task_id))->post(route('printing.job.operate', [$task->task_id, $action]), $data);
-        $operate('complete', ['printed_quantity' => 1])->assertSessionHasErrors('head_control');
-        $operate('stop', ['reason' => 'Held by head'])->assertSessionHasNoErrors();
-        $operate('resume')->assertSessionHasErrors('head_control');
-        $this->actingAs($this->manager)->post(route('printing.job.reallocate', $task->task_id), ['machine' => 'hp_latex_570', 'note' => 'x'])->assertSessionHasErrors('head_control');
+            return collect($data)->keyBy('task_id')[$task->task_id];
+        };
+        $told = fn (string $title) => [$this->manager, $this->printer];
 
-        $this->actingAs($this->head)->post(route('ops-head.jobs.release', $task->task_id))->assertSessionHasNoErrors();
-        $operate('resume')->assertSessionHasNoErrors();
-        $operate('complete', ['printed_quantity' => 1])->assertSessionHasNoErrors();
+        // Only the Head may use the controls.
+        foreach ([$this->ops, $this->manager, $this->printer, $this->bd] as $other) {
+            $this->actingAs($other)->postJson($url('hold'), ['reason' => 'x'])->assertForbidden();
+        }
 
-        // Printed but not collected: the Head can still hold it, and then nobody can record a collection.
-        $collect = fn (string $status) => $this->actingAs($this->printer)->post(route('printing.collection.store'), ['task_id' => $task->task_id, 'employee_name' => 'Ravi Kumar', 'employee_id' => 'EMP-101', 'status' => $status]);
-        $this->hold($task, 'Wrong colour, check first')->assertSessionHasNoErrors();
-        $collect('partial')->assertSessionHasErrors('task_id');
-        $this->assertSame(0, \App\Models\PrintingCollection::where('design_task_id', $task->id)->count());
-        $this->actingAs($this->head)->get(route('ops-head.jobs.show', $task->task_id))->assertSee('Job put On Hold by the Operations Head')->assertSee('Wrong colour, check first');
-        $this->actingAs($this->head)->post(route('ops-head.jobs.release', $task->task_id))->assertSessionHasNoErrors();
-
-        // Partly collected: still possible; fully collected: no more Hold or Reject.
-        $confirm = fn () => $this->actingAs($this->printer)->post(route('printing.collection.confirm', \App\Models\PrintingCollection::where('design_task_id', $task->id)->whereNull('confirmed_at')->sole()));
-        $collect('partial')->assertSessionHasNoErrors();
-        $confirm()->assertSessionHasNoErrors();
-        $this->actingAs($this->head)->get(route('ops-head.jobs.show', $task->task_id))->assertSee('data-testid="oh-hold"', false)->assertSee('data-testid="oh-reject"', false);
-        $collect('full')->assertSessionHasNoErrors();
-        $confirm()->assertSessionHasNoErrors();
-        $this->hold($task)->assertSessionHasErrors('reason');
-        $this->actingAs($this->head)->get(route('ops-head.jobs.show', $task->task_id))->assertSee('Collected')->assertDontSee('data-testid="oh-hold"', false)->assertDontSee('data-testid="oh-reject"', false);
-    }
-
-    public function test_outsource_jobs_are_split_into_operations_and_printing_team_tabs_and_the_manager_sees_the_timeline(): void
-    {
-        $byOps = $this->job(['printing_method' => 'outsource']);
-        $byPrinting = $this->job(['printing_method' => 'outsource']);
-        \App\Models\PrintingEvent::create(['design_task_id' => $byPrinting->id, 'print_id' => $byPrinting->print_id, 'task_ref' => $byPrinting->task_id, 'action' => 'route_changed', 'user_id' => $this->manager->id, 'user_name' => $this->manager->name, 'user_role' => 'printing_manager', 'previous_value' => 'in_house', 'new_value' => 'outsource', 'reason' => 'Machine down']);
-        $inHouse = $this->job();
-
-        $this->assertTrue($this->listed($this->head, 'ops-head.outsource.index', $byOps));
-        $this->assertFalse($this->listed($this->head, 'ops-head.outsource.index', $byPrinting));
-        $this->assertTrue($this->listed($this->head, 'ops-head.outsource.index', $byPrinting, ['tab' => 'printing']));
-        $this->assertFalse($this->listed($this->head, 'ops-head.outsource.index', $byOps, ['tab' => 'printing']));
-        $this->assertTrue($this->listed($this->head, 'ops-head.printing.index', $inHouse));
-        $this->assertFalse($this->listed($this->head, 'ops-head.printing.index', $byOps));
-
-        // The Printing Manager's job page shows the same timeline, read only; the printer's does not.
-        $this->actingAs($this->manager)->get(route('printing.job.show', $inHouse->task_id))->assertOk()
-            ->assertSee('data-testid="oh-flow"', false)->assertSeeInOrder(['Designer Submitted', 'Operational Team Verified', 'Machine Allocation', 'Printed', 'Collected']);
-        app(PrintingWorkflowService::class)->allocate($inHouse, $this->manager, 'grando_solvent');
-        $this->actingAs($this->printer)->get(route('printing.job.show', $inHouse->task_id))->assertOk()->assertDontSee('data-testid="oh-flow"', false);
-    }
-
-    // ------------------------------------------------------------------ reject
-
-    public function test_reject_is_permanent_and_keeps_the_job_out_of_printing(): void
-    {
-        $task = $this->job();
-        $reject = fn (array $data) => $this->actingAs($this->head)->from(route('ops-head.jobs.show', $task->task_id))->post(route('ops-head.jobs.reject', $task->task_id), $data);
-        $reject(['reject_reason' => '', 'reject_confirm' => 1])->assertSessionHasErrors('reject_reason');
-        $reject(['reject_reason' => 'Client cancelled'])->assertSessionHasErrors('reject_confirm');
+        // Hold: the reason is mandatory.
+        $this->actingAs($this->head)->postJson($url('hold'), ['reason' => '  '])->assertStatus(422)->assertJsonValidationErrors(['reason']);
         $this->assertNull($task->fresh()->head_control);
+        $this->actingAs($this->head)->postJson($url('hold'), ['reason' => 'Machine service'])->assertOk();
+        $this->assertSame('hold', $task->fresh()->head_control);
+        $e = $event();
+        $this->assertSame(['On Hold', true, 'Machine service'], [$e['status'], $e['held'], $e['hold_reason']]);
+        foreach ([$this->manager, $this->printer] as $who) {
+            Notification::assertSentTo($who, PrintingUpdateNotification::class, fn ($n) => str_contains(json_encode($n->toArray($who)), 'On Hold'));
+        }
+        $this->actingAs($this->head)->postJson($url('hold'), ['reason' => 'again'])->assertStatus(422); // already on hold
 
-        $this->hold($task); // a held job can still be rejected
-        $reject(['reject_reason' => 'Client cancelled', 'reject_confirm' => 1])->assertSessionHasNoErrors();
-        $this->assertSame(['rejected', 'Client cancelled', 'approved'], [$task->fresh()->head_control, $task->fresh()->head_control_reason, $task->fresh()->operations_status]);
-        $log = OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'head_rejected')->sole();
-        $this->assertSame(['On Hold', 'Rejected', 'Client cancelled'], [$log->meta['from'], $log->meta['to'], $log->meta['remarks']]);
-        $this->assertTrue(OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'head_hold')->exists(), 'Earlier history is kept.');
+        // Continue: back to where it was, and told again.
+        $this->actingAs($this->head)->postJson($url('resume'))->assertOk();
+        $this->assertNull($task->fresh()->head_control);
+        $this->assertFalse($event()['held']);
+        foreach ([$this->manager, $this->printer] as $who) {
+            Notification::assertSentTo($who, PrintingUpdateNotification::class, fn ($n) => str_contains(json_encode($n->toArray($who)), 'continued'));
+        }
 
-        // No Release, no Hold, no second Reject.
-        $this->get(route('ops-head.jobs.show', $task->task_id))->assertOk()->assertSee('Rejected permanently')->assertSee('Client cancelled')
-            ->assertDontSee('data-testid="oh-release"', false)->assertDontSee('data-testid="oh-hold"', false)->assertDontSee('data-testid="oh-reject"', false);
-        $this->post(route('ops-head.jobs.release', $task->task_id))->assertSessionHasErrors('release');
-        $this->hold($task)->assertSessionHasErrors('reason');
-        $reject(['reject_reason' => 'Again', 'reject_confirm' => 1])->assertSessionHasErrors('reject_reason');
-        $this->assertFalse($this->listed($this->head, 'ops-head.jobs.index', $task), 'Rejected jobs leave All Jobs.');
-        $this->get(route('ops-head.rejected.index'))->assertOk()->assertSee($task->task_id)->assertSee('Client cancelled');
+        // Abort: reason mandatory, permanent, shown on the calendar, nothing is clickable any more.
+        $this->actingAs($this->head)->postJson($url('abort'), ['reason' => ''])->assertStatus(422)->assertJsonValidationErrors(['reason']);
+        $this->actingAs($this->head)->postJson($url('abort'), ['reason' => 'Client cancelled the order'])->assertOk();
+        $this->assertSame('rejected', $task->fresh()->head_control);
+        $e = $event();
+        $this->assertSame(['Aborted', true, false, 'Client cancelled the order'], [$e['status'], $e['aborted'], $e['can_control'], $e['abort_reason']]);
+        $this->assertSame('Aborted', collect($e['timeline'])->last()['label']);
+        foreach ([$this->manager, $this->printer] as $who) {
+            Notification::assertSentTo($who, PrintingUpdateNotification::class, fn ($n) => str_contains(json_encode($n->toArray($who)), 'aborted'));
+        }
+        foreach (['hold', 'resume', 'abort'] as $action) {
+            $this->actingAs($this->head)->postJson($url($action), ['reason' => 'x'])->assertStatus(422);
+        }
+        $this->assertSame('rejected', $task->fresh()->head_control);
+        $this->assertDatabaseHas('design_tasks', ['id' => $task->id]); // the record stays
 
-        // Printing Manager: out of the queues, refused, the page shows why.
-        $this->assertFalse($this->listed($this->manager, 'printing.incoming.index', $task));
-        $this->get(route('printing.job.show', $task->task_id))->assertNotFound();
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertNotFound();
-        // The Operations Executive no longer sees it either.
-        $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertNotFound();
-        $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
-        $this->assertTrue(DesignTask::whereKey($task->id)->exists(), 'Nothing is deleted.');
+        // It no longer shows on the Operations / Printing calendars.
+        $page = $this->actingAs($this->manager)->get(route('printing.calendar', ['view' => 'month', 'date' => $at->format('Y-m-d')]))->assertOk()->getContent();
+        $this->assertStringNotContainsString($task->task_id, $page);
+    }
+
+    public function test_the_calendar_page_asks_for_a_change_marker_that_moves_when_a_job_changes(): void
+    {
+        $task = $this->job(['flex_ready_deadline_at' => now()->addDay()]);
+        foreach ([[$this->head, 'ops-head.calendar.version', 'ops-head.calendar'], [$this->ops, 'operations.calendar.version', 'operations.calendar'], [$this->manager, 'printing.calendar.version', 'printing.calendar'], [$this->printer, 'printing.calendar.version', 'printing.calendar']] as [$user, $version, $page]) {
+            $this->actingAs($user)->get(route($page))->assertOk()->assertSee(str_replace('/', '\\/', route($version)), false);
+            $first = $this->actingAs($user)->getJson(route($version))->assertOk()->json('v');
+            $this->assertSame($first, $this->actingAs($user)->getJson(route($version))->json('v'), 'Nothing changed: the marker is the same.');
+        }
+        $before = $this->actingAs($this->head)->getJson(route('ops-head.calendar.version'))->json('v');
+        $this->travel(2)->seconds(); // the marker has one-second resolution
+        $this->actingAs($this->head)->postJson(route('ops-head.job.hold', $task->task_id), ['reason' => 'Check'])->assertOk();
+        $this->assertNotSame($before, $this->actingAs($this->head)->getJson(route('ops-head.calendar.version'))->json('v'));
+        // Other roles cannot use the Head's marker.
+        $this->actingAs($this->ops)->getJson(route('ops-head.calendar.version'))->assertForbidden();
+    }
+
+    public function test_a_change_to_a_calendar_job_is_pushed_to_every_open_calendar(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Events\Operations\OperationsCalendarChanged::class]);
+        $task = $this->job(['flex_ready_deadline_at' => now()->addDay()]);
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\Operations\OperationsCalendarChanged::class);
+
+        // The private channel is open to the four calendar roles only.
+        $event = new \App\Events\Operations\OperationsCalendarChanged;
+        $this->assertSame('private-operations-calendar', $event->broadcastOn()[0]->name);
+        $this->assertSame('changed', $event->broadcastAs());
     }
 }

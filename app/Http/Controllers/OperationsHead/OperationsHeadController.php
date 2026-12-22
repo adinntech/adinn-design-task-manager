@@ -143,9 +143,9 @@ class OperationsHeadController extends Controller
     public function reject(Request $request, string $printJobId): RedirectResponse
     {
         $task = $this->task($request, $printJobId);
-        $this->control->reject($task, $request->user(), $this->input($request, 'reject_reason'), $request->input('reject_confirm'));
+        $this->control->abort($task, $request->user(), $this->input($request, 'reject_reason'));
 
-        return $this->back($task, 'The job is rejected permanently.');
+        return $this->back($task, 'The job is aborted permanently.');
     }
 
     private function active(User $head)

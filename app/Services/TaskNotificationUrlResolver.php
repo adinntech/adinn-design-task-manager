@@ -31,13 +31,13 @@ class TaskNotificationUrlResolver
 
     public static function forTask(User $user, int $taskId, ?string $tab = null): ?string
     {
-        // Operations Head: its Job Monitoring page.
-        if ($user->role === 'operations_head' && Route::has('ops-head.jobs.show')) {
-            return route('ops-head.jobs.show', ['printJobId' => $taskId]);
+        // Operations Head: Calendar only (it has no job page).
+        if ($user->role === 'operations_head') {
+            return Route::has('ops-head.calendar') ? route('ops-head.calendar') : null;
         }
 
         // Operations: the submission detail (it answers 404 outside the user's verticals).
-        if (in_array($user->role, ['operations', 'operations_head'], true)) {
+        if ($user->role === 'operations') {
             return Route::has('operations.submissions.show') ? route('operations.submissions.show', ['printJobId' => $taskId]) : null;
         }
 

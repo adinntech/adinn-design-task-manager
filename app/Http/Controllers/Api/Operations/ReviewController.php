@@ -187,7 +187,7 @@ class ReviewController extends Controller
 
     private function outsourceData(Request $request): array
     {
-        return array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $request->only(['outsource_reason', 'media_type', 'square_feet', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address']));
+        return array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $request->only(['outsource_reason', 'media_type', 'square_feet', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address', 'outsource_deadline']));
     }
 
     private function outsourceFiles(Request $request): array

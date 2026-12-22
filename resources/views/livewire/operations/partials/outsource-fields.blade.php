@@ -32,6 +32,11 @@
         @error('zoho_url')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
     </div>
     <div class="jr-field">
+        <label for="outDl-{{ $ctx }}">Outsource Deadline <span class="opsr-req-mark">*</span></label>
+        <input id="outDl-{{ $ctx }}" class="ops-control" type="datetime-local" wire:model="outDeadline" min="{{ now()->format('Y-m-d\TH:i') }}" required data-testid="opsr-out-deadline">
+        @error('outsource_deadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
+    </div>
+    <div class="jr-field">
         <label for="outPo-{{ $ctx }}">Zoho PO Document <small>optional</small></label>
         @if($job?->zoho_po_document)
             <p class="jr-saved-file">Saved: <a href="{{ route('operations.outsource.files', [$task->task_id, 'po', 0]) }}" data-review-safe>{{ $job->zoho_po_document['name'] }}</a> <small>Attach a file only to replace it.</small></p>

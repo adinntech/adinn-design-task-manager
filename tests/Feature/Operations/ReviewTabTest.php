@@ -91,7 +91,7 @@ class ReviewTabTest extends TestCase
             'printing_attachments' => [['disk' => 'spaces', 'path' => "print/{$n}/board-v1.pdf", 'name' => 'board-v1.pdf', 'size' => 2048]],
         ]);
         $this->review->startReview($task, $this->ops, $method, $method === 'in_house' ? now()->addDays(4)->format('Y-m-d').'T15:00' : null,
-            $method === 'outsource' ? ['outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '40', 'zoho_url' => 'https://books.zoho.in/po/1', 'vendor_name' => 'Vendor', 'vendor_contact' => '9876543210', 'vendor_address' => 'Anna Nagar, Chennai'] : [],
+            $method === 'outsource' ? ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '40', 'zoho_url' => 'https://books.zoho.in/po/1', 'vendor_name' => 'Vendor', 'vendor_contact' => '9876543210', 'vendor_address' => 'Anna Nagar, Chennai'] : [],
             $method === 'outsource' ? ['zoho_po_document' => UploadedFile::fake()->create('po.pdf', 10), 'vendor_attachments' => [UploadedFile::fake()->create('vendor.pdf', 10)], 'printing_file' => UploadedFile::fake()->create('print.pdf', 10)] : []);
 
         return $task->fresh();
@@ -303,7 +303,7 @@ class ReviewTabTest extends TestCase
         foreach (ReviewChecklist::stageKeys() as $stage) {
             $this->complete($task, $stage, $stage === 'reference_matching_check' ? ['brief_match'] : []);
         }
-        $details = ['outsource_reason' => 'flex_size_huge', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor', 'vendor_contact' => '9876543210', 'vendor_address' => 'Anna Nagar, Chennai'];
+        $details = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'flex_size_huge', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor', 'vendor_contact' => '9876543210', 'vendor_address' => 'Anna Nagar, Chennai'];
         $this->assertArrayHasKey('verification', $this->errorsOf(fn () => $this->review->completeVerification($task->fresh(), $this->ops, null, $details)));
 
         $this->complete($task, 'reference_matching_check');

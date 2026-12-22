@@ -112,7 +112,7 @@ class PrintingProductionTest extends TestCase
 
     private function outsourceData(array $changes = []): array
     {
-        return $changes + ['outsource_reason' => 'machine_failure', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => "12 Main Road\nGuindy, Chennai", 'zoho_url' => 'https://books.zoho.in/po/7'];
+        return $changes + ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'machine_failure', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => "12 Main Road\nGuindy, Chennai", 'zoho_url' => 'https://books.zoho.in/po/7'];
     }
 
     // ------------------------------------------------------------------ allocation
@@ -221,7 +221,8 @@ class PrintingProductionTest extends TestCase
         $this->actingAs($this->manager)->get(route('printing.job.outsource', $task->task_id))->assertOk()->assertSeeInOrder(['Machine Failure', 'Deadline Too Close', 'Machines Were Busy', 'Media Is Not Available']);
         $this->actingAs($this->manager)->get(route('printing.job.outsource', $task->task_id))->assertOk()
             ->assertSee('Printing Vendor Details')->assertSeeHtml('name="vendor_contact"')->assertSeeHtml('name="vendor_address"')->assertDontSeeHtml('name="vendor_info"');
-        $this->post($url, [])->assertSessionHasErrors(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_url']);
+        $this->post($url, [])->assertSessionHasErrors(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'outsource_deadline', 'zoho_url']);
+        $this->post($url, $this->outsourceData(['outsource_deadline' => now()->subDay()->format('Y-m-d\TH:i')]))->assertSessionHasErrors(['outsource_deadline' => 'The Outsource Deadline must be a future date and time.']);
         $this->post($url, $this->outsourceData(['vendor_contact' => '12345', 'vendor_address' => 'Chennai']))
             ->assertSessionHasErrors(['vendor_contact' => 'Enter a valid phone number: a 10-digit mobile starting with 6–9, or a landline with STD code.', 'vendor_address' => 'The address must be at least 10 characters.']);
         $this->post($url, $this->outsourceData(['vendor_name' => '42', 'vendor_address' => '12/4, 56-7 #8 10']))->assertSessionHasErrors(['vendor_name', 'vendor_address']);

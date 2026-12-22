@@ -136,8 +136,8 @@ class AuthenticatedSessionController extends Controller
             'designer' => redirect()->route('designer.dashboard'),
             'designer_head' => redirect()->route('designer-head.dashboard'),
             'operations' => redirect()->route('operations.submissions.index'),
-            // Operations Head: its own monitoring dashboard.
-            'operations_head' => redirect()->route('ops-head.dashboard'),
+            // Operations Head: Calendar only.
+            'operations_head' => redirect()->route('ops-head.calendar'),
             'printing_manager', 'printer' => redirect()->route('printing.dashboard'),
             // Foundation-only role: can sign in and reach the profile; no workspace is built yet.
             'store_manager' => redirect()->route('profile.show'),

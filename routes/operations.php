@@ -9,12 +9,12 @@ use App\Http\Middleware\EnsurePrintingReady;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Operational Team module (roles: operations = Vertical Operations Executive, operations_head =
- * read-only, every vertical). Separate from the Design Tool: its own prefix, names and sidebar.
+ * Operational Team module (role: operations = Vertical Operations Executive; operations_head has only
+ * its own Calendar, see routes/operations-head.php). Separate from the Design Tool: its own prefix, names and sidebar.
  * Every page reads submissions through IncomingSubmissionService, which limits an Executive to
  * their assigned verticals; review actions are re-authorized in SubmissionReviewService.
  */
-Route::middleware(['auth', 'role:operations,operations_head'])
+Route::middleware(['auth', 'role:operations'])
     ->prefix('operations')
     ->name('operations.')
     ->group(function () {
@@ -26,6 +26,7 @@ Route::middleware(['auth', 'role:operations,operations_head'])
         Route::get('/print-queue', [PrintQueueController::class, 'queue'])->name('queue');
         // Calendar of Flex Ready Deadlines (the same page is shared with the Printing Team).
         Route::get('/calendar', CalendarController::class)->name('calendar');
+        Route::get('/calendar/version', [CalendarController::class, 'version'])->name('calendar.version'); // live updates of the calendar page
         // Collection entries confirmed by the Printer Operators (the Printing Manager sees the same page).
         Route::get('/collection-monitoring', [CollectionController::class, 'index'])
             ->middleware(EnsurePrintingReady::class.':collections')->name('collection.index');
