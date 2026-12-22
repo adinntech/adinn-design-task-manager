@@ -16,6 +16,9 @@ use App\Http\Controllers\Api\Bd\TaskController as BdTaskController;
 use App\Http\Controllers\Bd\TaskController as WebBdTaskController;
 use App\Http\Controllers\Api\DesignerHead\HeadController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\Operations\ReviewController as OperationsReviewController;
+use App\Http\Controllers\Api\Operations\QueueController as OperationsQueueController;
+use App\Http\Controllers\Api\Operations\SubmissionController as OperationsSubmissionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RealtimeController;
@@ -36,6 +39,11 @@ Route::get('/app-update', [AppUpdateController::class, 'show'])->middleware('thr
 // Release pipeline (GitHub Actions) publishes a freshly built APK here. Bearer RELEASE_UPLOAD_TOKEN; 404 when that key is unset.
 Route::post('/internal/app-release', [\App\Http\Controllers\Api\AppReleaseController::class, 'store'])
     ->middleware(['throttle:20,1', \App\Http\Middleware\EnsureReleaseToken::class]);
+
+// Printing file for the Operations app: a short-lived signed link handed out by the submission detail
+// above (after the vertical check), so the phone can download it without sending its API token.
+Route::get('/operations/files/{task}/{index}', [OperationsSubmissionController::class, 'file'])
+    ->whereNumber('index')->middleware(['signed', 'throttle:60,1'])->name('api.operations.files');
 
 // EnsureMobileAppRole: only the roles in config/mobile.php (BD and Designer) may use the app; a token
 // from before that restriction is revoked on its next request.
@@ -147,6 +155,33 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureMobileAppRole::cla
         Route::get('/requests', [HeadController::class, 'requests']);
         Route::post('/requests/{taskRequest}/approve', [HeadController::class, 'approve']);
         Route::post('/requests/{taskRequest}/reject', [HeadController::class, 'reject']);
+    });
+
+    // Operational Team: Incoming Submissions, limited to the user's own verticals by IncomingSubmissionService.
+    Route::middleware('role:operations')->prefix('operations')->group(function () {
+        Route::get('/submissions', [OperationsSubmissionController::class, 'index']);
+        Route::get('/submissions/filters', [OperationsSubmissionController::class, 'filters']);
+        Route::get('/submissions/{printJobId}', [OperationsSubmissionController::class, 'show'])->where('printJobId', '[A-Za-z0-9\-]+');
+
+        // Rework rounds and Approved Jobs (read-only lists).
+        Route::get('/rework', [OperationsQueueController::class, 'rework']);
+        Route::get('/approved', [OperationsQueueController::class, 'approved']);
+
+        // Job Review (six stages; same rules as the web page).
+        Route::prefix('/submissions/{printJobId}/review')->where(['printJobId' => '[A-Za-z0-9\-]+', 'stage' => '[a-z_]+', 'item' => '[a-z_]+'])->group(function () {
+            Route::get('/', [OperationsReviewController::class, 'show']);
+            Route::get('/approval-check', [OperationsReviewController::class, 'approvalCheck']);
+            Route::post('/start', [OperationsReviewController::class, 'start'])->middleware('throttle:30,1');
+            Route::put('/stages/{stage}/reasons', [OperationsReviewController::class, 'updateReasons'])->middleware('throttle:240,1');
+            Route::post('/correction', [OperationsReviewController::class, 'correction'])->middleware('throttle:30,1');
+            Route::post('/approve', [OperationsReviewController::class, 'approve'])->middleware('throttle:30,1');
+            Route::put('/stages/{stage}/items/{item}', [OperationsReviewController::class, 'updateItem'])->middleware('throttle:240,1');
+            Route::put('/stages/{stage}/remark', [OperationsReviewController::class, 'updateRemark'])->middleware('throttle:240,1');
+            Route::post('/stages/{stage}/complete', [OperationsReviewController::class, 'complete'])->middleware('throttle:120,1');
+            Route::get('/stages/{stage}/voice', [OperationsReviewController::class, 'voice'])->middleware('throttle:240,1');
+            Route::post('/stages/{stage}/voice', [OperationsReviewController::class, 'uploadVoice'])->middleware('throttle:60,1');
+            Route::delete('/stages/{stage}/voice', [OperationsReviewController::class, 'deleteVoice'])->middleware('throttle:60,1');
+        });
     });
 
     // Pusher-protocol auth for the private App.Models.User.{id} Reverb channel (bearer token).

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth.dart';
 
-enum HomeTab { dashboard, tasks, requests, alerts, profile }
+enum HomeTab { dashboard, tasks, requests, submissions, alerts, profile }
 
 /// Which tabs a role sees, in order — mirrors the web sidebars (a designer lands on the Dashboard).
 ///
@@ -12,6 +12,8 @@ List<HomeTab> tabsFor(String? role, {bool approver = false}) => switch (role) {
       'designer' => const [HomeTab.dashboard, HomeTab.tasks, HomeTab.alerts, HomeTab.profile],
       'designer_head' || 'admin' => const [HomeTab.tasks, HomeTab.requests, HomeTab.alerts, HomeTab.profile],
       'bd' => const [HomeTab.dashboard, HomeTab.tasks, HomeTab.alerts, HomeTab.profile],
+      // Operational Team: Incoming Submissions (only their verticals; the API enforces it).
+      'operations' => const [HomeTab.submissions, HomeTab.alerts, HomeTab.profile],
       _ => const [HomeTab.tasks, HomeTab.alerts, HomeTab.profile],
     };
 

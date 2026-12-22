@@ -122,6 +122,9 @@ class UserController extends Controller
             // the other's stored value.
             'bd_experienced_verticals' => ['nullable', 'array'],
             'bd_experienced_verticals.*' => [Rule::in(array_keys(BdTaskController::VERTICALS))],
+            // Operations: the verticals whose jobs the user reviews. At least one is required.
+            'operation_verticals' => ['nullable', 'array', 'required_if:role,operations'],
+            'operation_verticals.*' => ['string', Rule::in(array_keys(User::OPERATION_VERTICALS))],
         ]);
     }
 
@@ -132,6 +135,16 @@ class UserController extends Controller
      * stale profile values rather than leaving them orphaned.
      */
     private function designerProfileData(array $data): array
+    {
+        // Operation Verticals are kept only for the Operations role.
+        $operations = ['operation_verticals' => ($data['role'] ?? null) === 'operations'
+            ? array_values(array_intersect(array_keys(User::OPERATION_VERTICALS), $data['operation_verticals'] ?? []))
+            : null];
+
+        return $this->roleProfileData($data) + $operations;
+    }
+
+    private function roleProfileData(array $data): array
     {
         $normalizer = app(DesignerProfileService::class);
         $role = $data['role'] ?? null;
@@ -160,6 +173,7 @@ class UserController extends Controller
     private function duplicateMessages(): array
     {
         return [
+            'operation_verticals.required_if' => 'Select at least one Vertical for an Operations user.',
             'username.unique' => 'Username already exists.',
             'email.unique' => 'Email already exists.',
             'employee_code.unique' => 'Employee Code already exists.',

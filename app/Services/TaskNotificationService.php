@@ -124,6 +124,33 @@ class TaskNotificationService
         foreach (['designer_head', 'admin'] as $role) {
             $this->notifyRoleOfStatusChange($role, $task, 'moved_to_operations', $handedOverBy);
         }
+
+        // Operations users of this ticket's vertical: it is now in their Incoming Submissions.
+        foreach (app(\App\Services\Operations\IncomingSubmissionService::class)->recipientsFor($task) as $operations) {
+            $this->send($operations, new TaskStatusChangedNotification($task, 'moved_to_operations', $handedOverBy));
+        }
+    }
+
+    /** Screen 03: Operations sent a consolidated correction request; the ticket is back in the Designer's Rework column. */
+    public function operationsCorrectionRequested(DesignTask $task, User $requestedBy, int $remarkCount): void
+    {
+        $designer = $task->designer ?? User::find($task->designer_id);
+
+        if (! $designer) {
+            return;
+        }
+
+        $this->send($designer, new TaskStatusChangedNotification($task, 'operations_correction_requested', $requestedBy, ['remarks' => $remarkCount]));
+        $this->flag($designer, 'rework');
+        $this->push($designer, $task, 'Operations correction required', "{$requestedBy->name} sent {$remarkCount} correction ".Str::plural('remark', $remarkCount).'. Open the Operations tab to see them.', 'ops_correction', 'operations');
+    }
+
+    /** Screen 03: the Designer resubmitted after a correction; the vertical's Operations users review it again. */
+    public function operationsReworkResubmitted(DesignTask $task, User $designer, int $reworkNo): void
+    {
+        foreach (app(\App\Services\Operations\IncomingSubmissionService::class)->recipientsFor($task) as $operations) {
+            $this->send($operations, new TaskStatusChangedNotification($task, 'operations_rework_resubmitted', $designer, ['rework' => $reworkNo]));
+        }
     }
 
     private function notifyRoleOfStatusChange(string $role, DesignTask $task, string $toStatus, User $changedBy): void

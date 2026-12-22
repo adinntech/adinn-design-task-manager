@@ -2,12 +2,19 @@
 
 namespace App\Livewire\Designer;
 
+use App\Models\DesignerHandoverStage;
 use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\FileUpload;
+use App\Models\OperationsReviewCycle;
 use App\Services\CloudMultipartUploadService;
+use App\Services\DesignerHandoverChecklistService;
+use App\Services\Operations\IncomingSubmissionService;
+use App\Services\Operations\OperationsActivityLogger;
+use App\Services\Operations\OperationsReworkService;
 use App\Services\OperationsHandoverService;
 use App\Services\PrintingFileUploadPolicy;
+use App\Support\Designer\HandoverChecklist;
 use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +29,10 @@ use Throwable;
  * The "Printing File" tab of a ticket in Prepare Printing File: WeTransfer links, printing
  * attachments, Operations Team and the Move to Operations handover. Links and attachments are
  * saved as they are added, so Cancel never loses them. No mail is sent from here.
+ *
+ * Correction mode (Screen 03): when Operations sends corrections the ticket returns to Rework with
+ * operations_status=correction_required. The same tab then shows the remarks, takes the revised
+ * files as the next creative version (earlier versions cannot be removed) and resubmits to Operations.
  */
 class PreparePrintingFile extends Component
 {
@@ -39,18 +50,44 @@ class PreparePrintingFile extends Component
 
     public string $operationsTeam = '';
 
+    /** Printing Details shown to Operations on Incoming Submissions; required to hand over. */
+    public string $printType = '';
+
+    public string $printMaterial = '';
+
+    public string $printSqFt = '';
+
+    /** HTML datetime-local value (Y-m-d\TH:i). */
+    public string $requestedDeliveryAt = '';
+
     /** Comma-separated ids of finished FileUploads, set by public/js/multi-file-upload.js. */
     public ?string $uploadIds = null;
+
+    /** Optional note to Operations when resubmitting after corrections. */
+    public string $resubmitNote = '';
+
+    // Six-stage verification before the first handover (Designer only; separate from the Operations review).
+    public bool $verifying = false;
+
+    public string $stage = 'client_content';
+
+    /** item key => ticked (true = verified), for the stage on screen */
+    public array $checked = [];
 
     public function mount(DesignTask $task): void
     {
         $this->task = $task;
         $this->guard();
 
-        // A retired team (e.g. roadshow_signage) is not pre-selected: the Designer picks a current one.
-        $this->operationsTeam = array_key_exists((string) $task->operations_team, DesignTask::OPERATIONS_TEAMS)
-            ? (string) $task->operations_team
-            : '';
+        // The team follows the ticket's vertical (as shown on Overview) and is read-only. Only a vertical
+        // without a team of its own (Digital) keeps the Designer's choice; a retired team is never pre-selected.
+        $this->operationsTeam = DesignTask::defaultOperationsTeamFor($task->vertical)
+            ?? (array_key_exists((string) $task->operations_team, DesignTask::OPERATIONS_TEAMS) ? (string) $task->operations_team : '');
+
+        $this->printType = array_key_exists((string) $task->print_type, DesignTask::PRINT_TYPES) ? (string) $task->print_type : '';
+        $this->printMaterial = (string) $task->print_material;
+        $this->printSqFt = $task->print_sq_ft !== null ? rtrim(rtrim((string) $task->print_sq_ft, '0'), '.') : '';
+        $this->requestedDeliveryAt = $task->requested_delivery_at?->format('Y-m-d\TH:i') ?? '';
 
         $previous = url()->previous();
         $taskPage = route('designer.tasks.show', $task);
@@ -85,6 +122,7 @@ class PreparePrintingFile extends Component
 
             $locked->update(['wetransfer_links' => $links]);
             $this->history($locked, 'wetransfer_link_added', 'WeTransfer link added: '.implode(', ', $urls));
+            $this->correctionLog($locked, 'link_added', 'Revised WeTransfer link added: '.implode(', ', $urls));
         });
 
         $this->linkInput = '';
@@ -92,6 +130,10 @@ class PreparePrintingFile extends Component
 
     public function editLink(int $index): void
     {
+        if ($this->task->awaitsOperationsRework()) {
+            return;
+        }
+
         $links = array_values($this->task->wetransfer_links ?? []);
 
         if (isset($links[$index])) {
@@ -110,6 +152,7 @@ class PreparePrintingFile extends Component
     public function updateLink(): void
     {
         $this->guard();
+        $this->guardNotCorrection();
 
         $index = $this->editingIndex;
         $url = trim($this->editingValue);
@@ -134,6 +177,7 @@ class PreparePrintingFile extends Component
     public function removeLink(int $index): void
     {
         $this->guard();
+        $this->guardNotCorrection();
 
         $this->mutate(function (DesignTask $locked) use ($index) {
             $links = array_values($locked->wetransfer_links ?? []);
@@ -180,8 +224,12 @@ class PreparePrintingFile extends Component
         $policy = app(PrintingFileUploadPolicy::class);
         $incoming = $uploads->map(fn (FileUpload $u) => ['name' => $u->original_filename, 'size' => (int) $u->size_bytes])->all();
 
-        $this->enforce(function () use ($policy, $uploads, $incoming) {
-            $policy->assertSet(array_merge($this->task->fresh()->printing_attachments ?? [], $incoming));
+        // Limits apply per creative version: an Operations rework starts a fresh set of files.
+        $version = OperationsReworkService::uploadVersion($this->task->fresh());
+        $sameVersion = fn (?array $files) => array_values(array_filter($files ?? [], fn ($f) => OperationsReworkService::fileVersion($f) === $version));
+
+        $this->enforce(function () use ($policy, $uploads, $incoming, $sameVersion) {
+            $policy->assertSet(array_merge($sameVersion($this->task->fresh()->printing_attachments), $incoming));
             $uploads->each(fn (FileUpload $u) => $policy->assertStoredContent($u));
         });
 
@@ -208,15 +256,21 @@ class PreparePrintingFile extends Component
                 'path' => $path,
                 'name' => $upload->original_filename,
                 'size' => (int) $upload->size_bytes,
+                // Creative version (Screen 03): 1 for the original submission, +1 for each Operations rework.
+                'version' => $version,
+                'uploaded_by' => Auth::id(),
+                'uploaded_by_name' => Auth::user()->name,
+                'uploaded_at' => now()->toIso8601String(),
             ];
         }
 
-        $this->mutate(function (DesignTask $locked) use ($files, $policy) {
+        $this->mutate(function (DesignTask $locked) use ($files, $policy, $sameVersion) {
             // Re-checked under the row lock, in case another tab saved files meanwhile.
-            $this->enforce(fn () => $policy->assertSet(array_merge($locked->printing_attachments ?? [], $files)));
+            $this->enforce(fn () => $policy->assertSet(array_merge($sameVersion($locked->printing_attachments), $files)));
 
             $locked->update(['printing_attachments' => array_merge($locked->printing_attachments ?? [], $files)]);
             $this->history($locked, 'printing_attachment_added', 'Printing file uploaded: '.implode(', ', array_column($files, 'name')));
+            $this->correctionLog($locked, 'file_uploaded', 'Revised creative file uploaded (Version '.$files[0]['version'].'): '.implode(', ', array_column($files, 'name')));
         });
 
         $this->uploadIds = null;
@@ -236,10 +290,26 @@ class PreparePrintingFile extends Component
                 return;
             }
 
+            // Files Operations already received are only taken out of the active submission: the record
+            // and the stored file stay as history, at the same index (download links use it).
+            if ($locked->awaitsOperationsRework() && OperationsReworkService::fileVersion($files[$index]) !== OperationsReworkService::uploadVersion($locked)) {
+                if (OperationsReworkService::fileVersion($files[$index]) !== OperationsReworkService::submittedVersion($locked) || isset($files[$index]['removed_at'])) {
+                    return;
+                }
+
+                $files[$index] += ['removed_at' => now()->toIso8601String(), 'removed_by' => Auth::id(), 'removed_by_name' => Auth::user()->name];
+                $locked->update(['printing_attachments' => $files]);
+                $this->history($locked, 'printing_attachment_superseded', 'Previous file removed from the active submission (kept in history): '.$files[$index]['name']);
+                $this->correctionLog($locked, 'file_superseded', 'Previous file removed from the active submission (kept in history): '.$files[$index]['name']);
+
+                return;
+            }
+
             $removed = $files[$index];
             unset($files[$index]);
             $locked->update(['printing_attachments' => array_values($files) ?: null]);
             $this->history($locked, 'printing_attachment_removed', 'Printing file removed: '.$removed['name']);
+            $this->correctionLog($locked, 'file_removed', 'Revised creative file removed before resubmission: '.$removed['name']);
         });
 
         if ($removed) {
@@ -251,21 +321,197 @@ class PreparePrintingFile extends Component
         }
     }
 
+    /**
+     * "Move to Operations": checks every field first (so the Designer sees all missing details at once),
+     * saves a pending link / upload, then opens the six-stage verification. Nothing is handed over here.
+     */
+    public function startVerification(DesignerHandoverChecklistService $checklist): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        $this->resetErrorBag();
+
+        $this->validateForHandover();
+        $this->settlePending();
+
+        $states = $checklist->states($this->task);
+        // All verified already: open the last stage, where Confirm & Move to Operations is.
+        $first = collect(HandoverChecklist::stageKeys())->first(fn ($k) => $states[$k]['status'] !== DesignerHandoverStage::VERIFIED) ?? last(HandoverChecklist::stageKeys());
+
+        $this->verifying = true;
+        $this->showStage($first, $checklist);
+    }
+
+    public function closeVerification(): void
+    {
+        $this->verifying = false;
+        $this->resetErrorBag();
+    }
+
+    /** Previous / Next / a stepper click: the marked items of the current stage are saved first, so nothing is lost. */
+    public function openVerificationStage(string $stage, DesignerHandoverChecklistService $checklist): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        abort_unless(HandoverChecklist::hasStage($stage), 404);
+
+        $this->resetErrorBag();
+        $checklist->save($this->task, Auth::user(), $this->stage, $this->draftResults($checklist));
+        $this->showStage($stage, $checklist);
+    }
+
+    /** Save Verification: a fully Verified stage moves on to the next stage. */
+    public function saveVerification(DesignerHandoverChecklistService $checklist): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        $this->resetErrorBag();
+
+        $status = $checklist->save($this->task, Auth::user(), $this->stage, $this->explicitResults());
+        $keys = HandoverChecklist::stageKeys();
+        $next = $keys[array_search($this->stage, $keys, true) + 1] ?? null;
+
+        if ($status === DesignerHandoverStage::VERIFIED && $next !== null) {
+            $this->showStage($next, $checklist);
+
+            return;
+        }
+
+        $this->loadResults($checklist);
+        $this->dispatch('handover-stage-saved', status: $status);
+    }
+
+    /** Confirm Handover: only reachable once all six stages are Verified, and re-checked under the row lock. */
     public function moveToOperations(OperationsHandoverService $service)
     {
         $this->guard();
+        $this->guardNotCorrection();
         $this->resetErrorBag();
 
-        // Everything is checked before anything is written.
+        $print = $this->validateForHandover();
+        $this->settlePending();
+
+        $task = $service->handover($this->task, Auth::user(), $this->operationsTeam, $print);
+
+        session()->flash('success', $task->task_id.' moved to Operations and marked Completed.');
+
+        // Confirmation popup on the next page: who now has the ticket.
+        $recipients = app(IncomingSubmissionService::class)->recipientsFor($task);
+        $team = DesignTask::OPERATIONS_TEAMS[$task->operations_team] ?? 'Operations';
+        session()->flash('popup', [
+            'title' => 'Project successfully handed over to the Operations Team.',
+            'message' => "{$task->task_id} - {$task->task_name} was sent to the {$team} team and marked Completed.",
+            'detail' => $recipients->isEmpty()
+                ? 'No Operations user is assigned to this vertical yet. The ticket will appear for them as soon as an Admin adds it.'
+                : 'It is now in Incoming Submissions for '.$recipients->pluck('name')->join(', ', ' and ').'. They have been notified.',
+            'tone' => $recipients->isEmpty() ? 'warning' : 'success',
+        ]);
+
+        return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
+    }
+
+    /** Vertical (from the Overview), Operations Team and Printing Details are all checked together. @return array<string, mixed> */
+    private function validateForHandover(): array
+    {
+        $print = [
+            'print_type' => $this->printType,
+            'print_material' => $this->printMaterial,
+            'print_sq_ft' => $this->printSqFt,
+            'requested_delivery_at' => $this->requestedDeliveryAt,
+        ];
+        $errors = [];
+
+        try {
+            OperationsHandoverService::validatePrintDetails($print);
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+        }
+
+        // The team follows the ticket's own vertical; the posted value is ignored for a vertical with a team.
+        if (blank($this->task->vertical)) {
+            $errors['vertical'] = ['This ticket has no vertical. Set the vertical on the Overview before handing it over.'];
+        } elseif (($mapped = DesignTask::defaultOperationsTeamFor($this->task->vertical)) !== null) {
+            $this->operationsTeam = $mapped;
+        }
+
         if (! array_key_exists($this->operationsTeam, DesignTask::OPERATIONS_TEAMS)) {
-            throw ValidationException::withMessages(['operationsTeam' => 'Select an Operations Team.']);
+            $errors['operationsTeam'] = ['Select an Operations Team.'];
+        }
+
+        // A link typed but not added yet, or files chosen but not saved yet, count: they are saved next.
+        if (($this->task->wetransfer_links ?? []) === [] && trim($this->linkInput) === '') {
+            $errors['linkInput'] = ['Add at least one WeTransfer link.'];
+        }
+        if (($this->task->printing_attachments ?? []) === [] && trim((string) $this->uploadIds) === '') {
+            $errors['uploadIds'] = ['Upload at least one printing file.'];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
 
         if ($this->editingIndex !== null) {
             throw ValidationException::withMessages(['editingValue' => 'Save or cancel the link you are editing first.']);
         }
 
-        // A link typed but not yet added is still part of the handover.
+        return $print;
+    }
+
+    /** A link typed but not yet added, or files chosen but not yet saved, are part of the handover. */
+    private function settlePending(): void
+    {
+        if (trim($this->linkInput) !== '') {
+            $this->addLink();
+        }
+
+        if (trim((string) $this->uploadIds) !== '') {
+            $this->saveAttachments();
+        }
+    }
+
+    private function showStage(string $stage, DesignerHandoverChecklistService $checklist): void
+    {
+        $this->stage = $stage;
+        $checklist->visit($this->task, Auth::user(), $stage);
+        $this->loadResults($checklist);
+    }
+
+    private function loadResults(DesignerHandoverChecklistService $checklist): void
+    {
+        $saved = $checklist->states($this->task)[$this->stage]['results'];
+        $this->checked = collect(array_keys(HandoverChecklist::items($this->stage)))->mapWithKeys(fn ($k) => [$k => ($saved[$k] ?? '') === 'verified'])->all();
+    }
+
+    /** Save Verification: a ticked item is Verified, an unticked item is explicitly Not Verified. @return array<string, string> */
+    private function explicitResults(): array
+    {
+        return collect(array_keys(HandoverChecklist::items($this->stage)))
+            ->mapWithKeys(fn ($k) => [$k => ($this->checked[$k] ?? false) ? 'verified' : 'not_verified'])->all();
+    }
+
+    /**
+     * Previous / Next: ticked items are saved as Verified; an unticked item only becomes Not Verified if it
+     * had a saved result before (it was un-ticked). Merely visiting a stage never marks anything. @return array<string, string>
+     */
+    private function draftResults(DesignerHandoverChecklistService $checklist): array
+    {
+        $saved = $checklist->states($this->task)[$this->stage]['results'];
+
+        return collect(array_keys(HandoverChecklist::items($this->stage)))
+            ->mapWithKeys(fn ($k) => [$k => ($this->checked[$k] ?? false) ? 'verified' : (isset($saved[$k]) ? 'not_verified' : '')])->all();
+    }
+
+    /** Resubmits the revised files to Operations after a Screen 03 correction request. */
+    public function resubmitToOperations(OperationsReworkService $service)
+    {
+        $this->guard();
+        abort_unless($this->task->awaitsOperationsRework(), 403);
+        $this->resetErrorBag();
+
+        if ($this->editingIndex !== null) {
+            throw ValidationException::withMessages(['editingValue' => 'Save or cancel the link you are editing first.']);
+        }
+
         if (trim($this->linkInput) !== '') {
             $this->addLink();
         }
@@ -274,17 +520,48 @@ class PreparePrintingFile extends Component
             $this->saveAttachments();
         }
 
-        $task = $service->handover($this->task, Auth::user(), $this->operationsTeam);
+        $task = $service->resubmit($this->task, Auth::user(), $this->resubmitNote);
 
-        session()->flash('success', $task->task_id.' moved to Operations and marked Completed.');
+        session()->flash('success', $task->task_id.' resubmitted to Operations (Rework '.$task->operations_rework_count.').');
+        $recipients = app(IncomingSubmissionService::class)->recipientsFor($task);
+        session()->flash('popup', [
+            'title' => 'Resubmitted to Operations',
+            'message' => "{$task->task_id} - {$task->task_name} was resubmitted with the corrected files (Rework {$task->operations_rework_count}). The Print Job ID stays the same.",
+            'detail' => $recipients->isEmpty()
+                ? 'No Operations user is assigned to this vertical yet.'
+                : 'Operations ('.$recipients->pluck('name')->join(', ', ' and ').') has been notified and will review it again.',
+            'tone' => $recipients->isEmpty() ? 'warning' : 'success',
+        ]);
 
         return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
+    }
+
+    /** Prepare Printing File, or a ticket sent back by Operations for corrections. */
+    private static function editable(DesignTask $task): bool
+    {
+        return $task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE || $task->awaitsOperationsRework();
     }
 
     private function guard(): void
     {
         abort_unless($this->task->canBePreparedForPrintingBy(Auth::user()), 403);
-        abort_unless($this->task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE, 403, 'This ticket is not in Prepare Printing File.');
+        abort_unless(self::editable($this->task), 403, 'This ticket is not in Prepare Printing File.');
+    }
+
+    private function guardNotCorrection(): void
+    {
+        abort_if($this->task->awaitsOperationsRework(), 403, 'Earlier submission details cannot be changed during an Operations correction.');
+    }
+
+    /** Files and links changed while fixing an Operations correction go to the Screen 03 History of the next cycle. */
+    private function correctionLog(DesignTask $task, string $event, string $description): void
+    {
+        if (! $task->awaitsOperationsRework()) {
+            return;
+        }
+
+        $cycleNo = (int) OperationsReviewCycle::query()->where('design_task_id', $task->id)->max('cycle_no') + 1;
+        app(OperationsActivityLogger::class)->log($task, 'files', $event, $description, Auth::user(), null, ['cycle_no' => $cycleNo]);
     }
 
     /** Runs a change against the locked row, re-checking owner and stage inside the transaction. */
@@ -293,7 +570,7 @@ class PreparePrintingFile extends Component
         DB::transaction(function () use ($change) {
             $locked = DesignTask::query()->lockForUpdate()->findOrFail($this->task->id);
 
-            abort_unless($locked->canBePreparedForPrintingBy(Auth::user()) && $locked->status === DesignTask::STATUS_PREPARE_PRINTING_FILE, 403);
+            abort_unless($locked->canBePreparedForPrintingBy(Auth::user()) && self::editable($locked), 403);
 
             $change($locked);
         });
@@ -336,6 +613,16 @@ class PreparePrintingFile extends Component
             'links' => array_values($this->task->wetransfer_links ?? []),
             'files' => array_values($this->task->printing_attachments ?? []),
             'teams' => DesignTask::OPERATIONS_TEAMS,
+            'printTypes' => DesignTask::PRINT_TYPES,
+            'correctionMode' => $this->task->awaitsOperationsRework(),
+            'uploadVersion' => OperationsReworkService::uploadVersion($this->task),
+            'submittedVersion' => OperationsReworkService::submittedVersion($this->task),
+            'openRemarks' => $this->task->awaitsOperationsRework() ? app(OperationsReworkService::class)->openRemarks($this->task) : collect(),
+            'verticalLabel' => IncomingSubmissionService::verticalLabel($this->task->vertical),
+            'teamLocked' => DesignTask::defaultOperationsTeamFor($this->task->vertical) !== null,
+            'checkStates' => $states = $this->verifying ? app(DesignerHandoverChecklistService::class)->states($this->task) : [],
+            'verifiedCount' => $states === [] ? 0 : app(DesignerHandoverChecklistService::class)->verifiedCount($states),
+            'stageDefs' => HandoverChecklist::STAGES,
         ]);
     }
 }

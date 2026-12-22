@@ -3,8 +3,8 @@
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
-// Shared "My Profile" page — Admin, Designer, Designer Head and BD.
-Route::middleware(['auth', 'role:admin,designer,designer_head,bd,operations,printing_manager,printer,store_manager'])
+// Shared "My Profile" page for every role.
+Route::middleware(['auth', 'role:admin,designer,designer_head,bd,operations,operations_head,printing_manager,printer,store_manager'])
     ->prefix('profile')
     ->name('profile.')
     ->group(function () {

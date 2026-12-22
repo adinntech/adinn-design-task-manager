@@ -185,7 +185,8 @@ class FileUploadController extends Controller
 
         abort_unless((int) $task->designer_id === (int) $user->id, 403);
         abort_if((bool) data_get($task->requirements, '_swap_shadow', false), 403);
-        abort_if($purpose === 'printing_file' && $task->status !== DesignTask::STATUS_PREPARE_PRINTING_FILE, 403);
+        // Printing files: in Prepare Printing File, or as the revised version after an Operations correction.
+        abort_if($purpose === 'printing_file' && $task->status !== DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $task->awaitsOperationsRework(), 403);
 
         return $task;
     }

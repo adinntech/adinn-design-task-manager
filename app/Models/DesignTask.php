@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DesignTask extends Model
@@ -17,6 +18,11 @@ class DesignTask extends Model
         'cloned_from_task_id', 'task_category',
         'operations_status', 'operations_handed_over_at', 'operations_handed_over_by', 'wetransfer_links',
         'operations_team', 'printing_attachments',
+        'print_type', 'print_material', 'print_sq_ft', 'requested_delivery_at',
+        'printing_method', 'printing_method_set_by', 'printing_method_set_at',
+        'flex_ready_deadline_initial_at', 'flex_ready_deadline_at', 'operations_rework_count',
+        'print_id', 'operations_status_before_hold', 'operations_held_at', 'operations_held_by',
+        'head_control', 'head_control_reason', 'head_control_at', 'head_control_by',
     ];
 
     /**
@@ -43,6 +49,8 @@ class DesignTask extends Model
         'outdoor' => 'Outdoor',
         'fixtures' => 'Fixtures',
         'events' => 'Events',
+        'pop_offsets' => 'POP and Offsets',
+        'media' => 'Media',
     ];
 
     /**
@@ -59,6 +67,220 @@ class DesignTask extends Model
 
     public const OPERATIONS_SUBMITTED = 'submitted';
 
+    /**
+     * The Operational Team's job statuses, stored in `operations_status` (label, badge tone).
+     * New (received from the Designer) -> Yet to Review (an Operations reviewer opened it; the review
+     * runs in this status) -> Rework (sent back to the Designer) -> Resubmitted -> Yet to Review ->
+     * Verified. Hold pauses a job and Resume returns it to the status it had. 'submitted' from the
+     * older flow is shown as New (see operationsStage()). Outsource jobs continue after verification
+     * with the two outsource statuses.
+     */
+    public const OPERATIONS_WORKFLOW = [
+        'received' => ['label' => 'New', 'tone' => 'blue'],
+        'under_review' => ['label' => 'Yet to Review', 'tone' => 'orange'],
+        'correction_required' => ['label' => 'Rework', 'tone' => 'red'],
+        'hold' => ['label' => 'Hold', 'tone' => 'grey'],
+        'resubmitted' => ['label' => 'Resubmitted', 'tone' => 'purple'],
+        // In-house job that passed all seven stages: in Approved Job > In-house Print.
+        'approved' => ['label' => 'Verified', 'tone' => 'green'],
+        // Outsource job that passed all seven stages; Operations still has to fill the Outsource Details.
+        'outsource_details_pending' => ['label' => 'Outsource Details Pending', 'tone' => 'purple'],
+        // Outsource Details confirmed: an outsource task was created for the Printing Head.
+        'outsource_pending' => ['label' => 'Outsource Pending', 'tone' => 'green'],
+    ];
+
+    /** Statuses a job can be put on Hold from (Operations still has it; the Designer is not working on it). */
+    public const OPERATIONS_HOLDABLE = ['received', 'under_review', 'resubmitted'];
+
+    /**
+     * Media Types the Operations list recognises, in display order, with the spellings that count
+     * as a mention. Nobody enters a Media Type: it is read from what the project already says
+     * (see mediaType()). Rename or extend the types here.
+     */
+    public const MEDIA_TYPES = [
+        'frontlit_flex' => ['label' => 'Frontlit Flex', 'patterns' => ['front[\s-]?lit(?:[\s-]?flex)?']],
+        'backlit_flex' => ['label' => 'Backlit Flex', 'patterns' => ['back[\s-]?lit(?:[\s-]?flex)?']],
+        'nonlit_blackback_flex' => ['label' => 'Nonlit Blackback Flex', 'patterns' => ['(?:non[\s-]?lit[\s-]?)?black[\s-]?back(?:[\s-]?flex)?']],
+        'nonlit_whiteback_flex' => ['label' => 'Nonlit Whiteback Flex', 'patterns' => ['(?:non[\s-]?lit[\s-]?)?white[\s-]?back(?:[\s-]?flex)?']],
+        'reflective_flex' => ['label' => 'Reflective Flex', 'patterns' => ['reflective(?:[\s-]?flex)?']],
+        'vinyl' => ['label' => 'Vinyl', 'patterns' => ['vinyl']],
+        'one_way_vision' => ['label' => 'One Way Vision', 'patterns' => ['one[\s-]?way(?:[\s-]?vision)?']],
+        'fabric_nonlit' => ['label' => 'Fabric Nonlit', 'patterns' => ['fabric[\s-]?non[\s-]?lit', 'non[\s-]?lit[\s-]?fabric']],
+        'fabric_frontlit' => ['label' => 'Fabric Frontlit', 'patterns' => ['fabric[\s-]?front[\s-]?lit', 'front[\s-]?lit[\s-]?fabric']],
+        'reflective_vinyl' => ['label' => 'Reflective Vinyl', 'patterns' => ['reflective[\s-]?vinyl']],
+        'plotter_vinyl' => ['label' => 'Plotter Vinyl', 'patterns' => ['plotter(?:[\s-]?cut(?:ting)?)?[\s-]?vinyl']],
+        'lamination_film' => ['label' => 'Lamination Film', 'patterns' => ['lamination[\s-]?film']],
+        'matt_finish_vinyl' => ['label' => 'Matt Finish Vinyl', 'patterns' => ['matte?[\s-]?(?:finish[\s-]?)?vinyl']],
+        'glossy_finish_vinyl' => ['label' => 'Glossy Finish Vinyl', 'patterns' => ['gloss(?:y)?[\s-]?(?:finish[\s-]?)?vinyl']],
+    ];
+
+    /** Media type keys used before the 14-type list (kept so older outsource records still show a label). */
+    public const LEGACY_MEDIA_TYPES = [
+        'backlit' => 'Backlit', 'nonlit' => 'Nonlit', 'frontlit' => 'Frontlit',
+        'acrylic' => 'Acrylic', 'sunboard' => 'Sunboard',
+    ];
+
+    public static function mediaTypeLabelFor(?string $key): ?string
+    {
+        if ($key === null || $key === '') {
+            return null;
+        }
+
+        return self::MEDIA_TYPES[$key]['label'] ?? self::LEGACY_MEDIA_TYPES[$key] ?? $key;
+    }
+
+    /** Project fields read for the Media Type, most specific first. */
+    private const MEDIA_TYPE_REQUIREMENT_KEYS = [
+        'board_type', 'illumination', 'material', 'material_details', 'media', 'media_other', 'media_type',
+        'sign_type', 'signage_subtype', 'fixture_type', 'product_type', 'product_type_other', 'design_type',
+    ];
+
+    /**
+     * The Media Type key of this job, or null when the project never mentions one. Sources in order:
+     * the Designer's Material and Print Type from handover, the BD's requirement fields, the task
+     * name, then the BD description. Within one source the earliest mention wins; at the same
+     * position the longer match wins ("Reflective Vinyl" over "Reflective", "Fabric Frontlit" over "Frontlit").
+     */
+    public function mediaType(): ?string
+    {
+        $requirements = is_array($this->requirements) ? $this->requirements : [];
+        $sources = [$this->print_material, $this->printTypeLabel()];
+        foreach (self::MEDIA_TYPE_REQUIREMENT_KEYS as $key) {
+            $sources[] = $requirements[$key] ?? null;
+        }
+        $sources[] = $this->task_name;
+        $sources[] = $requirements['description'] ?? null;
+
+        foreach ($sources as $source) {
+            if (! is_scalar($source) || trim((string) $source) === '') {
+                continue;
+            }
+            $best = null;
+            $bestAt = PHP_INT_MAX;
+            $bestLength = 0;
+            foreach (self::MEDIA_TYPES as $key => $type) {
+                foreach ($type['patterns'] as $pattern) {
+                    if (! preg_match('/(?<![a-z])'.$pattern.'(?![a-z])/i', (string) $source, $m, PREG_OFFSET_CAPTURE)) {
+                        continue;
+                    }
+                    [$at, $length] = [$m[0][1], strlen($m[0][0])];
+                    if ($at < $bestAt || ($at === $bestAt && $length > $bestLength)) {
+                        [$best, $bestAt, $bestLength] = [$key, $at, $length];
+                    }
+                }
+            }
+            if ($best !== null) {
+                return $best;
+            }
+        }
+
+        return null;
+    }
+
+    public function mediaTypeLabel(): ?string
+    {
+        return self::mediaTypeLabelFor($this->mediaType());
+    }
+
+    /** Print types the Designer picks at handover (stored in `print_type`), in display order. */
+    public const PRINT_TYPES = [
+        'solvent_backlit' => 'SOLVENT - BACKLIT',
+        'solvent_nonlit' => 'SOLVENT - NONLIT',
+        'solvent_vinyl' => 'SOLVENT - VINYL',
+        'eco_solvent' => 'ECO-SOLVENT PRINT',
+        'eco_solvent_lamination' => 'ECO-SOLVENT WITH LAMINATION',
+        'eco_solvent_reverse' => 'ECO-SOLVENT REVERSE PRINT',
+        'uv' => 'UV PRINTING',
+        'uv_vinyl' => 'UV VINYL PRINTING',
+        'hp_latex' => 'HP LATEX PRINTING',
+        'hp_latex_lamination' => 'HP LATEX WITH LAMINATION',
+        'latex_reverse' => 'LATEX REVERSE PRINTING',
+        'fabric' => 'FABRIC PRINTING',
+        'one_way_vision' => 'ONE WAY VISION PRINTING',
+        'reflective_vinyl' => 'REFLECTIVE VINYL PRINTING',
+        'vinyl_sticker' => 'VINYL STICKER PRINTING',
+        'clear_vinyl_reverse' => 'CLEAR VINYL REVERSE PRINTING',
+        'other' => 'OTHER',
+    ];
+
+    /** The Operations workflow stage key of this ticket ('submitted' from the older flow counts as 'received'). */
+    public function operationsStage(): ?string
+    {
+        if ($this->operations_status === null) {
+            return null;
+        }
+
+        return $this->operations_status === self::OPERATIONS_SUBMITTED ? 'received' : $this->operations_status;
+    }
+
+    /** Operations Head put the job On Hold: no next stage (review, machine allocation, printing) until the Head releases it. */
+    public function isHeldByHead(): bool
+    {
+        return $this->head_control === 'hold';
+    }
+
+    /** Operations Head rejected the job: permanent, it never continues. */
+    public function isRejectedByHead(): bool
+    {
+        return $this->head_control === 'rejected';
+    }
+
+    /** Message for a refused action while the Operations Head holds or rejected the job, or null. */
+    public function headControlBlock(): ?string
+    {
+        return match ($this->head_control) {
+            'hold' => 'This job is On Hold by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue until it is released.',
+            'rejected' => 'This job was rejected by the Operations Head'.($this->head_control_reason ? ' ('.$this->head_control_reason.')' : '').'. It cannot continue.',
+            default => null,
+        };
+    }
+
+    public function headController(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'head_control_by');
+    }
+
+    /** @return array{label: string, tone: string} */
+    public function operationsStageBadge(): array
+    {
+        $stage = $this->operationsStage();
+
+        return self::OPERATIONS_WORKFLOW[$stage] ?? ['label' => ucwords(str_replace('_', ' ', (string) $stage)), 'tone' => 'grey'];
+    }
+
+    /** Printing Method chosen by Operations on Screen 03 before the review starts. */
+    public const PRINTING_METHODS = ['in_house' => 'In-house', 'outsource' => 'Outsource'];
+
+    /** Ticket vertical -> its Operations Team. Verticals without a team of their own get none (the Designer picks). */
+    public const VERTICAL_OPERATIONS_TEAMS = [
+        'roadshow' => 'roadshow',
+        'signage' => 'signage',
+        'outdoor' => 'outdoor',
+        'fixtures' => 'fixtures',
+        'events_activations' => 'events',
+        'pop_offsets' => 'pop_offsets',
+        'media' => 'media',
+    ];
+
+    public static function defaultOperationsTeamFor(?string $vertical): ?string
+    {
+        return self::VERTICAL_OPERATIONS_TEAMS[(string) $vertical] ?? null;
+    }
+
+    public function printTypeLabel(): ?string
+    {
+        return $this->print_type ? (self::PRINT_TYPES[$this->print_type] ?? $this->print_type) : null;
+    }
+
+    /** "Backlit Flex / 240 Sq. Ft." — whichever parts are known. */
+    public function printMaterialAndArea(): ?string
+    {
+        $area = $this->print_sq_ft !== null ? rtrim(rtrim(number_format((float) $this->print_sq_ft, 2, '.', ','), '0'), '.').' Sq. Ft.' : null;
+        $parts = array_filter([$this->print_material, $area], fn ($p) => filled($p));
+
+        return $parts === [] ? null : implode(' / ', $parts);
+    }
+
     protected function casts(): array
     {
         return [
@@ -70,6 +292,14 @@ class DesignTask extends Model
             'operations_handed_over_at' => 'datetime',
             'wetransfer_links' => 'array',
             'printing_attachments' => 'array',
+            'print_sq_ft' => 'decimal:2',
+            'requested_delivery_at' => 'datetime',
+            'printing_method_set_at' => 'datetime',
+            'flex_ready_deadline_initial_at' => 'datetime',
+            'flex_ready_deadline_at' => 'datetime',
+            'operations_rework_count' => 'integer',
+            'operations_held_at' => 'datetime',
+            'head_control_at' => 'datetime',
         ];
     }
 
@@ -81,6 +311,38 @@ class DesignTask extends Model
     public function assigner()
     {
         return $this->belongsTo(User::class, 'assigned_by');
+    }
+
+    /** Screen 03 review rounds, oldest first. */
+    public function reviewCycles()
+    {
+        return $this->hasMany(OperationsReviewCycle::class, 'design_task_id')->orderBy('cycle_no');
+    }
+
+    public function correctionRemarks()
+    {
+        return $this->hasMany(OperationsCorrectionRemark::class, 'design_task_id')->orderBy('sequence');
+    }
+
+    public function operationsActivityLogs()
+    {
+        return $this->hasMany(OperationsActivityLog::class, 'design_task_id');
+    }
+
+    public function deadlineHistories()
+    {
+        return $this->hasMany(OperationsDeadlineHistory::class, 'design_task_id')->orderBy('id');
+    }
+
+    /** Operations sent corrections and the ticket is back in the Designer's Rework column. */
+    public function awaitsOperationsRework(): bool
+    {
+        return $this->status === 'rework' && $this->operations_status === 'correction_required';
+    }
+
+    public function printingMethodLabel(): ?string
+    {
+        return $this->printing_method ? (self::PRINTING_METHODS[$this->printing_method] ?? $this->printing_method) : null;
     }
 
     public function bdDecider()

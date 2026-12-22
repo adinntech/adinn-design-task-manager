@@ -27,6 +27,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-in_progress .kanban-count{background:#cffafe;color:#0e7490}
 .kanban-column.status-waiting_confirmation .kanban-count{background:#fce7f3;color:#be185d}
 .kanban-column.status-rework .kanban-count{background:#ffedd5;color:#c2410c}
+.kanban-column.status-operational_rework .kanban-column-header{border-top-color:#b91c1c;background:#fef2f2}
+.kanban-column.status-operational_rework .kanban-count{background:#fee2e2;color:#b91c1c}
 .kanban-column.status-completed .kanban-count{background:#dcfce7;color:#15803d}
 .kanban-column.status-operations .kanban-count{background:#f3e8ff;color:#7e22ce}
 .kanban-column.status-swap_tasks .kanban-count{background:#ccfbf1;color:#0f766e}
@@ -320,7 +322,12 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
         <div class="kanban-board">
             @foreach($statuses as $statusKey => $statusLabel)
                 @php
-                    $columnTasks = $tasks->where('status', $statusKey);
+                    $columnTasks = match ($statusKey) {
+                        // Rework from the BD and rework from the Operational Team are two columns of one status.
+                        'rework' => $tasks->where('status', 'rework')->reject(fn ($t) => $t->awaitsOperationsRework()),
+                        \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
+                        default => $tasks->where('status', $statusKey),
+                    };
                     if ($statusKey === 'assigned_tasks') {
                         $columnTasks = $columnTasks->sortByDesc('created_at');
                     }
@@ -680,9 +687,11 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                             // none of these are draggable (server-side enforced too, see
                             // DesignTaskStatusService::designerCanMove()).
                             const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'prepare_printing_file', 'operations'].includes(list.dataset.status);
+                            // Operational Rework: a card can leave it like any Rework card, nothing can be dropped in.
+                            const noDrop = list.dataset.status === 'operational_rework';
 
                             this.sortables.push(new Sortable(list, {
-                                group: isReadOnlyColumn ? { name: 'designer-kanban', pull: false, put: false } : 'designer-kanban',
+                                group: isReadOnlyColumn ? { name: 'designer-kanban', pull: false, put: false } : (noDrop ? { name: 'designer-kanban', pull: true, put: false } : 'designer-kanban'),
                                 sort: !isReadOnlyColumn,
                                 animation: 180,
                                 ghostClass: 'sortable-ghost',

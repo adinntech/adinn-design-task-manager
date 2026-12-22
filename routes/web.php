@@ -7,6 +7,7 @@ use App\Http\Controllers\Bd\HowToController;
 use App\Http\Controllers\Bd\TaskController;
 use App\Http\Controllers\Bd\TaskExportController;
 use App\Http\Controllers\FileUploadController;
+use App\Http\Controllers\LocalStorageController;
 use Illuminate\Support\Facades\Route;
 
 // Shared across all authenticated roles — not role-scoped, since every role
@@ -15,6 +16,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->group(function () {
     Route::post('/activity/{scope}/ack', [ActivityFlagController::class, 'ack'])->name('activity.ack');
 });
+
+// STORAGE_TYPE=local only: receives upload parts and serves files kept on this machine (the bucket does this otherwise).
+Route::put('/local-files/parts/{uuid}/{part}', [LocalStorageController::class, 'part'])->withoutMiddleware('web')->middleware('signed')->whereUuid('uuid')->whereNumber('part')->name('local-storage.part');
+Route::get('/local-files/{path}', [LocalStorageController::class, 'show'])->withoutMiddleware('web')->where('path', '.*')->name('local-storage.show');
 
 // "Get the app" in the top bar: BD and Designers download the Android APK.
 Route::middleware(['auth', 'role:bd,designer'])->get('/app/download', [AppDownloadController::class, 'android'])->name('app.download');
@@ -66,6 +71,9 @@ require __DIR__.'/auth.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/designer.php';
 require __DIR__.'/designer-head.php';
+require __DIR__.'/operations.php';
+require __DIR__.'/operations-head.php';
+require __DIR__.'/printing.php';
 
 // WeTransfer artwork link for Operations handover (replaces the removed Printing File mail).
 Route::middleware(['auth', 'role:admin,operations,designer,bd'])->group(function () {

@@ -60,6 +60,13 @@ class DesignTaskStatusService
 
             $fromStatus = $lockedTask->status;
 
+            // Corrections sent by Operations (Screen 03) go back to Operations, not to BD review.
+            if ($lockedTask->awaitsOperationsRework()) {
+                throw ValidationException::withMessages([
+                    'status' => 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.',
+                ]);
+            }
+
             $hasPendingDecline = DesignTaskRequest::query()
                 ->where('design_task_id', $lockedTask->id)
                 ->where('request_type', 'decline')

@@ -6,6 +6,7 @@ import '../dashboard/bd_dashboard_screen.dart';
 import '../dashboard/designer_dashboard_screen.dart';
 import '../kanban/kanban_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../operations/incoming_submissions_screen.dart';
 import '../profile/profile_screen.dart';
 import '../requests/requests_screen.dart';
 import '../tasks/board_screen.dart';
@@ -41,6 +42,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           // Designers and BDs get the web's kanban; the other roles keep the status-chip board for now.
           HomeTab.tasks => role == 'designer' || role == 'bd' ? const KanbanScreen() : const BoardScreen(),
           HomeTab.requests => const RequestsScreen(),
+          HomeTab.submissions => const IncomingSubmissionsScreen(),
           HomeTab.alerts => const NotificationsScreen(),
           HomeTab.profile => const ProfileScreen(),
         };
@@ -58,6 +60,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               selectedIcon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.fact_check)),
               label: role == 'designer' ? 'Approvals' : 'Requests',
             ),
+          HomeTab.submissions => const LiquidNavItem(icon: Icon(Icons.move_to_inbox_outlined), selectedIcon: Icon(Icons.move_to_inbox), label: 'Submissions'),
           HomeTab.alerts => LiquidNavItem(
               icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_outlined)),
               selectedIcon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications)),

@@ -16,6 +16,9 @@ use Illuminate\Support\Collection as SupportCollection;
  */
 class DesignerBoardService
 {
+    /** Board column only (not a status): rework sent back by the Operational Team. */
+    public const OPERATIONAL_REWORK = 'operational_rework';
+
     /** @return array<string, mixed> the variables the `livewire.designer.task-kanban` view receives (minus appliedFilters) */
     public function build(User $designer, array $filters): array
     {
@@ -62,6 +65,9 @@ class DesignerBoardService
                 unset($columns[DesignTask::STATUS_OPERATIONS]);
             }
             $statuses = $this->withHandoverColumns($statuses, $columns);
+            // Rework is shown in two columns: rework asked by the BD, and corrections sent by the Operational
+            // Team (status rework with operations_status correction_required). The status itself is unchanged.
+            $statuses = $this->withReworkColumns($statuses);
             // The shared board query is period-scoped and already returns some Operations tickets; replace them
             // with the always-visible set so each ticket appears exactly once.
             $tasks = $tasks->reject(fn (DesignTask $t) => array_key_exists($t->status, DesignTask::HANDOVER_STAGE_LABELS))
@@ -84,6 +90,20 @@ class DesignerBoardService
                 'completed' => $ownTasks->where('status', 'completed')->count(),
             ],
         ];
+    }
+
+    /** "Rework" becomes "BD Rework", followed by "Operational Rework". */
+    private function withReworkColumns(array $statuses): array
+    {
+        $result = [];
+        foreach ($statuses as $key => $label) {
+            $result[$key] = $key === 'rework' ? 'BD Rework' : $label;
+            if ($key === 'rework') {
+                $result[self::OPERATIONAL_REWORK] = 'Operational Rework';
+            }
+        }
+
+        return $result;
     }
 
     /** Inserts the handover-stage columns immediately before Completed. */

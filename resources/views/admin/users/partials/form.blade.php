@@ -90,6 +90,28 @@
     </div>
 </div>
 
+<div x-show="role === 'operations'" x-cloak style="margin-top:18px;padding-top:18px;border-top:1px solid var(--line, #e4e7ec)">
+    @php($opsVerticals = old('operation_verticals', $user?->role === 'operations' ? $user->assignedOperationVerticals() : []))
+    <div class="form-grid">
+        <div x-data="{ open: false, picked: @js(array_values((array) $opsVerticals)), labels: @js(\App\Models\User::OPERATION_VERTICALS) }" @click.outside="open = false" @keydown.escape="open = false" style="position:relative">
+            <label class="label" id="ops-verticals-label">Verticals <span style="color:#b4232f" aria-hidden="true">*</span></label>
+            <button type="button" class="premium-select" @click="open = ! open" :aria-expanded="open.toString()" aria-haspopup="listbox" aria-labelledby="ops-verticals-label" data-testid="ops-verticals" style="width:100%;text-align:left;min-height:46px;cursor:pointer;color:#101828">
+                <span x-text="picked.length ? Object.keys(labels).filter(k => picked.includes(k)).map(k => labels[k]).join(', ') : 'Select verticals'" :style="picked.length ? '' : 'color:#98a2b3'">{{ implode(', ', array_intersect_key(\App\Models\User::OPERATION_VERTICALS, array_flip((array) $opsVerticals))) ?: 'Select verticals' }}</span>
+            </button>
+            <div x-show="open" x-cloak role="listbox" aria-multiselectable="true" style="position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;padding:6px;background:#fff;border:1px solid #e4e7ec;border-radius:10px;box-shadow:0 12px 28px rgba(16,24,40,.14)">
+                @foreach(\App\Models\User::OPERATION_VERTICALS as $vKey => $vLabel)
+                    <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">
+                        <input type="checkbox" name="operation_verticals[]" value="{{ $vKey }}" x-model="picked" :disabled="role !== 'operations'">
+                        {{ $vLabel }}
+                    </label>
+                @endforeach
+            </div>
+            <p style="margin:6px 0 0;font-size:11px;color:#667085">The Operations user sees the jobs of these verticals only.</p>
+            @error('operation_verticals')<p style="margin:6px 0 0;font-size:12px;font-weight:700;color:#b4232f">{{ $message }}</p>@enderror
+        </div>
+    </div>
+</div>
+
 <div x-show="role === 'bd'" x-cloak style="margin-top:18px;padding-top:18px;border-top:1px solid var(--line, #e4e7ec)">
     <div class="form-grid">
         <div>

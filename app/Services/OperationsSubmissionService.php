@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
+use App\Support\Operations\OperationsTaskWriter;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -43,7 +44,7 @@ class OperationsSubmissionService
                 $links[] = $link;
             }
 
-            $locked->update([
+            OperationsTaskWriter::update($locked, [
                 'status' => 'completed',
                 'operations_status' => DesignTask::OPERATIONS_SUBMITTED,
                 'wetransfer_links' => array_values($links),

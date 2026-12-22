@@ -18,6 +18,7 @@ use Tests\TestCase;
  */
 class OperationsWorkflowTest extends TestCase
 {
+    use \Tests\Concerns\CompletesHandoverChecklist;
     use DatabaseTransactions;
 
     private User $bd;
@@ -53,13 +54,16 @@ class OperationsWorkflowTest extends TestCase
 
     private function makeTask(string $status = 'waiting_confirmation'): DesignTask
     {
-        return DesignTask::create([
+        $task = DesignTask::create([
             'task_id' => 'DT-TEST-'.uniqid(), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id,
             'task_name' => 'Ops task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
             'party_type' => 'client', 'party_name' => 'Acme', 'contact_person' => 'Jo', 'mobile_number' => '9898989898',
             'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->designer->id,
             'total_creatives' => 5, 'status' => $status, 'requirements' => ['sample_files' => ['uploads/sample/a.pdf']],
         ]);
+        $this->completeHandoverChecklist($task, $this->designer->id);
+
+        return $task;
     }
 
     private function rate(DesignTask $task, string $type)
@@ -73,7 +77,7 @@ class OperationsWorkflowTest extends TestCase
     private function handOver(DesignTask $task): void
     {
         $this->rate($task, 'prepare_printing_file')->assertSessionHasNoErrors();
-        app(\App\Services\OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'outdoor');
+        app(\App\Services\OperationsHandoverService::class)->handover($this->addHandoverFiles($task->fresh()), $this->designer, 'roadshow');
     }
 
     /** A ticket handed over under the old flow: parked in `operations` until the Designer submits the link. */
@@ -126,7 +130,7 @@ class OperationsWorkflowTest extends TestCase
         $this->actingAs($this->designer)->post(route('tasks.wetransfer-links.store', $task), ['link' => 'https://we.tl/t-abc123'])->assertSessionHasNoErrors();
         $this->actingAs($this->designer)->post(route('tasks.wetransfer-links.store', $task), ['link' => 'not a url'])->assertSessionHasErrors('link');
 
-        $this->assertSame(['https://we.tl/t-abc123'], $task->fresh()->wetransfer_links);
+        $this->assertSame(['https://we.tl/t-fixture', 'https://we.tl/t-abc123'], $task->fresh()->wetransfer_links); // the first link was added before the handover
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertSee('https://we.tl/t-abc123');
 
         $stranger = $this->makeUser('designer');
@@ -146,7 +150,7 @@ class OperationsWorkflowTest extends TestCase
         $before = $this->kanban($this->designer);
         $this->assertSame('prepare_printing_file', $before->viewData('tasks')->firstWhere('id', $task->id)?->status);
 
-        app(\App\Services\OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'outdoor');
+        app(\App\Services\OperationsHandoverService::class)->handover($this->addHandoverFiles($task->fresh()), $this->designer, 'roadshow');
 
         $designerBoard = $this->kanban($this->designer);
         $bdBoard = \Livewire\Livewire::actingAs($this->bd)->test(\App\Livewire\Bd\TaskKanban::class);
@@ -263,6 +267,7 @@ class OperationsWorkflowTest extends TestCase
                 'name' => "New {$role}", 'username' => "new_{$role}", 'employee_code' => "EMP{$i}".uniqid(), 'email' => "new_{$role}@example.test",
                 'role' => $role, 'role_name' => ucfirst($role), 'phone_number' => '9'.random_int(100000000, 999999999),
                 'password' => 'Password@123', 'password_confirmation' => 'Password@123',
+                'operation_verticals' => ['signage'], // required for Operations, ignored for the other roles
             ])->assertSessionHasNoErrors();
 
             $this->assertDatabaseHas('users', ['email' => "new_{$role}@example.test", 'role' => $role]);

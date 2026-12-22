@@ -27,11 +27,11 @@ class OperationsAccessTest extends TestCase
         return User::create(['name' => ucfirst($role).' '.$n, 'username' => "acc_{$role}_{$n}", 'email' => "acc{$role}{$n}@example.test", 'password' => 'Password@123', 'role' => $role, 'is_active' => true]);
     }
 
-    public function test_operations_login_lands_on_the_profile_page(): void
+    public function test_operations_login_lands_on_incoming_submissions(): void
     {
         $user = $this->makeUser('operations');
 
-        $this->actingAs($user)->get('/')->assertRedirect(route('profile.show'));
+        $this->actingAs($user)->get('/')->assertRedirect(route('operations.submissions.index'));
         $this->actingAs($user)->get(route('profile.show'))->assertOk()->assertDontSee('/operations/tasks', false);
     }
 

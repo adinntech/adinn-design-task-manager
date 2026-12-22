@@ -5,6 +5,19 @@
 @section('content')
 <div class="page-head"><div><h1>My Profile</h1><p>Update your profile details below. Email Address is fixed and cannot be changed here.</p></div></div>
 
+@if(in_array($user->role, ['operations', 'operations_head'], true))
+    <div class="panel" style="max-width:640px;margin-bottom:18px" data-testid="operation-account"><div class="panel-body">
+        <h2 style="font-size:14px;font-weight:900;margin:0 0 12px">Account Details</h2>
+        <div class="info-grid">
+            <div class="info-item"><span>Name</span><strong>{{ $user->name }}</strong></div>
+            <div class="info-item"><span>Email</span><strong>{{ $user->email }}</strong></div>
+            <div class="info-item"><span>Role</span><strong>{{ $user->role === 'operations_head' ? 'Operations Head' : 'Operation' }}</strong></div>
+            <div class="info-item"><span>{{ count($user->assignedOperationVerticals()) > 1 ? 'Verticals' : 'Vertical' }}</span><strong>{{ $user->role === 'operations_head' ? 'All verticals' : ($user->operationVerticalLabels() ?? 'Not assigned') }}</strong></div>
+            <div class="info-item"><span>Account Status</span><strong>{{ $user->is_active ? 'Active' : 'Inactive' }}</strong></div>
+        </div>
+    </div></div>
+@endif
+
 <div class="panel" style="max-width:640px"><div class="panel-body">
     <form method="POST" action="{{ route('profile.basic-info.update') }}" onsubmit="const b=this.querySelector('button[type=submit],button:not([type])');if(b){b.disabled=true;b.innerHTML='<span class=btn-spinner></span>Saving...';}">
         @csrf

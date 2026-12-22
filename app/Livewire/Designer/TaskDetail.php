@@ -290,7 +290,8 @@ class TaskDetail extends Component
 
     private function reconcileCompletedRework(): void
     {
-        if ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->task->status !== 'rework') {
+        // Operations corrections (Screen 03) wait for a resubmission to Operations, never auto-advance to BD review.
+        if ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->task->status !== 'rework' || $this->task->awaitsOperationsRework()) {
             return;
         }
 
@@ -309,7 +310,7 @@ class TaskDetail extends Component
             $task = DesignTask::query()->lockForUpdate()->findOrFail($this->task->id);
             $progressService = app(DesignTaskProgressService::class);
 
-            if ($task->status !== 'rework' || ! $progressService->isComplete($task)) {
+            if ($task->status !== 'rework' || $task->awaitsOperationsRework() || ! $progressService->isComplete($task)) {
                 return;
             }
 
@@ -611,6 +612,12 @@ class TaskDetail extends Component
             return;
         }
 
+        if ($this->task->awaitsOperationsRework()) {
+            $this->addError('reworkCompletedCount', 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.');
+
+            return;
+        }
+
         $progressService = app(DesignTaskProgressService::class);
         $pendingBefore = $progressService->currentReworkPending($this->task);
 
@@ -855,7 +862,8 @@ class TaskDetail extends Component
                 'pending_bd_approval' => 'Awaiting BD Approval',
                 'bd_rejected' => 'Rejected by BD',
             ],
-            'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly)
+            // An Operations correction is resubmitted from the Operations tab, never moved to BD review.
+            'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly || $this->task->awaitsOperationsRework())
                 ? null
                 : app(DesignTaskStatusService::class)->nextDesignerStatus($this->task->status),
             'comments' => $comments,

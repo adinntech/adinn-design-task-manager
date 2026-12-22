@@ -98,6 +98,9 @@
                 list.forEach(n => seen.add(n.id));
                 saveSeen(seen);
                 initialized = true;
+                // On-screen popup (pages that opt in, e.g. the Operational Team): alerts this browser has
+                // not shown yet, such as a submission that arrived while the user was signed out.
+                if (newOnes.length) window.dispatchEvent(new CustomEvent('notification-toast', { detail: { items: newOnes } }));
                 return;
             }
 
@@ -107,6 +110,7 @@
             saveSeen(seen);
 
             playBeep();
+            window.dispatchEvent(new CustomEvent('notification-toast', { detail: { items: newOnes } }));
         });
 
         Livewire.on('notification-open-url', (data) => {

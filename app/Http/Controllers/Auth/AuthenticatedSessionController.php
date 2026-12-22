@@ -135,8 +135,12 @@ class AuthenticatedSessionController extends Controller
             'bd' => redirect()->route('bd.dashboard'),
             'designer' => redirect()->route('designer.dashboard'),
             'designer_head' => redirect()->route('designer-head.dashboard'),
-            // Foundation-only roles: they can sign in and reach their profile; no workspace is built yet.
-            'operations', 'printing_manager', 'printer', 'store_manager' => redirect()->route('profile.show'),
+            'operations' => redirect()->route('operations.submissions.index'),
+            // Operations Head: its own monitoring dashboard.
+            'operations_head' => redirect()->route('ops-head.dashboard'),
+            'printing_manager', 'printer' => redirect()->route('printing.dashboard'),
+            // Foundation-only role: can sign in and reach the profile; no workspace is built yet.
+            'store_manager' => redirect()->route('profile.show'),
             default => abort(403, 'No workspace is configured for this role.'),
         };
     }

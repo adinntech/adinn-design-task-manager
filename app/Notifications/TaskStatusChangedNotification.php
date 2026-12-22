@@ -12,7 +12,7 @@ class TaskStatusChangedNotification extends Notification
 {
     use BroadcastsSynchronously;
 
-    public function __construct(private DesignTask $task, private string $toStatus, private User $changedBy) {}
+    public function __construct(private DesignTask $task, private string $toStatus, private User $changedBy, private array $context = []) {}
 
     public function via(object $notifiable): array
     {
@@ -59,11 +59,42 @@ class TaskStatusChangedNotification extends Notification
 
         if ($this->toStatus === 'moved_to_operations') {
             $team = $this->task->operations_team_label ? " ({$this->task->operations_team_label})" : '';
-            $message = "{$this->task->task_id} moved to Operations{$team} by {$this->changedBy->name}.";
+            $operations = ($notifiable->role ?? null) === 'operations';
+            $message = $operations
+                ? "{$this->task->task_id} - {$this->task->task_name} was sent to Operations{$team} by {$this->changedBy->name}. It is now in your Submission Job list."
+                : "{$this->task->task_id} moved to Operations{$team} by {$this->changedBy->name}.";
 
             return [
-                'title' => 'Moved to Operations',
+                'title' => $operations ? 'New Incoming Submission' : 'Moved to Operations',
                 'message' => $message,
+                'task_id' => $this->task->id,
+                'task_ref' => $this->task->task_id,
+                'task_name' => $this->task->display_task_name ?? $this->task->task_name,
+                'category' => 'status',
+                'to_status' => $this->toStatus,
+            ];
+        }
+
+        if ($this->toStatus === 'operations_correction_requested') {
+            $count = (int) ($this->context['remarks'] ?? 0);
+
+            return [
+                'title' => 'Operations Correction Required',
+                'message' => "{$this->task->task_id} - {$this->task->task_name}: {$this->changedBy->name} (Operations) sent {$count} correction ".($count === 1 ? 'remark' : 'remarks').'. The ticket is back in your Rework column; open its Operations tab, upload the revised files and resubmit.',
+                'task_id' => $this->task->id,
+                'task_ref' => $this->task->task_id,
+                'task_name' => $this->task->display_task_name ?? $this->task->task_name,
+                'category' => 'status',
+                'to_status' => $this->toStatus,
+            ];
+        }
+
+        if ($this->toStatus === 'operations_rework_resubmitted') {
+            $rework = (int) ($this->context['rework'] ?? 0);
+
+            return [
+                'title' => 'Rework Resubmitted',
+                'message' => "{$this->task->task_id} - {$this->task->task_name} was resubmitted by {$this->changedBy->name} after corrections (Rework {$rework}). It is ready for review again.",
                 'task_id' => $this->task->id,
                 'task_ref' => $this->task->task_id,
                 'task_name' => $this->task->display_task_name ?? $this->task->task_name,

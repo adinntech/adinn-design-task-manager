@@ -7,7 +7,7 @@ class AppUser {
   final int id;
   final String name;
   final String email;
-  final String role; // admin | bd | designer | designer_head
+  final String role; // admin | bd | designer | designer_head | operations
   final String? roleName;
 
   /// A designer the Admin allowed to approve teammates' Swap / Split requests.
@@ -29,6 +29,7 @@ class AppUser {
         'bd' => 'Business Development',
         'designer' => 'Designer',
         'designer_head' => 'Designer Head',
+        'operations' => 'Operation',
         _ => role,
       };
 }

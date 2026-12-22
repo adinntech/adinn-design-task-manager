@@ -5,10 +5,13 @@ namespace App\Services;
 use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
+use App\Services\Operations\IncomingSubmissionService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use App\Support\Operations\OperationsTaskWriter;
 
 /**
  * The final handover ("Move to Operations"). The assigned Designer picks the Operations Team and
@@ -20,9 +23,14 @@ use Illuminate\Validation\ValidationException;
  */
 class OperationsHandoverService
 {
-    public function __construct(private readonly TaskNotificationService $notifications) {}
+    public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist) {}
 
-    public function handover(DesignTask $task, User $designer, ?string $team): DesignTask
+    /**
+     * $print holds the Printing Details from the Prepare Printing File tab (print_type, print_material,
+     * print_sq_ft, requested_delivery_at). When given, all four are required and saved with the
+     * handover; null keeps the older behaviour (no details written).
+     */
+    public function handover(DesignTask $task, User $designer, ?string $team, ?array $print = null): DesignTask
     {
         validator(
             ['operationsTeam' => $team],
@@ -30,7 +38,9 @@ class OperationsHandoverService
             ['operationsTeam.required' => 'Select an Operations Team.', 'operationsTeam.in' => 'Select a valid Operations Team.']
         )->validate();
 
-        DB::transaction(function () use ($task, $designer, $team) {
+        $details = $print === null ? [] : self::validatePrintDetails($print);
+
+        DB::transaction(function () use ($task, $designer, $team, $details) {
             $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
             if (! $locked->canBePreparedForPrintingBy($designer)) {
@@ -41,13 +51,41 @@ class OperationsHandoverService
                 throw ValidationException::withMessages(['handover' => 'This ticket is no longer in Prepare Printing File. It may have been moved to Operations already.']);
             }
 
-            $locked->update([
+            // The team always follows the ticket's own vertical (Overview): a mismatch is refused. A vertical
+            // without a team of its own (Digital) keeps the Designer's choice.
+            if (blank($locked->vertical)) {
+                throw ValidationException::withMessages(['vertical' => 'This ticket has no vertical. Set the vertical on the Overview before handing it over.']);
+            }
+
+            $expected = DesignTask::defaultOperationsTeamFor($locked->vertical);
+
+            if ($expected !== null && $expected !== $team) {
+                throw ValidationException::withMessages(['operationsTeam' => 'The Operations Team must match the ticket vertical ('.DesignTask::OPERATIONS_TEAMS[$expected].').']);
+            }
+
+            // A WeTransfer link and a printing file are required as well. Re-checked under the row lock.
+            $missing = array_filter([
+                'linkInput' => ($locked->wetransfer_links ?? []) === [] ? 'Add at least one WeTransfer link.' : null,
+                'uploadIds' => ($locked->printing_attachments ?? []) === [] ? 'Upload at least one printing file.' : null,
+            ]);
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing + ['handover' => 'Add a WeTransfer link and upload a printing file before moving this ticket to Operations.']);
+            }
+
+            // All six Designer verification stages must be saved as Verified. Re-checked under the row lock.
+            if (! $this->checklist->isComplete($locked)) {
+                throw ValidationException::withMessages(['handover' => 'Complete all six verification stages before moving this ticket to Operations.']);
+            }
+
+            OperationsTaskWriter::update($locked, [
                 'status' => 'completed',
                 'operations_status' => 'received',
+                // Print ID: given once, when the job is first received; rework never changes it.
+                'print_id' => $locked->print_id ?: IncomingSubmissionService::printId((string) $locked->task_id),
                 'operations_team' => $team,
                 'operations_handed_over_at' => now(),
                 'operations_handed_over_by' => $designer->id,
-            ]);
+            ] + $details);
 
             DesignTaskStatusHistory::create([
                 'design_task_id' => $locked->id,
@@ -55,7 +93,7 @@ class OperationsHandoverService
                 'to_status' => 'completed',
                 'changed_by' => $designer->id,
                 'change_source' => 'moved_to_operations',
-                'note' => 'Moved to Operations ('.DesignTask::OPERATIONS_TEAMS[$team].') from Prepare Printing File and marked Completed.',
+                'note' => 'Moved to Operations ('.DesignTask::OPERATIONS_TEAMS[$team].') from Prepare Printing File and marked Completed. Designer verification: 6 of 6 stages verified.',
             ]);
         });
 
@@ -63,5 +101,46 @@ class OperationsHandoverService
         $this->notifications->movedToOperations($fresh, $designer);
 
         return $fresh;
+    }
+
+    /**
+     * Validates the Printing Details and returns them as design_tasks columns. Error keys match
+     * the Livewire properties (printType, printMaterial, printSqFt, requestedDeliveryAt).
+     *
+     * @return array{print_type: string, print_material: string, print_sq_ft: float, requested_delivery_at: Carbon}
+     */
+    public static function validatePrintDetails(array $print): array
+    {
+        $data = [
+            'printType' => is_string($print['print_type'] ?? null) ? trim($print['print_type']) : ($print['print_type'] ?? null),
+            'printMaterial' => is_string($print['print_material'] ?? null) ? trim($print['print_material']) : ($print['print_material'] ?? null),
+            'printSqFt' => is_string($print['print_sq_ft'] ?? null) ? trim($print['print_sq_ft']) : ($print['print_sq_ft'] ?? null),
+            'requestedDeliveryAt' => $print['requested_delivery_at'] ?? null,
+        ];
+
+        validator($data, [
+            'printType' => ['required', 'string', Rule::in(array_keys(DesignTask::PRINT_TYPES))],
+            'printMaterial' => ['required', 'string', 'max:120'],
+            'printSqFt' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'requestedDeliveryAt' => ['required', 'date'],
+        ], [
+            'printType.required' => 'Select a Print Type.',
+            'printType.in' => 'Select a valid Print Type.',
+            'printMaterial.required' => 'Enter the Material.',
+            'printMaterial.max' => 'Material may not be longer than 120 characters.',
+            'printSqFt.required' => 'Enter the Sq. Ft.',
+            'printSqFt.numeric' => 'Sq. Ft. must be a number.',
+            'printSqFt.gt' => 'Sq. Ft. must be greater than 0.',
+            'printSqFt.max' => 'Sq. Ft. is too large.',
+            'requestedDeliveryAt.required' => 'Enter the Requested Delivery Date & Time.',
+            'requestedDeliveryAt.date' => 'Enter a valid Requested Delivery Date & Time.',
+        ])->validate();
+
+        return [
+            'print_type' => $data['printType'],
+            'print_material' => $data['printMaterial'],
+            'print_sq_ft' => round((float) $data['printSqFt'], 2),
+            'requested_delivery_at' => Carbon::parse($data['requestedDeliveryAt']),
+        ];
     }
 }

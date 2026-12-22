@@ -1,0 +1,26 @@
+/* Sidebar collapse button (every role). html.sb-collapsed is set before first paint from the choice
+   saved in this browser. Desktop only: up to 900px the sidebar stays a slide-over menu (the ☰ button). */
+.sb-toggle{display:none}
+@media(min-width:901px){
+    .sb-toggle{flex:0 0 38px;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;cursor:pointer}
+    .sb-toggle:hover{background:#f5f6f8;color:#171717}
+    .sb-toggle:focus-visible{outline:2px solid #E53935;outline-offset:2px}
+    .sb-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .sb-toggle .sb-arrow{transform-origin:15px 12px}
+    .topbar-left:has(.sb-toggle){display:flex;align-items:center;gap:14px;min-width:0}
+
+    html.sb-collapsed .workspace-shell .workspace-sidebar{width:72px;overflow-x:hidden}
+    html.sb-collapsed .workspace-shell .workspace-main{margin-left:72px}
+    html.sb-collapsed .sb-toggle .sb-arrow{transform:rotate(180deg)}
+    html.sb-collapsed .workspace-shell .sidebar-brand{height:72px;padding:0 8px;align-items:center;justify-content:center}
+    html.sb-collapsed .sidebar-logo-card{width:56px;padding:5px 4px;border-radius:8px}
+    html.sb-collapsed :is(.brand-system,.sidebar-workspace,.ops-nav-label,.sidebar-user-copy,.ops-workspace-card){display:none}
+    html.sb-collapsed .workspace-shell .sidebar-nav{padding:14px 12px}
+    html.sb-collapsed .workspace-shell .sidebar-nav a{position:relative;justify-content:center;gap:0;padding:10px 0;font-size:0}
+    html.sb-collapsed .sidebar-nav a>span{font-size:15px}
+    html.sb-collapsed .sidebar-nav .sidebar-count{position:absolute;top:3px;right:2px;min-width:17px;height:17px;padding:0 4px;font-size:9px}
+    html.sb-collapsed .workspace-shell .sidebar-footer{padding:12px}
+    html.sb-collapsed .sidebar-user{justify-content:center;padding-left:0;padding-right:0}
+    html.sb-collapsed .workspace-shell :is(.sidebar-logout,.ops-sidebar-logout){width:100%;min-height:40px;padding:0;gap:0;font-size:0}
+    html.sb-collapsed .sidebar-logout{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:17px}
+}

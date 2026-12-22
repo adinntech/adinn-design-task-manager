@@ -734,7 +734,9 @@
                             <p>{{ $task->updated_at->diffForHumans() }}</p>
                         </div>
 
-                        @if($task->status === 'rework')
+                        @if($task->awaitsOperationsRework())
+                            <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                        @elseif($task->status === 'rework')
                             @if($progressPercentage >= 100)
                                 <div class="rework-complete-banner">
                                     <span>✓</span>
@@ -965,7 +967,9 @@
                     </div>
     
     
-                    @if($task->status === 'rework')
+                    @if($task->awaitsOperationsRework())
+                        <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                    @elseif($task->status === 'rework')
                         @if($progressPercentage >= 100)
                             <div class="rework-complete-banner">
                                 <span>✓</span>
@@ -1195,7 +1199,17 @@
         </section>
     @endif
 
-    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+    @if($task->awaitsOperationsRework())
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $task->awaitsOperationsRework())
         <section x-show="tab === 'operations'" style="display:none">
             @php
                 $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS

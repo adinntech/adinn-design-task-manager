@@ -31,6 +31,21 @@ class TaskNotificationUrlResolver
 
     public static function forTask(User $user, int $taskId, ?string $tab = null): ?string
     {
+        // Operations Head: its Job Monitoring page.
+        if ($user->role === 'operations_head' && Route::has('ops-head.jobs.show')) {
+            return route('ops-head.jobs.show', ['printJobId' => $taskId]);
+        }
+
+        // Operations: the submission detail (it answers 404 outside the user's verticals).
+        if (in_array($user->role, ['operations', 'operations_head'], true)) {
+            return Route::has('operations.submissions.show') ? route('operations.submissions.show', ['printJobId' => $taskId]) : null;
+        }
+
+        // Printing Team: the job page (404 when the job is not theirs to see).
+        if ($user->isPrintingTeam()) {
+            return Route::has('printing.job.show') ? route('printing.job.show', ['printJobId' => $taskId]) : null;
+        }
+
         $routeName = match ($user->role) {
             'bd' => 'bd.tasks.show',
             'designer' => 'designer.tasks.show',
@@ -85,7 +100,7 @@ class TaskNotificationUrlResolver
             $category === 'rating' => 'rating',
             $category === 'task_edit' => 'edited',
             $category === 'status' && ($data['to_status'] ?? null) === 'waiting_confirmation' => 'review',
-            $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_operations' => 'operations',
+            $category === 'status' && in_array($data['to_status'] ?? null, ['moved_to_operations', 'operations_correction_requested'], true) => 'operations',
             $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_prepare_printing_file' => 'printing',
             isset(self::REQUEST_TABS[$category]) => $category,
             default => null,

@@ -20,6 +20,43 @@ class TaskAttachmentCatalog
     {
         $items = [];
 
+        foreach ($task->printing_attachments ?? [] as $file) {
+            $items[] = ['group' => 'Printing Files', 'name' => $file['name'], 'path' => $file['path'], 'disk' => $file['disk'] ?? 'spaces'];
+        }
+
+        array_push($items, ...$this->referenceFiles($task));
+
+        DesignTaskCommentAttachment::query()
+            ->whereHas('comment', fn ($q) => $q->where('design_task_id', $task->id))
+            ->get()
+            ->each(function ($a) use (&$items) {
+                $items[] = ['group' => 'Comment Attachments', 'name' => $a->original_name ?: basename($a->path), 'path' => $a->path, 'disk' => $a->disk ?: 'spaces'];
+            });
+
+        DesignTaskEodRecord::query()->where('design_task_id', $task->id)->whereNotNull('attachment_path')->get()
+            ->each(function ($r) use (&$items) {
+                $items[] = ['group' => 'Creative Files (Designer Updates)', 'name' => $r->attachment_original_name ?: basename($r->attachment_path), 'path' => $r->attachment_path, 'disk' => $r->attachment_disk ?: 'spaces'];
+            });
+
+        $seen = [];
+
+        return array_values(array_filter($items, function ($i) use (&$seen) {
+            $k = $i['disk'].'|'.$i['path'];
+
+            return isset($seen[$k]) ? false : ($seen[$k] = true);
+        }));
+    }
+
+    /**
+     * Only the files BD attached to the original ticket (the requirements JSON), in a stable order.
+     * Screen 03 shows these as "Original BD References" and addresses them by index.
+     *
+     * @return array<int, array{group:string,name:string,path:string,disk:string}>
+     */
+    public function referenceFiles(DesignTask $task): array
+    {
+        $items = [];
+
         $walk = function ($value, string $group) use (&$walk, &$items): void {
             if (is_array($value)) {
                 foreach ($value as $key => $item) {
@@ -42,30 +79,12 @@ class TaskAttachmentCatalog
             $items[] = ['group' => Str::headline($group), 'name' => basename($value), 'path' => $value, 'disk' => 'spaces'];
         };
 
-        foreach ($task->printing_attachments ?? [] as $file) {
-            $items[] = ['group' => 'Printing Files', 'name' => $file['name'], 'path' => $file['path'], 'disk' => $file['disk'] ?? 'spaces'];
-        }
-
         $walk($task->requirements ?? [], 'Task Attachments');
-
-        DesignTaskCommentAttachment::query()
-            ->whereHas('comment', fn ($q) => $q->where('design_task_id', $task->id))
-            ->get()
-            ->each(function ($a) use (&$items) {
-                $items[] = ['group' => 'Comment Attachments', 'name' => $a->original_name ?: basename($a->path), 'path' => $a->path, 'disk' => $a->disk ?: 'spaces'];
-            });
-
-        DesignTaskEodRecord::query()->where('design_task_id', $task->id)->whereNotNull('attachment_path')->get()
-            ->each(function ($r) use (&$items) {
-                $items[] = ['group' => 'Creative Files (Designer Updates)', 'name' => $r->attachment_original_name ?: basename($r->attachment_path), 'path' => $r->attachment_path, 'disk' => $r->attachment_disk ?: 'spaces'];
-            });
 
         $seen = [];
 
         return array_values(array_filter($items, function ($i) use (&$seen) {
-            $k = $i['disk'].'|'.$i['path'];
-
-            return isset($seen[$k]) ? false : ($seen[$k] = true);
+            return isset($seen[$i['path']]) ? false : ($seen[$i['path']] = true);
         }));
     }
 

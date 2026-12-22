@@ -14,6 +14,7 @@ use App\Services\CloudMultipartUploadService;
 use App\Services\DesignTaskProgressService;
 use App\Services\OperationsHandoverService;
 use App\Services\PrintingFileUploadPolicy;
+use App\Services\TaskNotificationUrlResolver;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Mail;
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class PreparePrintingFileWorkflowTest extends TestCase
 {
+    use \Tests\Concerns\CompletesHandoverChecklist;
     use DatabaseTransactions;
 
     private User $bd;
@@ -66,13 +68,16 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
     private function makeTask(string $status = 'waiting_confirmation'): DesignTask
     {
-        return DesignTask::create([
+        $task = DesignTask::create([
             'task_id' => 'DT-TEST-'.uniqid(), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id,
             'task_name' => 'Printing task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
             'party_type' => 'client', 'party_name' => 'Acme', 'contact_person' => 'Jo', 'mobile_number' => '9898989898',
             'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->designer->id,
             'total_creatives' => 5, 'status' => $status, 'requirements' => ['sample_files' => ['uploads/sample/a.pdf']],
         ]);
+        $this->completeHandoverChecklist($task, $this->designer->id);
+
+        return $task;
     }
 
     private function rate(DesignTask $task, string $type = 'prepare_printing_file', ?User $as = null)
@@ -90,9 +95,14 @@ class PreparePrintingFileWorkflowTest extends TestCase
         return $task->fresh();
     }
 
-    private function tab(DesignTask $task)
+    /** The tab with valid Printing Details filled in (required for Move to Operations), unless $withPrintDetails is false. */
+    private function tab(DesignTask $task, bool $withPrintDetails = true)
     {
-        return Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task]);
+        $tab = Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task]);
+
+        return $withPrintDetails
+            ? $tab->set('printType', 'solvent_backlit')->set('printMaterial', 'Backlit Flex')->set('printSqFt', '240')->set('requestedDeliveryAt', now()->addDays(2)->format('Y-m-d\TH:i'))
+            : $tab;
     }
 
     private function upload(DesignTask $task, User $owner, string $purpose = 'printing_file', string $status = 'completed', string $name = 'hoarding-final.pdf', string $content = "%PDF-1.4\n%test\n"): FileUpload
@@ -248,15 +258,16 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
     public static function selectableTeams(): array
     {
-        return [['roadshow', 'Roadshow'], ['signage', 'Signage'], ['outdoor', 'Outdoor'], ['fixtures', 'Fixtures'], ['events', 'Events']];
+        return [['roadshow', 'roadshow', 'Roadshow'], ['signage', 'signage', 'Signage'], ['outdoor', 'outdoor', 'Outdoor'], ['fixtures', 'fixtures', 'Fixtures'], ['events_activations', 'events', 'Events'], ['pop_offsets', 'pop_offsets', 'POP and Offsets'], ['media', 'media', 'Media']];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('selectableTeams')]
-    public function test_each_team_can_be_selected_and_displays_when_the_ticket_is_reopened(string $key, string $label): void
+    public function test_each_vertical_routes_to_its_own_team_and_displays_when_the_ticket_is_reopened(string $vertical, string $key, string $label): void
     {
-        $task = $this->prepared();
+        $task = $this->addHandoverFiles($this->prepared());
+        $task->update(['vertical' => $vertical]);
 
-        $this->tab($task)->set('operationsTeam', $key)->call('moveToOperations')->assertHasNoErrors();
+        $this->tab($task->fresh())->assertSet('operationsTeam', $key)->call('moveToOperations')->assertHasNoErrors();
 
         $fresh = $task->fresh();
         $this->assertSame($key, $fresh->operations_team);
@@ -266,18 +277,19 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
     public function test_legacy_combined_team_still_displays_but_cannot_be_selected(): void
     {
-        $done = $this->makeTask('completed');
+        $done = $this->addHandoverFiles($this->makeTask('completed'));
         $done->update(['operations_status' => 'received', 'operations_team' => 'roadshow_signage']);
 
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $done))->assertOk()->assertSee('Roadshow and Signage');
         $this->actingAs($this->bd)->get(route('bd.tasks.show', $done))->assertOk()->assertSee('Roadshow and Signage');
         $this->assertSame('roadshow_signage', $done->fresh()->operations_team, 'Stored value is untouched.');
 
-        $task = $this->prepared();
+        $task = $this->addHandoverFiles($this->prepared());
         $task->update(['operations_team' => 'roadshow_signage']);
 
-        $this->tab($task)->assertSet('operationsTeam', '')
-            ->set('operationsTeam', 'roadshow_signage')->call('moveToOperations')->assertHasErrors('operationsTeam');
+        $this->tab($task)->assertSet('operationsTeam', 'roadshow') // the retired team is not pre-selected; the ticket's vertical is
+            ->set('operationsTeam', 'roadshow_signage')->call('moveToOperations')->assertHasNoErrors(); // the posted team is ignored: the vertical decides
+        $this->assertSame('roadshow', $task->fresh()->operations_team);
 
         $this->expectException(ValidationException::class);
         app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow_signage');
@@ -285,10 +297,23 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
     public function test_6_operations_team_is_required_and_must_be_in_the_list(): void
     {
-        $task = $this->prepared();
+        $task = $this->addHandoverFiles($this->prepared());
 
-        $this->tab($task)->call('moveToOperations')->assertHasErrors('operationsTeam');
-        $this->tab($task)->set('operationsTeam', 'made_up')->call('moveToOperations')->assertHasErrors('operationsTeam');
+        // A vertical with a team of its own locks the team; Digital has none, so the Designer must pick a valid one.
+        $digital = $this->addHandoverFiles($this->prepared());
+        $digital->update(['vertical' => 'digital_inhouse']);
+        $this->tab($digital->fresh())->set('operationsTeam', '')->call('moveToOperations')->assertHasErrors('operationsTeam');
+        $this->tab($digital->fresh())->set('operationsTeam', 'made_up')->call('moveToOperations')->assertHasErrors('operationsTeam');
+        $this->tab($digital->fresh())->set('operationsTeam', 'signage')->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame('signage', $digital->fresh()->operations_team);
+
+        // The service refuses a team that does not match the ticket's vertical.
+        try {
+            app(OperationsHandoverService::class)->handover($task, $this->designer, 'outdoor');
+            $this->fail('A team that does not match the vertical was accepted.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('operationsTeam', $e->errors());
+        }
 
         // And below the UI, in the service itself.
         foreach ([null, '', 'made_up'] as $team) {
@@ -312,6 +337,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         }
 
         // An invalid link still sitting in the input blocks the handover.
+        $task->update(['printing_attachments' => [['disk' => 'spaces', 'path' => 'fixtures/print-v1.pdf', 'name' => 'print-v1.pdf', 'size' => 2048, 'version' => 1]]]); // a file is saved, the link is wrong
         $this->tab($task)->set('operationsTeam', 'outdoor')->set('linkInput', 'nope')->call('moveToOperations')->assertHasErrors('linkInput');
 
         $this->assertNull($task->fresh()->wetransfer_links);
@@ -538,17 +564,17 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $head = $this->makeUser('designer_head');
         $admin = $this->makeUser('admin');
 
-        $task = $this->prepared();
+        $task = $this->addHandoverFiles($this->prepared());
 
         Notification::assertSentTo([$this->designer, $head, $admin], TaskStatusChangedNotification::class,
             fn ($n, $channels, $user) => $n->toArray($user)['to_status'] === 'moved_to_prepare_printing_file');
         Notification::assertNotSentTo($this->operations, TaskStatusChangedNotification::class);
 
-        app(OperationsHandoverService::class)->handover($task, $this->designer, 'fixtures');
+        app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow');
 
         Notification::assertNotSentTo($this->operations, TaskStatusChangedNotification::class);
         Notification::assertSentTo([$this->bd, $head, $admin], TaskStatusChangedNotification::class,
-            fn ($n, $channels, $user) => $n->toArray($user)['to_status'] === 'moved_to_operations' && str_contains($n->toArray($user)['message'], 'Fixtures'));
+            fn ($n, $channels, $user) => $n->toArray($user)['to_status'] === 'moved_to_operations' && str_contains($n->toArray($user)['message'], 'Roadshow'));
         Notification::assertNotSentTo($this->designer, TaskStatusChangedNotification::class,
             fn ($n, $channels, $user) => $n->toArray($user)['to_status'] === 'moved_to_operations');
 
@@ -572,7 +598,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
             Livewire::actingAs($user)->test(PreparePrintingFile::class, ['task' => $task])->assertForbidden();
 
             try {
-                app(OperationsHandoverService::class)->handover($task, $user, 'outdoor');
+                app(OperationsHandoverService::class)->handover($task, $user, 'roadshow');
                 $this->fail($user->role.' was allowed to hand over.');
             } catch (AuthorizationException) {
             }
@@ -588,27 +614,27 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
     public function test_12_duplicate_and_out_of_order_handovers_are_rejected(): void
     {
-        $task = $this->prepared();
+        $task = $this->addHandoverFiles($this->prepared());
         $service = app(OperationsHandoverService::class);
 
-        $this->tab($task)->assertSeeHtml('wire:loading.attr="disabled" wire:target="moveToOperations"');
+        $this->tab($task)->assertSeeHtml('wire:loading.attr="disabled" wire:target="startVerification"');
 
-        $service->handover($task, $this->designer, 'events');
+        $service->handover($task, $this->designer, 'roadshow');
 
         // $task is now a stale copy, exactly like a second request racing the first.
         try {
-            $service->handover($task, $this->designer, 'outdoor');
+            $service->handover($task, $this->designer, 'roadshow');
             $this->fail('A second handover was accepted.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('handover', $e->errors());
         }
 
-        $this->assertSame('events', $task->fresh()->operations_team);
+        $this->assertSame('roadshow', $task->fresh()->operations_team);
         $this->assertSame(1, DesignTaskStatusHistory::where('design_task_id', $task->id)->where('change_source', 'moved_to_operations')->count());
 
         foreach (['in_progress', 'waiting_confirmation', 'completed'] as $status) {
             try {
-                $service->handover($this->makeTask($status), $this->designer, 'outdoor');
+                $service->handover($this->makeTask($status), $this->designer, 'roadshow');
                 $this->fail("Handover from {$status} was accepted.");
             } catch (ValidationException $e) {
                 $this->assertArrayHasKey('handover', $e->errors());
@@ -617,5 +643,220 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         // BD cannot send the same ticket into the stage again.
         $this->rate($task)->assertSessionHasErrors('status');
+    }
+
+    public function test_printing_details_are_required_and_reported_together_with_the_team(): void
+    {
+        $task = $this->prepared();
+
+        $this->tab($task, false)->set('operationsTeam', '')->call('moveToOperations')
+            ->assertHasErrors(['printType', 'printMaterial', 'printSqFt', 'requestedDeliveryAt']);
+
+        $fresh = $task->fresh();
+        $this->assertSame('prepare_printing_file', $fresh->status);
+        $this->assertNull($fresh->operations_status);
+        $this->assertNull($fresh->print_type);
+    }
+
+    public function test_invalid_printing_details_are_rejected(): void
+    {
+        $task = $this->prepared();
+
+        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printType', 'made_up')->call('moveToOperations')->assertHasErrors('printType');
+        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printMaterial', str_repeat('x', 121))->call('moveToOperations')->assertHasErrors('printMaterial');
+        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printMaterial', '   ')->call('moveToOperations')->assertHasErrors('printMaterial');
+
+        foreach (['0', '-5', 'abc'] as $bad) {
+            $this->tab($task)->set('operationsTeam', 'outdoor')->set('printSqFt', $bad)->call('moveToOperations')->assertHasErrors('printSqFt');
+        }
+
+        $this->tab($task)->set('operationsTeam', 'outdoor')->set('requestedDeliveryAt', 'not-a-date')->call('moveToOperations')->assertHasErrors('requestedDeliveryAt');
+
+        // The service checks them too when they are given.
+        try {
+            app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow', ['print_type' => 'made_up', 'print_material' => '', 'print_sq_ft' => '0', 'requested_delivery_at' => '']);
+            $this->fail('Handover accepted invalid printing details.');
+        } catch (ValidationException $e) {
+            $this->assertEqualsCanonicalizing(['printType', 'printMaterial', 'printSqFt', 'requestedDeliveryAt'], array_keys($e->errors()));
+        }
+
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+    }
+
+    public function test_printing_details_are_saved_with_the_handover(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+
+        $this->tab($task, false)
+            ->set('printType', 'eco_solvent')->set('printMaterial', '  Star Flex  ')->set('printSqFt', '120.5')
+            ->set('requestedDeliveryAt', '2027-01-05T15:30')->set('operationsTeam', 'roadshow')
+            ->call('moveToOperations')->assertHasNoErrors();
+
+        $fresh = $task->fresh();
+        $this->assertSame(['completed', 'received'], [$fresh->status, $fresh->operations_status]);
+        $this->assertSame('eco_solvent', $fresh->print_type);
+        $this->assertSame('Star Flex', $fresh->print_material);
+        $this->assertSame('120.50', (string) $fresh->print_sq_ft);
+        $this->assertSame('2027-01-05 15:30', $fresh->requested_delivery_at->format('Y-m-d H:i'));
+        $this->assertSame('Star Flex / 120.5 Sq. Ft.', $fresh->printMaterialAndArea());
+    }
+
+    public function test_saved_printing_details_are_prefilled_when_the_tab_is_reopened(): void
+    {
+        $task = $this->prepared();
+        $task->update(['print_type' => 'uv', 'print_material' => 'Sunboard', 'print_sq_ft' => 64, 'requested_delivery_at' => '2027-02-01 10:00:00']);
+
+        $this->tab($task->fresh(), false)
+            ->assertSet('printType', 'uv')->assertSet('printMaterial', 'Sunboard')
+            ->assertSet('printSqFt', '64')->assertSet('requestedDeliveryAt', '2027-02-01T10:00')
+            ->assertSee('Printing Details');
+    }
+
+    public function test_handover_without_printing_details_still_works_for_older_callers(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+
+        app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow');
+
+        $fresh = $task->fresh();
+        $this->assertSame('received', $fresh->operations_status);
+        $this->assertNull($fresh->print_type);
+        $this->assertNull($fresh->printMaterialAndArea());
+    }
+
+    public function test_operations_team_defaults_from_the_tickets_vertical(): void
+    {
+        foreach (['roadshow' => 'roadshow', 'signage' => 'signage', 'outdoor' => 'outdoor', 'fixtures' => 'fixtures', 'events_activations' => 'events', 'pop_offsets' => 'pop_offsets', 'media' => 'media', 'digital_inhouse' => ''] as $vertical => $team) {
+            $task = $this->addHandoverFiles($this->prepared());
+            $task->update(['vertical' => $vertical]);
+            $this->tab($task->fresh(), false)->assertSet('operationsTeam', $team);
+        }
+
+        // A stale saved team never overrides the vertical; only Digital (no team of its own) keeps a saved choice.
+        $task = $this->addHandoverFiles($this->prepared());
+        $task->update(['operations_team' => 'fixtures']);
+        $this->tab($task->fresh())->assertSet('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame('roadshow', $task->fresh()->operations_team);
+
+        $digital = $this->addHandoverFiles($this->prepared());
+        $digital->update(['vertical' => 'digital_inhouse', 'operations_team' => 'fixtures']);
+        $this->tab($digital->fresh())->assertSet('operationsTeam', 'fixtures');
+    }
+
+    public function test_handover_shows_a_success_popup_and_notifies_the_verticals_operations_users(): void
+    {
+        $roadshowOps = User::create(['name' => 'Roadshow Ops', 'email' => 'ppfops.rs.'.uniqid().'@example.test', 'password' => 'Password@123', 'role' => 'operations', 'is_active' => true, 'operation_verticals' => ['roadshow']]);
+        $signageOps = User::create(['name' => 'Signage Ops', 'email' => 'ppfops.sg.'.uniqid().'@example.test', 'password' => 'Password@123', 'role' => 'operations', 'is_active' => true, 'operation_verticals' => ['signage']]);
+        $inactiveOps = User::create(['name' => 'Idle Ops', 'email' => 'ppfops.in.'.uniqid().'@example.test', 'password' => 'Password@123', 'role' => 'operations', 'is_active' => false, 'operation_verticals' => ['roadshow']]);
+        $task = $this->addHandoverFiles($this->prepared()); // vertical roadshow
+
+        $this->tab($task)->call('moveToOperations')->assertHasNoErrors()
+            ->assertRedirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
+
+        $popup = session('popup');
+        $this->assertSame('Project successfully handed over to the Operations Team.', $popup['title']);
+        $this->assertStringContainsString($task->task_id, $popup['message']);
+        $this->assertStringContainsString('Roadshow team', $popup['message']);
+        $this->assertStringContainsString('Roadshow Ops', $popup['detail']);
+        $this->assertStringNotContainsString('Signage Ops', $popup['detail']);
+
+        Notification::assertSentTo($roadshowOps, TaskStatusChangedNotification::class, function ($n) use ($roadshowOps, $task) {
+            $data = $n->toArray($roadshowOps);
+
+            return $data['title'] === 'New Incoming Submission' && $data['task_id'] === $task->id
+                && TaskNotificationUrlResolver::forNotificationData($roadshowOps, $data) === route('operations.submissions.show', ['printJobId' => $task->id]);
+        });
+        Notification::assertNotSentTo($signageOps, TaskStatusChangedNotification::class);
+        Notification::assertNotSentTo($inactiveOps, TaskStatusChangedNotification::class);
+
+        // The popup renders once on the next page, then is gone.
+        session()->flash('popup', $popup);
+        session()->ageFlashData(); // as at the end of the Move to Operations request
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))
+            ->assertOk()->assertSee('data-testid="app-popup"', false)->assertSee('Project successfully handed over to the Operations Team.');
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertDontSee('data-testid="app-popup"', false);
+
+        // The Operations user's bell link opens the submission, which they can see.
+        $this->actingAs($roadshowOps)->get(route('operations.submissions.show', ['printJobId' => $task->id]))->assertOk()->assertSee($task->task_id);
+        $this->actingAs($roadshowOps)->get(route('operations.submissions.index'))->assertOk()->assertSee('data-testid="app-toast"', false);
+    }
+
+    public function test_designer_is_told_when_no_operations_user_covers_the_vertical(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+        $task->update(['vertical' => 'media']);
+
+        $this->tab($task->fresh())->set('operationsTeam', 'outdoor')->call('moveToOperations')->assertHasNoErrors();
+
+        $this->assertSame('warning', session('popup')['tone']);
+        $this->assertStringContainsString('No Operations user is assigned to this vertical yet', session('popup')['detail']);
+    }
+
+    public function test_a_wetransfer_link_and_a_printing_file_are_required_to_move_to_operations(): void
+    {
+        $task = $this->prepared();
+
+        // Both missing: both reported at once, with the other fields, before the verification opens.
+        $this->tab($task)->set('operationsTeam', 'roadshow')->call('startVerification')->assertHasErrors(['linkInput', 'uploadIds'])->assertSet('verifying', false);
+        $this->tab($task)->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasErrors(['linkInput', 'uploadIds']);
+
+        // A link typed but not added yet counts (it is saved next); the file is still missing.
+        $this->tab($task)->set('operationsTeam', 'roadshow')->set('linkInput', 'https://we.tl/t-typed')->call('moveToOperations')->assertHasErrors(['uploadIds'])->assertHasNoErrors(['linkInput']);
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        // The service refuses as well, whatever calls it.
+        try {
+            app(OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'roadshow');
+            $this->fail('Handed over without a link and a file.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['linkInput', 'uploadIds', 'handover'], array_keys($e->errors()));
+        }
+        $task->update(['wetransfer_links' => ['https://we.tl/t-only-link']]);
+        try {
+            app(OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'roadshow');
+            $this->fail('Handed over without a file.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['uploadIds', 'handover'], array_keys($e->errors()));
+        }
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        // With both, the handover goes through.
+        $this->addHandoverFiles($task->fresh());
+        $this->tab($task->fresh())->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame(['completed', 'received'], [$task->fresh()->status, $task->fresh()->operations_status]);
+    }
+
+    public function test_the_operations_tab_marks_link_and_attachments_as_required(): void
+    {
+        $html = $this->tab($this->prepared())->assertSee('At least one link is required.')->assertSee('At least one file is required.')->html();
+        // Required star on Printing Details, WeTransfer Link(s), Attachments and Operations Team.
+        $this->assertSame(4, substr_count($html, '<span style="color:#b4232f" aria-hidden="true">*</span>'));
+        foreach (['ppfLinksTitle', 'ppfFilesTitle'] as $id) {
+            $title = \Illuminate\Support\Str::before(\Illuminate\Support\Str::after($html, 'id="'.$id.'"'), '</h3>');
+            $this->assertStringContainsString('aria-hidden="true">*</span>', $title, $id);
+        }
+    }
+
+    public function test_rework_is_split_into_bd_rework_and_operational_rework_on_the_designer_board(): void
+    {
+        $bdRework = $this->makeTask('rework');
+        $opsRework = $this->makeTask('rework');
+        $opsRework->update(['operations_status' => 'correction_required']);
+
+        $board = Livewire::actingAs($this->designer)->test(DesignerKanban::class);
+        $statuses = $board->viewData('statuses');
+        $keys = array_keys($statuses);
+        $this->assertSame(['BD Rework', 'Operational Rework'], [$statuses['rework'], $statuses['operational_rework']]);
+        $this->assertSame(array_search('rework', $keys, true) + 1, array_search('operational_rework', $keys, true), 'Operational Rework follows BD Rework.');
+
+        $html = $board->html();
+        $column = fn (string $key) => \Illuminate\Support\Str::before(\Illuminate\Support\Str::after($html, 'data-kanban-list data-status="'.$key.'"'), '<section class="kanban-column');
+        $this->assertStringContainsString($bdRework->task_id, $column('rework'));
+        $this->assertStringNotContainsString($opsRework->task_id, $column('rework'));
+        $this->assertStringContainsString($opsRework->task_id, $column('operational_rework'));
+        $this->assertStringNotContainsString($bdRework->task_id, $column('operational_rework'));
+
+        // Only the column differs: the status of both is still rework.
+        $this->assertSame(['rework', 'rework'], [$bdRework->fresh()->status, $opsRework->fresh()->status]);
     }
 }

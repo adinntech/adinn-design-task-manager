@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
+use App\Services\Operations\IncomingSubmissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -88,7 +89,8 @@ class WeTransferLinkController extends Controller
 
         $allowed = match ($user->role) {
             'admin' => true,
-            'operations' => $task->operations_status !== null,
+            // Same vertical scope as Incoming Submissions (handed-over tasks in the user's own verticals).
+            'operations', 'operations_head' => app(IncomingSubmissionService::class)->canView($user, $task),
             'designer' => (int) $task->designer_id === (int) $user->id,
             'bd' => (int) $task->assigned_by === (int) $user->id,
             default => false,

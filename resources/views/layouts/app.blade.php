@@ -15,6 +15,11 @@
     <script src="{{ asset('js/multi-file-upload.js') }}?v={{ @filemtime(public_path('js/multi-file-upload.js')) }}"></script>
     @livewireStyles
     @stack('styles')
+    @if(in_array(auth()->user()->role ?? null, ['operations', 'operations_head', 'printing_manager', 'printer'], true))
+        {{-- Operational Team / Printing Team shell (sidebar + header), loaded after the page styles so it wins. --}}
+        <link rel="stylesheet" href="{{ asset('css/operations-shell.css') }}?v={{ @filemtime(public_path('css/operations-shell.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/ops-polish.css') }}?v={{ @filemtime(public_path('css/ops-polish.css')) }}">
+    @endif
 
 <style>
     .multi-file-list{
@@ -95,6 +100,11 @@
     }
 </style>
 
+    {{-- Sidebar collapse (all roles): applied before the page is painted, so it never flickers. --}}
+    <link rel="stylesheet" href="{{ asset('css/sidebar-collapse.css') }}?v={{ @filemtime(public_path('css/sidebar-collapse.css')) }}">
+    <script>
+        try { if (localStorage.getItem('adinn.sidebar') === 'collapsed') document.documentElement.classList.add('sb-collapsed'); } catch (e) {}
+    </script>
 </head>
 <body>
 @php
@@ -104,24 +114,36 @@
         'bd' => 'Business Development',
         'designer' => 'Designer Workspace',
         'designer_head' => 'Designer Head',
-        'operations' => 'Operations',
+        'operations' => 'Operational Team',
+        'operations_head' => 'Operations Head',
+        'printing_manager', 'printer' => 'Printing Team',
         default => 'Design Operations',
     };
+    // Operational Team module: pending "New" submissions in the user's own verticals (sidebar badge).
+    $opsModule = in_array($role, ['operations', 'operations_head'], true);
+    $opsNewCount = $opsModule ? app(\App\Services\Operations\IncomingSubmissionService::class)->newCount(auth()->user()) : 0;
+    // Printing Team (Printing Manager, Printer) uses the same shell as the Operational Team.
+    $printModule = in_array($role, ['printing_manager', 'printer'], true);
+    $opsShell = $opsModule || $printModule;
+    $calFab = $opsShell && ! request()->routeIs('operations.calendar', 'printing.calendar', 'ops-head.calendar');
+    $opsInitials = $opsShell ? collect(preg_split('/\s+/', trim((string) auth()->user()->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') : '';
 @endphp
 
-<div class="workspace-shell" x-data="{ mobileNav: false }">
-    <aside class="workspace-sidebar" :class="{ 'is-open': mobileNav }">
+<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $calFab ? 'has-cal-fab' : '' }}" x-data="{ mobileNav: false }">
+    <aside class="workspace-sidebar" id="workspaceSidebar" :class="{ 'is-open': mobileNav }">
         <div class="sidebar-brand">
             <div class="sidebar-logo-card">
                 <img src="{{ asset('images/adinn-logo.png') }}" alt="Adinn Advertising Services Ltd." class="sidebar-logo">
             </div>
-            <div class="brand-system">Design Task Manager</div>
+            <div class="brand-system">{{ $opsShell ? 'Printing ERP' : 'Design Task Manager' }}</div>
         </div>
 
+        @unless($opsShell)
         <div class="sidebar-workspace">
             <span class="sidebar-eyebrow">Workspace</span>
             <strong>{{ $workspace }}</strong>
         </div>
+        @endunless
 
         <nav class="sidebar-nav">
             @if($role === 'admin')
@@ -148,7 +170,42 @@
                 @endif
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
                 <a href="{{ route('designer.tasks.create') }}" class="{{ request()->routeIs('designer.tasks.create') ? 'active' : '' }}"><span>＋</span>Create Task</a>
-            @elseif(in_array($role, ['operations', 'printing_manager', 'printer', 'store_manager'], true))
+            @elseif($role === 'operations_head')
+                {{-- Operations Head: monitoring only (Hold / Release / Reject on the job page). --}}
+                <div class="ops-nav-label">Operations Head</div>
+                <a href="{{ route('ops-head.dashboard') }}" class="{{ request()->routeIs('ops-head.dashboard') ? 'active' : '' }}" data-testid="oh-nav-dashboard"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Dashboard</a>
+                <a href="{{ route('ops-head.jobs.index') }}" class="{{ request()->routeIs('ops-head.jobs.*') ? 'active' : '' }}" data-testid="oh-nav-jobs"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></span>All Jobs</a>
+                <a href="{{ route('ops-head.printing.index') }}" class="{{ request()->routeIs('ops-head.printing.*') ? 'active' : '' }}" data-testid="oh-nav-printing"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3"/><path d="M7 14h10v6H7z"/></svg></span>Printing Jobs</a>
+                <a href="{{ route('ops-head.outsource.index') }}" class="{{ request()->routeIs('ops-head.outsource.*') ? 'active' : '' }}" data-testid="oh-nav-outsource"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Outsource Jobs</a>
+                <a href="{{ route('ops-head.rejected.index') }}" class="{{ request()->routeIs('ops-head.rejected.*') ? 'active' : '' }}" data-testid="oh-nav-rejected"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span>Rejected Jobs</a>
+                <a href="{{ route('ops-head.calendar') }}" class="{{ request()->routeIs('ops-head.calendar') ? 'active' : '' }}" data-testid="oh-nav-calendar"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Calendar</a>
+                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Profile</a>
+            @elseif($opsModule)
+                {{-- Operational Team module navigation (Outsource Tasks is reached from Approved Job > Outsource). --}}
+                <div class="ops-nav-label">Operations</div>
+                <a href="{{ route('operations.dashboard') }}" class="{{ request()->routeIs('operations.dashboard') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Dashboard</a>
+                <a href="{{ route('operations.submissions.index') }}" class="{{ request()->routeIs('operations.submissions.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>Submission Job @if($opsNewCount > 0)<b class="sidebar-count" title="{{ $opsNewCount }} new">{{ $opsNewCount }}</b>@endif</a>
+                <a href="{{ route('operations.rework.index') }}" class="{{ request()->routeIs('operations.rework.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg></span>Rework</a>
+                <a href="{{ route('operations.queue') }}" class="{{ request()->routeIs('operations.queue', 'operations.outsource.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/></svg></span>Approved Jobs</a>
+                <a href="{{ route('operations.collection.index') }}" class="{{ request()->routeIs('operations.collection.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Collection Monitoring</a>
+                <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Profile</a>
+            @elseif($printModule)
+                {{-- Printing Team navigation: Printing Manager (six pages), Printer Operator (three). Profile is in the user menu. --}}
+                <div class="ops-nav-label">Printing</div>
+                @if($role === 'printing_manager')
+                    <a href="{{ route('printing.incoming.index') }}" class="{{ request()->routeIs('printing.incoming.*', 'printing.job.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg></span>Incoming Jobs</a>
+                    <a href="{{ route('printing.jobs.index') }}" class="{{ request()->routeIs('printing.jobs.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3"/><path d="M7 14h10v6H7z"/></svg></span>Printing Jobs</a>
+                    <a href="{{ route('printing.outsource.index') }}" class="{{ request()->routeIs('printing.outsource.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Outsource Jobs</a>
+                    <a href="{{ route('printing.shifts.index') }}" class="{{ request()->routeIs('printing.shifts.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Shift Timings</a>
+                    <a href="{{ route('printing.collection.monitoring') }}" class="{{ request()->routeIs('printing.collection.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="m9 12 2 2 4-4"/></svg></span>Collection Monitoring</a>
+                    <a href="{{ route('printing.performance') }}" class="{{ request()->routeIs('printing.performance') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg></span>Printing Performance</a>
+                @else
+                    <a href="{{ route('printing.jobs.index') }}" class="{{ request()->routeIs('printing.jobs.*', 'printing.job.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3"/><path d="M7 14h10v6H7z"/></svg></span>Printing Jobs</a>
+                    <a href="{{ route('printing.history') }}" class="{{ request()->routeIs('printing.history') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4l3 2"/></svg></span>Printing History</a>
+                    <a href="{{ route('printing.collection.index') }}" class="{{ request()->routeIs('printing.collection.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="m9 12 2 2 4-4"/></svg></span>Collection</a>
+                    <a href="{{ route('printing.performance') }}" class="{{ request()->routeIs('printing.performance') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg></span>Performance</a>
+                @endif
+            @elseif($role === 'store_manager')
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @elseif($role === 'designer_head')
                 <a href="{{ route('designer-head.dashboard') }}" class="{{ request()->routeIs('designer-head.dashboard') ? 'active' : '' }}"><span>▦</span>Dashboard</a>
@@ -157,6 +214,18 @@
             @endif
         </nav>
 
+        @if($opsShell)
+        <div class="sidebar-footer ops-sidebar-footer">
+            <div class="ops-workspace-card">
+                <span class="ops-workspace-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span>
+                <span><strong>{{ $printModule ? 'Printing Team' : ($role === 'operations_head' ? 'Operations Head' : 'Operational Team') }}</strong><small>ADINN workspace</small></span>
+            </div>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="ops-sidebar-logout" data-testid="ops-sidebar-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Logout</button>
+            </form>
+        </div>
+        @else
         <div class="sidebar-footer">
             <div class="sidebar-user">
                 <div class="user-avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
@@ -170,17 +239,48 @@
                 <button type="submit" class="sidebar-logout">Logout</button>
             </form>
         </div>
+        @endif
     </aside>
 
     <div class="workspace-main">
         <header class="workspace-topbar">
             <div class="topbar-left">
                 <button class="mobile-menu-btn" type="button" @click="mobileNav = !mobileNav">☰</button>
+                <button class="sb-toggle" type="button" data-testid="sidebar-toggle" aria-controls="workspaceSidebar"
+                        x-data="{ collapsed: document.documentElement.classList.contains('sb-collapsed'),
+                            apply() {
+                                document.documentElement.classList.toggle('sb-collapsed', this.collapsed);
+                                document.querySelectorAll('#workspaceSidebar .sidebar-nav a, #workspaceSidebar form button').forEach(el => this.collapsed ? el.title = el.textContent.replace(el.querySelector('span')?.textContent || '', '').replace(/\s+/g, ' ').trim() : el.removeAttribute('title'));
+                            } }"
+                        x-init="apply()"
+                        @click="collapsed = !collapsed; apply(); try { localStorage.setItem('adinn.sidebar', collapsed ? 'collapsed' : 'open') } catch (e) {} setTimeout(() => window.dispatchEvent(new Event('resize')), 0)"
+                        aria-expanded="true" :aria-expanded="(!collapsed).toString()" aria-label="Collapse sidebar" :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'" :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sb-arrow" d="m16.5 9.5-3 2.5 3 2.5"/></svg>
+                </button>
+                @if($opsShell)
+                    {{-- Operational Team / Printing Team header: breadcrumb (Operations or Printing > page). --}}
+                    <nav class="ops-crumbs" aria-label="Breadcrumb">
+                        @if($printModule)<a href="{{ route('printing.dashboard') }}">Printing</a>@else<a href="{{ route('operations.dashboard') }}">Operations</a>@endif
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        @hasSection('ops-crumbs')
+                            @yield('ops-crumbs')
+                        @elseif(request()->routeIs('profile.show'))
+                            <span aria-current="page">Profile</span>
+                        @else
+                            <span aria-current="page">@yield('workspace-title', $workspace)</span>
+                        @endif
+                    </nav>
+                @else
                 <div>
                     <div class="topbar-title">@yield('workspace-title', $workspace)</div>
                     <div class="topbar-subtitle">@yield('workspace-subtitle', 'Adinn Design Task Manager')</div>
                 </div>
+                @endif
             </div>
+
+            @if(! $opsShell)
+                @hasSection('topbar-center')<div class="topbar-center">@yield('topbar-center')</div>@endif
+            @endif
 
             <div class="topbar-right">
                 @hasSection('topbar-actions')<div class="topbar-actions" style="display:flex;align-items:center;gap:8px">@yield('topbar-actions')</div>@endif
@@ -191,9 +291,26 @@
                         <span>Get the app</span>
                     </a>
                 @endif
-                <div class="topbar-role-pill">{{ ucwords(str_replace('_', ' ', $role)) }}</div>
+                @unless($opsShell)<div class="topbar-role-pill">{{ ucwords(str_replace('_', ' ', $role)) }}</div>@endunless
                 @livewire('notification-bell')
-                <div class="topbar-avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
+                @if($opsShell)
+                    {{-- Operational Team / Printing Team: avatar opens a small profile menu (the signed-in user's own details). --}}
+                    <div class="ops-profile" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+                        <button type="button" class="ops-user-chip" @click="open = !open" :aria-expanded="open" aria-haspopup="true" title="{{ auth()->user()->name }}">
+                            <span class="ops-user-avatar">{{ $opsInitials }}</span>
+                            <span class="ops-user-copy"><strong>{{ auth()->user()->name }}</strong><small>{{ \App\Models\User::ROLE_LABELS[$role] ?? 'Operations' }}</small></span>
+                        </button>
+                        <div class="ops-profile-menu" x-show="open" x-transition.origin.top.right x-cloak role="menu">
+                            <strong>{{ auth()->user()->name }}</strong>
+                            <span>{{ auth()->user()->email }}</span>
+                            <span>{{ $printModule ? (\App\Models\User::ROLE_LABELS[$role] ?? 'Printing Team') : (auth()->user()->operationVerticalLabels() ?? 'No verticals assigned') }}</span>
+                            <a href="{{ route('profile.show') }}" role="menuitem">Profile</a>
+                            <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" role="menuitem">Logout</button></form>
+                        </div>
+                    </div>
+                @else
+                    <div class="topbar-avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
+                @endif
             </div>
         </header>
 
@@ -204,9 +321,50 @@
             @if(session('error'))
                 <div class="flash flash-error">{{ session('error') }}</div>
             @endif
+            @if(is_array(session('popup')))
+                {{-- One-time confirmation popup (e.g. Designer -> Move to Operations). --}}
+                @php $popup = session('popup'); @endphp
+                <div class="app-popup-backdrop" x-data="{ open: true }" x-show="open" x-transition.opacity @keydown.escape.window="open = false" @click.self="open = false" role="dialog" aria-modal="true" aria-labelledby="appPopupTitle" data-testid="app-popup">
+                    <div class="app-popup app-popup-{{ ($popup['tone'] ?? 'success') === 'warning' ? 'warning' : 'success' }}">
+                        <div class="app-popup-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                        </div>
+                        <h2 id="appPopupTitle">{{ $popup['title'] ?? 'Done' }}</h2>
+                        <p>{{ $popup['message'] ?? '' }}</p>
+                        @if(! empty($popup['detail']))<p class="app-popup-detail">{{ $popup['detail'] }}</p>@endif
+                        <button type="button" class="btn btn-primary" @click="open = false" x-init="$nextTick(() => $el.focus())">OK</button>
+                    </div>
+                </div>
+            @endif
+            @if($role === 'operations' || $printModule)
+                {{-- New alerts pop up here (raised by the notification bell when something new arrives). --}}
+                <div class="app-toasts" aria-live="polite" x-data="{
+                        toasts: [], next: 1,
+                        add(items) {
+                            const list = items.slice(0, 3).map(n => ({ ...n, key: this.next++ }));
+                            if (items.length > 3) list.push({ key: this.next++, title: (items.length - 3) + ' more new alerts', message: 'Open the bell to see them all.', url: null });
+                            list.forEach(t => { this.toasts.push(t); setTimeout(() => this.remove(t.key), 9000); });
+                        },
+                        remove(key) { this.toasts = this.toasts.filter(t => t.key !== key); },
+                    }" @notification-toast.window="add($event.detail.items || [])">
+                    <template x-for="t in toasts" :key="t.key">
+                        <div class="app-toast" role="status" x-transition.opacity data-testid="app-toast">
+                            <div class="app-toast-body">
+                                <strong x-text="t.title"></strong>
+                                <span x-text="t.message"></span>
+                                <a x-show="t.url" :href="t.url">{{ $printModule ? 'Open job' : 'View submission' }}</a>
+                            </div>
+                            <button type="button" class="app-toast-close" @click="remove(t.key)" aria-label="Dismiss">&times;</button>
+                        </div>
+                    </template>
+                </div>
+            @endif
             @if(in_array($role, ['designer', 'designer_head'], true)){{-- Designer Availability meter (split/swap pickers) --}}@include('partials.designer-availability')@endif
 @yield('content')
         </main>
+        @if($calFab)
+            <a class="ops-cal-fab" href="{{ route($printModule ? 'printing.calendar' : ($role === 'operations_head' ? 'ops-head.calendar' : 'operations.calendar')) }}" aria-label="Open Calendar" title="Calendar" data-testid="cal-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg></a>
+        @endif
     </div>
 </div>
 
