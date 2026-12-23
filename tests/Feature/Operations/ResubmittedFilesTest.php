@@ -62,8 +62,8 @@ class ResubmittedFilesTest extends TestCase
 
     private function upload(DesignTask $task, string $name, ?User $owner = null): int
     {
-        $content = "%PDF-1.4\n%{$name}\n";
-        $key = '_uploads-staging/printing_file/'.Str::uuid().'.pdf';
+        $content = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')."%{$name}\n";
+        $key = '_uploads-staging/printing_file/'.Str::uuid().'.png';
         Storage::disk('spaces')->put($key, $content);
 
         return FileUpload::create([
@@ -93,10 +93,10 @@ class ResubmittedFilesTest extends TestCase
             'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE, 'requirements' => ['location' => 'Chennai'],
         ]);
         $this->completeHandoverChecklist($task, $this->designer->id);
-        $this->save($task, ['one.pdf', 'two.pdf', 'three.pdf']);
+        $this->save($task, ['one.png', 'two.png', 'three.png']);
         $task->update(['wetransfer_links' => ['https://we.tl/t-fixture']]);
-        $this->tab($task)->set('printType', 'solvent_backlit')->set('printMaterial', 'Flex')->set('printSqFt', '40')
-            ->set('requestedDeliveryAt', now()->addDays(2)->format('Y-m-d\TH:i'))->call('moveToOperations')->assertHasNoErrors();
+        $this->tab($task)->call('ingestOcr', 'sheet.png', [['text' => '01 - 96 X 60 inch - Vinyl - Shop', 'conf' => 95]])
+            ->call('moveToOperations')->assertHasNoErrors();
 
         return $task->fresh();
     }
@@ -132,7 +132,7 @@ class ResubmittedFilesTest extends TestCase
         $printId = $task->print_id;
         $original = $task->printing_attachments;
         $this->assertCount(3, $original);
-        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('one.pdf')->assertDontSee('Designer Resubmitted Files');
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('one.png')->assertDontSee('Designer Resubmitted Files');
 
         $task = $this->sendForRework($task);
         $this->assertSame(['rework', 'correction_required'], [$task->status, $task->operations_status]);
@@ -153,10 +153,10 @@ class ResubmittedFilesTest extends TestCase
         $this->tab($task)->call('resubmitToOperations')->assertHasErrors('uploadIds');
 
         // A corrected file is a draft for Operations until the Designer resubmits; a draft can still be deleted.
-        $this->save($task, ['fixed-a.pdf', 'fixed-b.pdf', 'wrong.pdf']);
+        $this->save($task, ['fixed-a.png', 'fixed-b.png', 'wrong.png']);
         $this->tab($task)->call('removeAttachment', 5);
         $this->assertCount(5, $task->fresh()->printing_attachments);
-        $this->assertNotContains('fixed-a.pdf', $this->names($overview->creativeFiles($task->fresh())));
+        $this->assertNotContains('fixed-a.png', $this->names($overview->creativeFiles($task->fresh())));
 
         $jobs = DesignTask::count();
         $this->tab($task)->set('resubmitNote', 'Fixed.')->call('resubmitToOperations')->assertHasNoErrors()->assertRedirect();
@@ -171,12 +171,12 @@ class ResubmittedFilesTest extends TestCase
         $this->assertSame([2, 1, $this->designer->id], [$cycle->cycle_no, $cycle->rework_no, $cycle->resubmitted_by]);
 
         $sections = $overview->resubmission($task);
-        $this->assertSame(['fixed-a.pdf', 'fixed-b.pdf'], $this->names($sections['latest']));
+        $this->assertSame(['fixed-a.png', 'fixed-b.png'], $this->names($sections['latest']));
         $this->assertSame(['Original Submission'], array_keys($sections['previous']));
-        $this->assertSame(['one.pdf', 'three.pdf', 'two.pdf'], $this->names($sections['previous']['Original Submission']));
+        $this->assertSame(['one.png', 'three.png', 'two.png'], $this->names($sections['previous']['Original Submission']));
 
         $page = $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk();
-        $page->assertSeeInOrder(['Designer Resubmitted Files', 'fixed-a.pdf', 'fixed-b.pdf', 'Previous Submission Files', 'Original Submission', 'one.pdf', 'two.pdf', 'three.pdf', 'https://we.tl/t-fixture']); // the WeTransfer link of the handover is listed with the other links
+        $page->assertSeeInOrder(['Designer Resubmitted Files', 'fixed-a.png', 'fixed-b.png', 'Previous Submission Files', 'Original Submission', 'one.png', 'two.png', 'three.png', 'https://we.tl/t-fixture']); // the WeTransfer link of the handover is listed with the other links
 
         // Every file still downloads its own content; other verticals and other roles are refused.
         $outsider = $this->user('operations', ['roadshow']);
@@ -188,7 +188,7 @@ class ResubmittedFilesTest extends TestCase
 
         // API: every submitted file with its version and which ones are active.
         $api = collect($this->actingAs($this->ops)->getJson('/api/v1/operations/submissions/'.$task->task_id)->assertOk()->json('data.files'));
-        $this->assertSame(['fixed-a.pdf', 'fixed-b.pdf'], $this->names($api->where('is_active', true)->all()));
+        $this->assertSame(['fixed-a.png', 'fixed-b.png'], $this->names($api->where('is_active', true)->all()));
         $this->assertSame([1, 1, 1, 2, 2], $api->pluck('version')->all());
 
         // A second resubmission of the same correction is refused and writes nothing.
@@ -203,14 +203,14 @@ class ResubmittedFilesTest extends TestCase
     public function test_a_second_rework_keeps_every_round_and_the_approval_uses_the_latest_files(): void
     {
         $task = $this->submitted();
-        foreach (['v2.pdf', 'v3.pdf'] as $name) {
+        foreach (['v2.png', 'v3.png'] as $name) {
             $this->sendForRework($task);
             $this->save($task, [$name]);
             $this->tab($task)->call('resubmitToOperations')->assertHasNoErrors();
         }
 
         $sections = app(SubmissionOverview::class)->resubmission($task->fresh());
-        $this->assertSame(['v3.pdf'], $this->names($sections['latest']));
+        $this->assertSame(['v3.png'], $this->names($sections['latest']));
         $this->assertSame(['Rework 1', 'Original Submission'], array_keys($sections['previous']));
 
         // Third correction: files of an older round are history and are not changed by Remove.
@@ -220,12 +220,12 @@ class ResubmittedFilesTest extends TestCase
         $this->assertSame($before, $task->fresh()->printing_attachments);
 
         // Approved: only the newest files go on to Approved Jobs / printing.
-        $this->save($task, ['v4.pdf']);
+        $this->save($task, ['v4.png']);
         $this->tab($task)->call('resubmitToOperations')->assertHasNoErrors();
         $this->assertSame('approved', $this->sendForRework($task, approve: true)->operations_status);
         $this->assertSame(4, OperationsReviewCycle::where('design_task_id', $task->id)->orderByDesc('cycle_no')->value('approved_version'));
         $row = app(PrintQueueService::class)->inHouse($this->ops, ['search' => $task->task_id])[0];
-        $this->assertSame(['v4.pdf'], $this->names(collect($row['files'])->all()));
+        $this->assertSame(['v4.png'], $this->names(collect($row['files'])->all()));
     }
 
     public function test_only_the_assigned_designer_with_their_own_valid_uploads_can_replace_files(): void
@@ -234,7 +234,7 @@ class ResubmittedFilesTest extends TestCase
         $other = $this->user('designer');
 
         Livewire::actingAs($other)->test(PreparePrintingFile::class, ['task' => $task])->assertForbidden();
-        $this->tab($task)->set('uploadIds', (string) $this->upload($task, 'theirs.pdf', $other))->call('saveAttachments')->assertHasErrors('uploadIds');
+        $this->tab($task)->set('uploadIds', (string) $this->upload($task, 'theirs.png', $other))->call('saveAttachments')->assertHasErrors('uploadIds');
         $this->tab($task)->set('uploadIds', (string) $this->upload($task, 'virus.exe'))->call('saveAttachments')->assertHasErrors('uploadIds');
         $this->assertCount(3, $task->fresh()->printing_attachments);
     }

@@ -20,12 +20,8 @@ class PrintingFileUploadPolicy
 
     public const MAX_ZIP_BYTES = 6 * 1024 * 1024 * 1024;
 
-    public const EXTENSIONS = [
-        'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic',
-        'pdf', 'ai', 'eps', 'ps', 'psd', 'psb', 'cdr', 'indd', 'idml',
-        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt',
-        'ttf', 'otf', 'zip',
-    ];
+    /** Printing files are PNG / JPG / JPEG images only (the Print Details sheet is read by OCR). */
+    public const EXTENSIONS = ['jpg', 'jpeg', 'png'];
 
     /** Never accepted, whatever the file is called. */
     public const BLOCKED_MIME_TYPES = [
@@ -38,8 +34,7 @@ class PrintingFileUploadPolicy
 
     /** Types whose content is reliably detectable, so it must match the extension. */
     private const REQUIRED_MIME_TYPES = [
-        'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 'gif' => ['image/gif'],
-        'webp' => ['image/webp'], 'pdf' => ['application/pdf'], 'zip' => ['application/zip', 'application/x-zip-compressed'],
+        'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'],
     ];
 
     public function assertFile(string $name, int $size): void
@@ -47,7 +42,7 @@ class PrintingFileUploadPolicy
         $extension = $this->extension($name);
 
         if (! in_array($extension, self::EXTENSIONS, true)) {
-            $this->fail('"'.$name.'" is not a supported file type. Supported: '.strtoupper(implode(', ', self::EXTENSIONS)).'.');
+            $this->fail('"'.$name.'" is not allowed. Only PNG, JPG and JPEG images can be uploaded. Supported: '.strtoupper(implode(', ', self::EXTENSIONS)).'.');
         }
 
         if ($size < 1) {
@@ -59,7 +54,7 @@ class PrintingFileUploadPolicy
                 $this->fail('"'.$name.'" is larger than the 6 GB maximum for a ZIP file.');
             }
         } elseif ($size > self::MAX_COMBINED_BYTES) {
-            $this->fail('"'.$name.'" is larger than 350 MB. Files over 350 MB must be uploaded as one ZIP file (up to 6 GB).');
+            $this->fail('"'.$name.'" is larger than 350 MB. Please upload a smaller image.');
         }
     }
 
@@ -82,7 +77,7 @@ class PrintingFileUploadPolicy
         $singleZip = count($files) === 1 && $this->extension(reset($files)['name']) === 'zip';
 
         if ($total > self::MAX_COMBINED_BYTES && ! $singleZip) {
-            $this->fail('Attachments can total up to 350 MB, including files already saved. For more than 350 MB, upload one ZIP file on its own (up to 6 GB).');
+            $this->fail('Attachments can total up to 350 MB, including files already saved.');
         }
     }
 
@@ -96,9 +91,9 @@ class PrintingFileUploadPolicy
         }
 
         $mime = strtolower((string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($this->head($upload)));
-        $required = self::REQUIRED_MIME_TYPES[$this->extension($upload->original_filename)] ?? null;
+        $required = self::REQUIRED_MIME_TYPES[$this->extension($upload->original_filename)] ?? [];
 
-        if (in_array($mime, self::BLOCKED_MIME_TYPES, true) || ($required !== null && ! in_array($mime, $required, true))) {
+        if (in_array($mime, self::BLOCKED_MIME_TYPES, true) || ! in_array($mime, $required, true)) {
             $this->fail('"'.$upload->original_filename.'" is not a valid file of its type (detected '.($mime ?: 'unknown').').');
         }
     }

@@ -101,13 +101,19 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $tab = Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task]);
 
         return $withPrintDetails
-            ? $tab->set('printType', 'solvent_backlit')->set('printMaterial', 'Backlit Flex')->set('printSqFt', '240')->set('requestedDeliveryAt', now()->addDays(2)->format('Y-m-d\TH:i'))
+            ? $tab->call('ingestOcr', 'sheet.png', [['text' => '01 - 240 X 144 inch - Backlit Flex - Shop', 'conf' => 95]])
             : $tab;
     }
 
-    private function upload(DesignTask $task, User $owner, string $purpose = 'printing_file', string $status = 'completed', string $name = 'hoarding-final.pdf', string $content = "%PDF-1.4\n%test\n"): FileUpload
+    private static function PNG(): string
     {
-        $key = '_uploads-staging/'.$purpose.'/'.Str::uuid().'.zip';
+        return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+    }
+
+    private function upload(DesignTask $task, User $owner, string $purpose = 'printing_file', string $status = 'completed', string $name = 'hoarding-final.png', ?string $content = null): FileUpload
+    {
+        $content ??= self::PNG();
+        $key = '_uploads-staging/'.$purpose.'/'.Str::uuid().'.bin';
         Storage::disk('spaces')->put($key, $content);
 
         return FileUpload::create([
@@ -337,7 +343,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         }
 
         // An invalid link still sitting in the input blocks the handover.
-        $task->update(['printing_attachments' => [['disk' => 'spaces', 'path' => 'fixtures/print-v1.pdf', 'name' => 'print-v1.pdf', 'size' => 2048, 'version' => 1]]]); // a file is saved, the link is wrong
+        $task->update(['printing_attachments' => [['disk' => 'spaces', 'path' => 'fixtures/print-v1.png', 'name' => 'print-v1.png', 'size' => 2048, 'version' => 1]]]); // a file is saved, the link is wrong
         $this->tab($task)->set('operationsTeam', 'outdoor')->set('linkInput', 'nope')->call('moveToOperations')->assertHasErrors('linkInput');
 
         $this->assertNull($task->fresh()->wetransfer_links);
@@ -389,13 +395,17 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         return [
             'single png' => [[['a.png', 2 * $mb]], true],
-            'multiple types below 350 MB' => [[['a.png', 100 * $mb], ['b.pdf', 120 * $mb], ['c.cdr', 100 * $mb]], true],
-            'multiple exactly 350 MB' => [[['a.png', 200 * $mb], ['b.pdf', 150 * $mb]], true],
-            'multiple one byte over 350 MB' => [[['a.png', 200 * $mb], ['b.pdf', 150 * $mb + 1]], false],
+            'multiple types below 350 MB' => [[['a.png', 100 * $mb], ['b.jpg', 120 * $mb], ['c.jpeg', 100 * $mb]], true],
+            'multiple exactly 350 MB' => [[['a.png', 200 * $mb], ['b.jpg', 150 * $mb]], true],
+            'multiple one byte over 350 MB' => [[['a.png', 200 * $mb], ['b.jpg', 150 * $mb + 1]], false],
             'two zips over 350 MB' => [[['a.zip', 300 * $mb], ['b.zip', 300 * $mb]], false],
             'large zip plus another file' => [[['a.zip', 400 * $mb], ['b.png', $mb]], false],
-            'single zip below 6 GB' => [[['a.zip', 5 * $gb]], true],
-            'single zip exactly 6 GB' => [[['a.zip', 6 * $gb]], true],
+            'single zip below 6 GB' => [[['a.zip', 5 * $gb]], false],
+            'pdf' => [[['a.pdf', $mb]], false],
+            'psd' => [[['a.psd', $mb]], false],
+            'cdr' => [[['a.cdr', $mb]], false],
+            'gif' => [[['a.gif', $mb]], false],
+            'uppercase jpg' => [[['A.JPG', $mb]], true],
             'zip over 6 GB' => [[['a.zip', 6 * $gb + 1]], false],
             'non-zip over 350 MB' => [[['a.pdf', 351 * $mb]], false],
             'executable' => [[['setup.exe', $mb]], false],
@@ -437,7 +447,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
     public function test_save_counts_files_already_saved_toward_the_350_mb_limit(): void
     {
         $task = $this->prepared();
-        $existing = [['disk' => 'spaces', 'path' => 'x/old.pdf', 'name' => 'old.pdf', 'size' => 350 * 1024 * 1024]];
+        $existing = [['disk' => 'spaces', 'path' => 'x/old.png', 'name' => 'old.png', 'size' => 350 * 1024 * 1024]];
         $task->update(['printing_attachments' => $existing]);
         $upload = $this->upload($task, $this->designer);
 
@@ -454,7 +464,9 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         $bad = [
             'html named png' => $this->upload($task, $this->designer, name: 'x.png', content: '<!DOCTYPE html><html><body><script>alert(1)</script></body></html>'),
-            'text named pdf' => $this->upload($task, $this->designer, name: 'x.pdf', content: 'just some text'),
+            'text named jpg' => $this->upload($task, $this->designer, name: 'x.jpg', content: 'just some text'),
+            'png bytes named jpg' => $this->upload($task, $this->designer, name: 'x.jpg'),
+            'real pdf' => $this->upload($task, $this->designer, name: 'x.pdf', content: "%PDF-1.4\n%test\n"),
             'html named txt' => $this->upload($task, $this->designer, name: 'x.txt', content: '<!DOCTYPE html><html><body>hi</body></html>'),
             'size mismatch' => tap($this->upload($task, $this->designer))->update(['size_bytes' => 3]),
         ];
@@ -487,7 +499,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $upload = $this->upload($task, $this->designer);
 
         $tab = $this->tab($task)->set('uploadIds', (string) $upload->id)->call('saveAttachments')->assertHasNoErrors()
-            ->assertSee('hoarding-final.pdf')->assertSee('PDF')->assertSee('Download');
+            ->assertSee('hoarding-final.png')->assertSee('PNG')->assertSee('Download');
 
         $files = $task->fresh()->printing_attachments;
         $this->assertCount(1, $files);
@@ -496,7 +508,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->assertSame(['sample_files' => ['uploads/sample/a.pdf']], $task->fresh()->requirements, 'Original attachments preserved.');
 
         $url = route('tasks.printing-attachments.download', [$task, 0]);
-        $this->actingAs($this->designer)->get($url)->assertOk()->assertDownload('hoarding-final.pdf');
+        $this->actingAs($this->designer)->get($url)->assertOk()->assertDownload('hoarding-final.png');
         $this->actingAs($this->bd)->get($url)->assertOk();
         $this->actingAs($this->operations)->get($url)->assertForbidden();
         $this->actingAs($this->makeUser('designer'))->get($url)->assertForbidden();
@@ -546,15 +558,15 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->assertSame($this->designer->id, (int) $fresh->operations_handed_over_by);
         $this->assertNotNull($fresh->operations_handed_over_at);
         $this->assertSame(['https://we.tl/t-final'], $fresh->wetransfer_links);
-        $this->assertSame('hoarding-final.pdf', $fresh->printing_attachments[0]['name']);
+        $this->assertSame('hoarding-final.png', $fresh->printing_attachments[0]['name']);
         $this->assertSame((int) $task->assigned_by, (int) $fresh->assigned_by);
         $this->assertSame($task->requirements, $fresh->requirements);
 
         // Everything stays on the completed ticket, for both the Designer and the BD.
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))
-            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf')->assertSee('a.pdf')->assertDontSee('Submit Link');
+            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.png')->assertSee('a.pdf')->assertDontSee('Submit Link');
         $this->actingAs($this->bd)->get(route('bd.tasks.show', $task))
-            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.pdf');
+            ->assertOk()->assertSee('Roadshow')->assertSee('https://we.tl/t-final')->assertSee('hoarding-final.png');
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }
@@ -645,73 +657,49 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->rate($task)->assertSessionHasErrors('status');
     }
 
-    public function test_printing_details_are_required_and_reported_together_with_the_team(): void
+    public function test_the_designer_has_no_print_type_material_or_sq_ft_fields(): void
+    {
+        $this->tab($this->prepared(), false)->assertDontSee('Material')->assertDontSee('Select Print Type')->assertDontSee('total of the table below')->assertSee('Print Details');
+    }
+
+    public function test_the_print_details_table_is_required_and_reported_with_the_team(): void
     {
         $task = $this->prepared();
 
-        $this->tab($task, false)->set('operationsTeam', '')->call('moveToOperations')
-            ->assertHasErrors(['printType', 'printMaterial', 'printSqFt', 'requestedDeliveryAt']);
+        $this->tab($task, false)->set('operationsTeam', '')->call('moveToOperations')->assertHasErrors('detailRows');
 
         $fresh = $task->fresh();
         $this->assertSame('prepare_printing_file', $fresh->status);
-        $this->assertNull($fresh->operations_status);
         $this->assertNull($fresh->print_type);
     }
 
-    public function test_invalid_printing_details_are_rejected(): void
-    {
-        $task = $this->prepared();
-
-        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printType', 'made_up')->call('moveToOperations')->assertHasErrors('printType');
-        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printMaterial', str_repeat('x', 121))->call('moveToOperations')->assertHasErrors('printMaterial');
-        $this->tab($task)->set('operationsTeam', 'outdoor')->set('printMaterial', '   ')->call('moveToOperations')->assertHasErrors('printMaterial');
-
-        foreach (['0', '-5', 'abc'] as $bad) {
-            $this->tab($task)->set('operationsTeam', 'outdoor')->set('printSqFt', $bad)->call('moveToOperations')->assertHasErrors('printSqFt');
-        }
-
-        $this->tab($task)->set('operationsTeam', 'outdoor')->set('requestedDeliveryAt', 'not-a-date')->call('moveToOperations')->assertHasErrors('requestedDeliveryAt');
-
-        // The service checks them too when they are given.
-        try {
-            app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow', ['print_type' => 'made_up', 'print_material' => '', 'print_sq_ft' => '0', 'requested_delivery_at' => '']);
-            $this->fail('Handover accepted invalid printing details.');
-        } catch (ValidationException $e) {
-            $this->assertEqualsCanonicalizing(['printType', 'printMaterial', 'printSqFt', 'requestedDeliveryAt'], array_keys($e->errors()));
-        }
-
-        $this->assertSame('prepare_printing_file', $task->fresh()->status);
-    }
-
-    public function test_printing_details_are_saved_with_the_handover(): void
+    public function test_print_type_and_sq_ft_come_from_the_ocr_table_at_handover(): void
     {
         $task = $this->addHandoverFiles($this->prepared());
 
-        $this->tab($task, false)
-            ->set('printType', 'eco_solvent')->set('printMaterial', '  Star Flex  ')->set('printSqFt', '120.5')
-            ->set('requestedDeliveryAt', '2027-01-05T15:30')->set('operationsTeam', 'roadshow')
-            ->call('moveToOperations')->assertHasNoErrors();
+        $this->tab($task, false)->call('ingestOcr', 'sheet.png', self::ocrLines())
+            ->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasNoErrors();
 
         $fresh = $task->fresh();
         $this->assertSame(['completed', 'received'], [$fresh->status, $fresh->operations_status]);
-        $this->assertSame('eco_solvent', $fresh->print_type);
-        $this->assertSame('Star Flex', $fresh->print_material);
-        $this->assertSame('120.50', (string) $fresh->print_sq_ft);
-        $this->assertSame('2027-01-05 15:30', $fresh->requested_delivery_at->format('Y-m-d H:i'));
-        $this->assertSame('Star Flex / 120.5 Sq. Ft.', $fresh->printMaterialAndArea());
+        $this->assertSame('UV Backlit Fabric, Vinyl - Eco Solvent w Matt Lamination', $fresh->print_type);
+        $this->assertSame('25.75', (string) $fresh->print_sq_ft);
+        $this->assertNull($fresh->print_material);
+        $this->assertNull($fresh->requested_delivery_at);
+        $this->assertCount(4, $fresh->print_detail_rows);
     }
 
-    public function test_saved_printing_details_are_prefilled_when_the_tab_is_reopened(): void
+    public function test_the_service_still_validates_details_for_callers_that_pass_them(): void
     {
         $task = $this->prepared();
-        $task->update(['print_type' => 'uv', 'print_material' => 'Sunboard', 'print_sq_ft' => 64, 'requested_delivery_at' => '2027-02-01 10:00:00']);
 
-        $this->tab($task->fresh(), false)
-            ->assertSet('printType', 'uv')->assertSet('printMaterial', 'Sunboard')
-            ->assertSet('printSqFt', '64')->assertSet('requestedDeliveryAt', '2027-02-01T10:00')
-            ->assertSee('Printing Details');
+        try {
+            app(OperationsHandoverService::class)->handover($task, $this->designer, 'roadshow', ['print_type' => 'made_up', 'print_material' => '', 'print_sq_ft' => '0']);
+            $this->fail('Handover accepted invalid printing details.');
+        } catch (ValidationException $e) {
+            $this->assertEqualsCanonicalizing(['printType', 'printMaterial', 'printSqFt'], array_keys($e->errors()));
+        }
     }
-
     public function test_handover_without_printing_details_still_works_for_older_callers(): void
     {
         $task = $this->addHandoverFiles($this->prepared());
@@ -858,5 +846,85 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         // Only the column differs: the status of both is still rework.
         $this->assertSame(['rework', 'rework'], [$bdRework->fresh()->status, $opsRework->fresh()->status]);
+    }
+    // ---- Print Details OCR table ---------------------------------------------------------------
+
+    private static function ocrLines(): array
+    {
+        return [
+            ['text' => 'UV Backlit Fabric', 'conf' => 95],
+            ['text' => '01 - 38 X 12 inch - UV Backlit Fabric - Sellers Hypermarket', 'conf' => 93],
+            ['text' => 'Qty: 1  Total: 3.17 sq.ft', 'conf' => 90],
+            ['text' => 'Vinyl', 'conf' => 96],
+            ['text' => '02 - 14 X 60 inch - Eco Solvent w Matt Lamination - Bawa Pharmacy', 'conf' => 91],
+            ['text' => '03 - 21 X 36 inch - Eco Solvent w Matt Lamination - Sri Kanniga Pharmacy', 'conf' => 90],
+            ['text' => '03 - 46 X 36 inch - Eco Solvent w Matt Lamination - Sri Kanniga Pharmacy', 'conf' => 60],
+        ];
+    }
+
+    public function test_parser_extracts_rows_and_computes_square_feet_itself(): void
+    {
+        $rows = (new \App\Services\Printing\PrintDetailsParser)->parse(self::ocrLines(), 'sheet.png');
+
+        $this->assertSame(['01', '02', '03', '03'], array_column($rows, 'sno'), 'Duplicate serial numbers are preserved.');
+        $this->assertSame([3.17, 5.83, 5.25, 11.5], array_column($rows, 'sq_ft'));
+        $this->assertSame('01 - 38 X 12 inch - UV Backlit Fabric - Sellers Hypermarket', $rows[0]['file_name']);
+        $this->assertSame('UV Backlit Fabric', $rows[0]['print_type']);
+        $this->assertSame('Vinyl - Eco Solvent w Matt Lamination', $rows[1]['print_type']);
+        $this->assertTrue($rows[3]['low_confidence'], 'Low OCR confidence is flagged.');
+        $this->assertFalse($rows[0]['low_confidence']);
+    }
+
+    public function test_parser_never_trusts_printed_square_feet_and_flags_unreadable_dimensions(): void
+    {
+        $rows = (new \App\Services\Printing\PrintDetailsParser)->parse([
+            ['text' => 'Vinyl', 'conf' => 90],
+            ['text' => '05 - 10 X 10 inch 999 sq.ft - Matt - Shop', 'conf' => 90],
+            ['text' => '06 - 3S X l2 inch - Matt - Shop', 'conf' => 80],
+        ]);
+
+        $this->assertCount(2, $rows);
+        $this->assertTrue($rows[1]['low_confidence']);
+        $this->assertNull($rows[1]['sq_ft']);
+        $this->assertSame([], (new \App\Services\Printing\PrintDetailsParser)->parse([['text' => 'random artwork text', 'conf' => 90]]));
+    }
+
+    public function test_ocr_rows_are_saved_totalled_restored_and_edits_recalculate(): void
+    {
+        $task = $this->prepared();
+
+        $tab = $this->tab($task, false)->call('ingestOcr', 'sheet.png', self::ocrLines())->assertHasNoErrors()
+            ->assertSet('detailRows.3.sq_ft', 11.5);
+
+        $saved = $task->fresh()->print_detail_rows;
+        $this->assertCount(4, $saved);
+        $this->assertSame(25.75, (float) $task->fresh()->print_sq_ft);
+
+        $tab->set('detailRows.1.width', '20')->assertSet('detailRows.1.sq_ft', 8.33);
+        $this->assertSame(8.33, $task->fresh()->print_detail_rows[1]['sq_ft']);
+
+        // Reopened: the table comes back from the database.
+        $this->tab($task->fresh(), false)->assertSet('detailRows.0.sno', '01')->assertSeeHtml('Sellers Hypermarket')->assertSeeHtml('Grand total');
+
+        // Re-reading the same file replaces its rows instead of duplicating them.
+        $tab->call('ingestOcr', 'sheet.png', self::ocrLines());
+        $this->assertCount(4, $task->fresh()->print_detail_rows);
+    }
+
+    public function test_incomplete_ocr_rows_block_the_handover_and_unreadable_images_report_an_error(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+
+        $this->tab($task)->call('ingestOcr', 'bad.png', [['text' => '06 - 3S X l2 inch - Matt - Shop', 'conf' => 80]])
+            ->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasErrors('detailRows');
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        $this->tab($task)->call('ingestOcr', 'photo.png', [['text' => 'no captions here', 'conf' => 90]])
+            ->assertSet('ocrFailed', true)->assertSee('no artwork captions were found');
+    }
+
+    public function test_delivery_date_field_is_gone_for_the_designer(): void
+    {
+        $this->tab($this->prepared(), false)->assertDontSee('Requested Delivery')->assertSee('Print Details');
     }
 }

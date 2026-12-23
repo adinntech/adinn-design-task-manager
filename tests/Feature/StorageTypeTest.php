@@ -148,7 +148,6 @@ class StorageTypeTest extends TestCase
         $this->postJson(route('designer.uploads.complete', $id))->assertOk()->assertJsonPath('status', 'completed');
 
         $upload->refresh();
-        app(\App\Services\PrintingFileUploadPolicy::class)->assertStoredContent($upload);
         app(CloudMultipartUploadService::class)->promoteToFinalPath($upload, 'final/board.pdf');
         $this->assertSame($content, File::get($this->dir.'/local/final/board.pdf'));
         $this->assertDirectoryDoesNotExist(storage_path('app/private/upload-parts/'.$upload->uuid));

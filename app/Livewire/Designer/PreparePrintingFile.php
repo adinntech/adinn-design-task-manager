@@ -13,6 +13,7 @@ use App\Services\Operations\IncomingSubmissionService;
 use App\Services\Operations\OperationsActivityLogger;
 use App\Services\Operations\OperationsReworkService;
 use App\Services\OperationsHandoverService;
+use App\Services\Printing\PrintDetailsParser;
 use App\Services\PrintingFileUploadPolicy;
 use App\Support\Designer\HandoverChecklist;
 use Closure;
@@ -51,14 +52,20 @@ class PreparePrintingFile extends Component
     public string $operationsTeam = '';
 
     /** Printing Details shown to Operations on Incoming Submissions; required to hand over. */
-    public string $printType = '';
 
-    public string $printMaterial = '';
 
-    public string $printSqFt = '';
 
-    /** HTML datetime-local value (Y-m-d\TH:i). */
-    public string $requestedDeliveryAt = '';
+    /**
+     * OCR-extracted artwork table (one row per artwork): sno, file_name, print_type, width, height (inches),
+     * sq_ft (always computed here), section, source, low_confidence, note. Saved on every change.
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $detailRows = [];
+
+    public string $ocrMessage = '';
+
+    public bool $ocrFailed = false;
 
     /** Comma-separated ids of finished FileUploads, set by public/js/multi-file-upload.js. */
     public ?string $uploadIds = null;
@@ -84,10 +91,7 @@ class PreparePrintingFile extends Component
         $this->operationsTeam = DesignTask::defaultOperationsTeamFor($task->vertical)
             ?? (array_key_exists((string) $task->operations_team, DesignTask::OPERATIONS_TEAMS) ? (string) $task->operations_team : '');
 
-        $this->printType = array_key_exists((string) $task->print_type, DesignTask::PRINT_TYPES) ? (string) $task->print_type : '';
-        $this->printMaterial = (string) $task->print_material;
-        $this->printSqFt = $task->print_sq_ft !== null ? rtrim(rtrim((string) $task->print_sq_ft, '0'), '.') : '';
-        $this->requestedDeliveryAt = $task->requested_delivery_at?->format('Y-m-d\TH:i') ?? '';
+        $this->detailRows = self::normalizeRows((array) ($task->print_detail_rows ?? []));
 
         $previous = url()->previous();
         $taskPage = route('designer.tasks.show', $task);
@@ -413,18 +417,22 @@ class PreparePrintingFile extends Component
     /** Vertical (from the Overview), Operations Team and Printing Details are all checked together. @return array<string, mixed> */
     private function validateForHandover(): array
     {
-        $print = [
-            'print_type' => $this->printType,
-            'print_material' => $this->printMaterial,
-            'print_sq_ft' => $this->printSqFt,
-            'requested_delivery_at' => $this->requestedDeliveryAt,
-        ];
+        // Print Type and Sq. Ft. come only from the OCR table; the Designer enters neither.
+        $print = self::printDetailsFromRows($this->detailRows);
         $errors = [];
 
         try {
-            OperationsHandoverService::validatePrintDetails($print);
+            if ($this->detailRows === []) {
+                $errors['detailRows'] = ['Upload the Print Details image and check the extracted table, or add the rows manually.'];
+            } else {
+                OperationsHandoverService::validatePrintDetails($print);
+            }
         } catch (ValidationException $e) {
             $errors = $e->errors();
+        }
+
+        if ($this->detailRows !== [] && ($bad = self::incompleteRows($this->detailRows))) {
+            $errors['detailRows'] = ['Fix '.count($bad).' row(s) in the Print Details table (marked in red): enter the dimensions, File Name and Print Type.'];
         }
 
         // The team follows the ticket's own vertical; the posted value is ignored for a vertical with a team.
@@ -536,6 +544,162 @@ class PreparePrintingFile extends Component
         return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
     }
 
+    // ---- Print Details table (OCR) -------------------------------------------------------------
+
+    /**
+     * Called by the browser after OCR of one uploaded image: the recognised lines (text + confidence).
+     * Parsing and every square-foot figure are computed here, not trusted from the OCR.
+     *
+     * @param  array<int, array{text?: string, conf?: float|int|null}>  $lines
+     */
+    public function ingestOcr(string $fileName, array $lines): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        $this->ocrFailed = false;
+        $fileName = Str::limit(basename($fileName), 150, '');
+        $lines = array_slice(array_map(fn ($l) => ['text' => Str::limit((string) ($l['text'] ?? ''), 300, ''), 'conf' => isset($l['conf']) ? (float) $l['conf'] : null] + array_map('floatval', array_intersect_key($l, array_flip(['x0', 'x1', 'y0', 'y1']))), array_filter($lines, 'is_array')), 0, 600);
+
+        $found = app(PrintDetailsParser::class)->parse($lines, $fileName);
+
+        if ($found === []) {
+            $this->ocrFailed = true;
+            $this->ocrMessage = '"'.$fileName.'": no artwork captions were found (expected lines like "01 - 38 X 12 inch - UV Backlit Fabric - Shop"). If this is a Print Details sheet, try a sharper, higher-resolution image or add the rows manually.';
+
+            return;
+        }
+
+        // Re-reading the same file replaces its earlier rows instead of duplicating them.
+        $kept = array_values(array_filter($this->detailRows, fn ($r) => ($r['source'] ?? '') !== $fileName));
+        $this->detailRows = self::normalizeRows(array_merge($kept, $found));
+        $flagged = count(array_filter($found, fn ($r) => $r['low_confidence']));
+        $this->ocrMessage = count($found).' artwork row(s) extracted from "'.$fileName.'".'.($flagged ? ' '.$flagged.' need checking (highlighted).' : '');
+        $this->persistRows();
+    }
+
+    public function reportOcrFailure(string $fileName, string $reason): void
+    {
+        $this->guard();
+        $this->ocrFailed = true;
+        $this->ocrMessage = 'Could not read "'.Str::limit(basename($fileName), 150, '').'": '.Str::limit($reason, 200, '').' You can add the rows manually.';
+    }
+
+    public function updatedDetailRows($value = null, $key = null): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        // A row the Designer edited counts as reviewed once it is complete.
+        $index = is_string($key) ? (int) explode('.', $key)[0] : null;
+        if ($index !== null && isset($this->detailRows[$index])) {
+            $this->detailRows[$index]['low_confidence'] = false;
+        }
+
+        $this->detailRows = self::normalizeRows($this->detailRows);
+        $this->persistRows();
+    }
+
+    public function addDetailRow(): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        $this->detailRows[] = ['sno' => '', 'file_name' => '', 'print_type' => '', 'width' => null, 'height' => null, 'sq_ft' => null, 'section' => '', 'source' => 'manual', 'low_confidence' => true, 'note' => ''];
+        $this->detailRows = self::normalizeRows($this->detailRows);
+        $this->persistRows();
+    }
+
+    public function removeDetailRow(int $index): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        unset($this->detailRows[$index]);
+        $this->detailRows = self::normalizeRows(array_values($this->detailRows));
+        $this->persistRows();
+    }
+
+    public function clearDetailRows(): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        $this->detailRows = [];
+        $this->ocrMessage = '';
+        $this->persistRows();
+    }
+
+    private function persistRows(): void
+    {
+        $rows = $this->detailRows;
+
+        $this->mutate(function (DesignTask $locked) use ($rows) {
+            $updates = ['print_detail_rows' => $rows ?: null];
+            if ($rows !== []) {
+                $updates['print_type'] = self::printDetailsFromRows($rows)['print_type'];
+            }
+
+            // The Sq. Ft. of the handover follows the table's grand total once every row is complete.
+            if ($rows !== [] && self::incompleteRows($rows) === []) {
+                $updates['print_sq_ft'] = self::grandTotal($rows);
+            }
+
+            $locked->update($updates);
+        });
+
+    }
+
+    /** Clean, bounded rows with the square feet recomputed from the inch dimensions. @return array<int, array<string, mixed>> */
+    public static function normalizeRows(array $rows): array
+    {
+        $out = [];
+
+        foreach (array_slice(array_values($rows), 0, 300) as $r) {
+            if (! is_array($r)) {
+                continue;
+            }
+
+            $num = fn ($v) => is_numeric($v) && (float) $v > 0 && (float) $v <= 100000 ? round((float) $v, 2) : null;
+            $w = $num($r['width'] ?? null);
+            $h = $num($r['height'] ?? null);
+            $complete = $w !== null && $h !== null && trim((string) ($r['file_name'] ?? '')) !== '' && trim((string) ($r['print_type'] ?? '')) !== '';
+
+            $out[] = [
+                'sno' => Str::limit(trim((string) ($r['sno'] ?? '')), 10, ''),
+                'file_name' => Str::limit(trim((string) ($r['file_name'] ?? '')), 250, ''),
+                'print_type' => Str::limit(trim((string) ($r['print_type'] ?? '')), 150, ''),
+                'width' => $w,
+                'height' => $h,
+                'sq_ft' => $w !== null && $h !== null ? PrintDetailsParser::sqFt($w, $h) : null,
+                'section' => Str::limit(trim((string) ($r['section'] ?? '')), 150, ''),
+                'source' => Str::limit(trim((string) ($r['source'] ?? '')), 150, ''),
+                'low_confidence' => ! $complete || (bool) ($r['low_confidence'] ?? false),
+                'note' => ! $complete ? 'Enter the File Name, Print Type, width and height.' : (string) (($r['low_confidence'] ?? false) ? ($r['note'] ?? '') : ''),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** Rows that cannot be submitted: missing dimensions, name or type. @return array<int, int> */
+    public static function incompleteRows(array $rows): array
+    {
+        return array_keys(array_filter($rows, fn ($r) => ($r['sq_ft'] ?? null) === null || trim((string) ($r['file_name'] ?? '')) === '' || trim((string) ($r['print_type'] ?? '')) === ''));
+    }
+
+    /** Handover columns derived from the OCR table: distinct print types (joined) and the grand total. @return array<string, mixed> */
+    public static function printDetailsFromRows(array $rows): array
+    {
+        $types = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r['print_type'] ?? '')), $rows))));
+
+        return ['from_rows' => true, 'print_type' => Str::limit(implode(', ', $types), 60, ''), 'print_material' => null, 'print_sq_ft' => self::grandTotal($rows)];
+    }
+
+    public static function grandTotal(array $rows): float
+    {
+        return round(array_sum(array_map(fn ($r) => (float) ($r['sq_ft'] ?? 0), $rows)), 2);
+    }
     /** Prepare Printing File, or a ticket sent back by Operations for corrections. */
     private static function editable(DesignTask $task): bool
     {
@@ -613,7 +777,9 @@ class PreparePrintingFile extends Component
             'links' => array_values($this->task->wetransfer_links ?? []),
             'files' => array_values($this->task->printing_attachments ?? []),
             'teams' => DesignTask::OPERATIONS_TEAMS,
-            'printTypes' => DesignTask::PRINT_TYPES,
+            'grandTotal' => self::grandTotal($this->detailRows),
+            'badRows' => self::incompleteRows($this->detailRows),
+            'sectionTotals' => collect($this->detailRows)->groupBy(fn ($r) => $r['section'] !== '' ? $r['section'] : '—')->map(fn ($g) => ['count' => $g->count(), 'sq_ft' => round($g->sum(fn ($r) => (float) $r['sq_ft']), 2)]),
             'correctionMode' => $this->task->awaitsOperationsRework(),
             'uploadVersion' => OperationsReworkService::uploadVersion($this->task),
             'submittedVersion' => OperationsReworkService::submittedVersion($this->task),

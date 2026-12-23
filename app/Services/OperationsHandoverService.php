@@ -27,7 +27,7 @@ class OperationsHandoverService
 
     /**
      * $print holds the Printing Details from the Prepare Printing File tab (print_type, print_material,
-     * print_sq_ft, requested_delivery_at). When given, all four are required and saved with the
+     * print_sq_ft). When given, the first three are required and saved with the
      * handover; null keeps the older behaviour (no details written).
      */
     public function handover(DesignTask $task, User $designer, ?string $team, ?array $print = null): DesignTask
@@ -111,6 +111,16 @@ class OperationsHandoverService
      */
     public static function validatePrintDetails(array $print): array
     {
+        // Designer flow: print type and area are derived from the OCR table, so there is no Material / fixed type list.
+        if (! empty($print['from_rows'])) {
+            validator($print, ['print_type' => ['required', 'string', 'max:60'], 'print_sq_ft' => ['required', 'numeric', 'gt:0', 'max:99999999']], [
+                'print_type.required' => 'The Print Details table has no Print Type.',
+                'print_sq_ft.gt' => 'The Print Details table must total more than 0 Sq. Ft.',
+            ])->validate();
+
+            return ['print_type' => $print['print_type'], 'print_material' => null, 'print_sq_ft' => round((float) $print['print_sq_ft'], 2)];
+        }
+
         $data = [
             'printType' => is_string($print['print_type'] ?? null) ? trim($print['print_type']) : ($print['print_type'] ?? null),
             'printMaterial' => is_string($print['print_material'] ?? null) ? trim($print['print_material']) : ($print['print_material'] ?? null),
@@ -122,7 +132,7 @@ class OperationsHandoverService
             'printType' => ['required', 'string', Rule::in(array_keys(DesignTask::PRINT_TYPES))],
             'printMaterial' => ['required', 'string', 'max:120'],
             'printSqFt' => ['required', 'numeric', 'gt:0', 'max:99999999'],
-            'requestedDeliveryAt' => ['required', 'date'],
+            'requestedDeliveryAt' => ['nullable', 'date'],
         ], [
             'printType.required' => 'Select a Print Type.',
             'printType.in' => 'Select a valid Print Type.',
@@ -136,11 +146,17 @@ class OperationsHandoverService
             'requestedDeliveryAt.date' => 'Enter a valid Requested Delivery Date & Time.',
         ])->validate();
 
-        return [
+        $out = [
             'print_type' => $data['printType'],
             'print_material' => $data['printMaterial'],
             'print_sq_ft' => round((float) $data['printSqFt'], 2),
-            'requested_delivery_at' => Carbon::parse($data['requestedDeliveryAt']),
         ];
+
+        // The Designer no longer sets a delivery date: only a caller that passes one writes it.
+        if (filled($data['requestedDeliveryAt'])) {
+            $out['requested_delivery_at'] = Carbon::parse($data['requestedDeliveryAt']);
+        }
+
+        return $out;
     }
 }

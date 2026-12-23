@@ -15,12 +15,44 @@
         .ppf-field{display:flex;gap:8px;align-items:stretch}
         .ppf-field .premium-input{flex:1;min-width:0;min-height:40px}
         .ppf-field .btn{flex:0 0 auto;min-height:40px;white-space:nowrap}
-        .ppf-print-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-        .ppf-print-grid label{display:block;margin-bottom:5px;font-size:11px;font-weight:800;color:#344054}
-        .ppf-print-grid .premium-input,.ppf-print-grid .premium-select{height:40px}
-        .ppf-print-grid [aria-invalid=true]{border-color:#f04438;box-shadow:0 0 0 3px rgba(240,68,56,.09)}
         @media(max-width:1100px){.ppf-print-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:560px){.ppf-print-grid{grid-template-columns:1fr}}
+        .ppf-ocr{margin:0}
+        .ppf-printcard .ppf-head .ppf-btn{flex:0 0 auto;white-space:nowrap}
+        .ppf-ocr-empty{display:flex;flex-direction:column;align-items:center;gap:4px;padding:26px 12px;border:1.5px dashed #d0d5dd;border-radius:12px;background:#fcfcfd;text-align:center;color:#667085;font-size:11px}
+        .ppf-ocr-empty svg{width:28px;height:28px;color:#e30613;opacity:.85}
+        .ppf-ocr-empty b{font-size:12px;color:#101828}
+        .ppf-ocr-table thead th{position:sticky;top:0;z-index:1;text-transform:uppercase;letter-spacing:.04em;font-size:9px}
+        .ppf-ocr-table tbody tr:nth-child(even) td{background:#fcfcfd}
+        .ppf-ocr-table tbody tr:hover td{background:#fff8f8}
+        .ppf-ocr-table td .premium-input{border-radius:8px;border-color:#e4e7ec;background:#fff;transition:border-color .15s,box-shadow .15s}
+        .ppf-ocr-table td .premium-input:focus{border-color:#e30613;box-shadow:0 0 0 3px rgba(227,6,19,.08);outline:0}
+        .ppf-ocr-sq{font-variant-numeric:tabular-nums}
+        .ppf-ocr-sq::after{content:' sq.ft';font-size:9px;font-weight:700;color:#667085}
+        .ppf-ocr-table tfoot tr.ppf-ocr-total td{background:#fff1f2;color:#b42318;font-size:13px;border-top:2px solid #fecdca}
+        .ppf-ocr-table tfoot tr.ppf-ocr-total td:nth-child(2){font-variant-numeric:tabular-nums}
+        .ppf-ocr-table .btn-danger{min-width:30px;padding:0!important;line-height:1}
+        .ppf{padding-bottom:78px}
+        .ppf-card:focus-within{border-color:#d9dde5;box-shadow:0 4px 14px rgba(16,24,40,.06)}
+        .ppf-ocr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+        .ppf-ocr-head strong{display:block;font-size:12px;color:#101828}
+        .ppf-ocr-head span{display:block;margin-top:2px;font-size:10px;color:#667085;line-height:1.45}
+        .ppf-ocr-status:not(:empty){margin-top:8px;padding:8px 10px;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700}
+        .ppf-ocr-ok{margin-top:8px;padding:8px 10px;border-radius:9px;background:#ecfdf3;color:#067647;font-size:11px;font-weight:700}
+        .ppf-ocr-scroll{margin-top:10px;overflow-x:auto;border:1px solid #e7e9ef;border-radius:10px}
+        .ppf-ocr-table{width:100%;min-width:760px;border-collapse:collapse;font-size:11px}
+        .ppf-ocr-table th{padding:7px 8px;text-align:left;font-size:10px;font-weight:850;color:#475467;background:#f9fafb;border-bottom:1px solid #e7e9ef;white-space:nowrap}
+        .ppf-ocr-table td{padding:5px 6px;border-bottom:1px solid #f0f1f4;vertical-align:top}
+        .ppf-ocr-table td .premium-input{height:34px;min-height:34px;font-size:11px;padding:0 8px;width:100%}
+        .ppf-ocr-table td:nth-child(1){width:64px}.ppf-ocr-table td:nth-child(4),.ppf-ocr-table td:nth-child(5){width:96px}
+        .ppf-ocr-table small{display:block;margin-top:3px;font-size:9px;font-weight:700;color:#b45309}
+        .ppf-ocr-table tr.is-low td{background:#fffbeb}
+        .ppf-ocr-table tr.is-bad td{background:#fef2f2}
+        .ppf-ocr-table tr.is-bad small{color:#b4232f}
+        .ppf-ocr-sq{white-space:nowrap;font-weight:850;color:#101828;text-align:right;padding-top:11px!important}
+        .ppf-ocr-table tfoot td{padding:7px 8px;font-weight:800;color:#344054;background:#f9fafb}
+        .ppf-ocr-table tfoot td:nth-child(2){text-align:right}
+        .ppf-ocr-table tfoot tr.ppf-ocr-total td{color:#101828;font-size:12px}
         .ppf-error{display:flex;gap:6px;align-items:flex-start;color:#b4232f;font-size:11px;font-weight:600;margin-top:8px;line-height:1.45}
         .ppf-error::before{content:'!';flex:0 0 15px;height:15px;border-radius:999px;background:#b4232f;color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center}
         .ppf-empty{margin-top:10px;padding:11px;border:1px dashed #e4e7ec;border-radius:10px;text-align:center;font-size:10px;color:#667085;background:#fcfcfd}
@@ -70,7 +102,7 @@
         .ppf-footer-note{flex:1 1 220px;min-width:0;font-size:10px;color:#667085}
         .ppf-footer-note .ppf-error{margin-top:0}
         @media(min-width:1200px){
-            .ppf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:'print print' 'links files' 'team files';align-items:start}
+            .ppf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:'links files' 'team files' 'print print';align-items:start}
             .ppf-printcard{grid-area:print}
             .ppf-links{grid-area:links}
             .ppf-files{grid-area:files}
@@ -243,7 +275,7 @@
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8L15 6.1"/></svg></span>
             <div class="ppf-head-text">
                 <h3 class="ppf-title" id="ppfFilesTitle">Attachments @unless($correctionMode) <span style="color:#b4232f" aria-hidden="true">*</span>@endunless</h3>
-                <div class="ppf-sub">{{ $correctionMode ? 'Remove the wrong files and upload the corrected ones (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files and supporting documents for Operations. At least one file is required.' }}</div>
+                <div class="ppf-sub">{{ $correctionMode ? 'Remove the wrong files and upload the corrected ones (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files for Operations (PNG / JPG / JPEG). At least one file is required.' }}</div>
             </div>
             <span class="ppf-count {{ $files !== [] ? 'is-ok' : '' }}" role="status">{{ count($files) }} saved</span>
         </div>
@@ -254,12 +286,12 @@
                 <label class="ppf-drop" id="ppfDrop" for="ppfUploadInput">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
                     <strong>Drag and drop files here, or <em>browse</em></strong>
-                    <span>Up to {{ \App\Services\PrintingFileUploadPolicy::MAX_FILES }} files, 350 MB in total. Larger uploads: one ZIP file, up to 6 GB.</span>
-                    <input type="file" id="ppfUploadInput" class="ppf-file-input" multiple>
+                    <span>PNG, JPG or JPEG only. Up to {{ \App\Services\PrintingFileUploadPolicy::MAX_FILES }} files, 350 MB in total. A Print Details image is read automatically.</span>
+                    <input type="file" id="ppfUploadInput" class="ppf-file-input" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
                 </label>
                 <details class="ppf-help">
                     <summary>Supported formats and limits</summary>
-                    <div>The 350 MB total includes files already saved. For more than 350 MB, upload one ZIP file on its own, up to 6 GB.<br>
+                    <div>The 350 MB total includes files already saved. PDF, ZIP, CDR, PSD and other formats are not accepted.<br>
                     {{ strtoupper(implode(', ', \App\Services\PrintingFileUploadPolicy::EXTENSIONS)) }}</div>
                 </details>
                 <div id="ppfUploadNotice" class="mf-notice" role="alert"></div>
@@ -321,45 +353,6 @@
         </div>
     </section>
     @else
-    <section class="ppf-card ppf-printcard" aria-labelledby="ppfPrintTitle">
-        <div class="ppf-head">
-            <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg></span>
-            <div class="ppf-head-text">
-                <h3 class="ppf-title" id="ppfPrintTitle">Printing Details <span style="color:#b4232f" aria-hidden="true">*</span></h3>
-                <div class="ppf-sub">Operations sees these on Incoming Submissions. All four are required to move the ticket to Operations.</div>
-            </div>
-        </div>
-        <div class="ppf-body">
-            <div class="ppf-print-grid">
-                <div>
-                    <label for="ppfPrintType">Print Type</label>
-                    <select id="ppfPrintType" class="premium-select" wire:model="printType" @error('printType') aria-invalid="true" @enderror>
-                        <option value="">Select Print Type</option>
-                        @foreach($printTypes as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    @error('printType')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-                </div>
-                <div>
-                    <label for="ppfPrintMaterial">Material</label>
-                    <input id="ppfPrintMaterial" class="premium-input" type="text" maxlength="120" placeholder="e.g. Backlit Flex" wire:model="printMaterial" @error('printMaterial') aria-invalid="true" @enderror>
-                    @error('printMaterial')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-                </div>
-                <div>
-                    <label for="ppfPrintSqFt">Sq. Ft.</label>
-                    <input id="ppfPrintSqFt" class="premium-input" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 240" wire:model="printSqFt" @error('printSqFt') aria-invalid="true" @enderror>
-                    @error('printSqFt')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-                </div>
-                <div>
-                    <label for="ppfDelivery">Requested Delivery Date &amp; Time</label>
-                    <input id="ppfDelivery" class="premium-input" type="datetime-local" wire:model="requestedDeliveryAt" @error('requestedDeliveryAt') aria-invalid="true" @enderror>
-                    @error('requestedDeliveryAt')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-                </div>
-            </div>
-        </div>
-    </section>
-
     <section class="ppf-card ppf-teamcard" aria-labelledby="ppfTeamTitle">
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
@@ -451,6 +444,60 @@
             <noscript>{{ implode(', ', $teams) }}</noscript>
         </div>
     </section>
+
+    <section class="ppf-card ppf-printcard" aria-labelledby="ppfPrintTitle">
+        <div class="ppf-head">
+            <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg></span>
+            <div class="ppf-head-text">
+                <h3 class="ppf-title" id="ppfPrintTitle">Print Details <span style="color:#b4232f" aria-hidden="true">*</span></h3>
+                <div class="ppf-sub">Upload the Print Details image under Attachments. Print types and square feet are read from it and shown to Operations. At least one row is required to move the ticket to Operations.</div>
+            </div>
+            <span class="ppf-count {{ $detailRows !== [] ? 'is-ok' : '' }}" role="status">{{ count($detailRows) }} artwork(s)@if($detailRows !== []) · {{ number_format($grandTotal, 2) }} sq.ft @endif</span>
+            <button type="button" class="btn btn-secondary ppf-btn" wire:click="addDetailRow">+ Add row</button>
+        </div>
+        <div class="ppf-body">
+            {{-- OCR extraction of the uploaded Print Details image: reviewed and corrected here before submission. --}}
+            <div class="ppf-ocr" data-testid="ppf-ocr">
+                <div id="ppfOcrStatus" class="ppf-ocr-status" role="status" aria-live="polite" wire:ignore></div>
+                @if($ocrMessage !== '')<div class="{{ $ocrFailed ? 'ppf-error' : 'ppf-ocr-ok' }}" role="status" data-testid="ppf-ocr-message">{{ $ocrMessage }}</div>@endif
+                @error('detailRows')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
+                @if($detailRows === [])
+                    <div class="ppf-ocr-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18M3 15h18M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg><b>No artwork rows yet</b><span>Upload the Print Details image under Attachments and the rows appear here.</span></div>
+                @endif
+                @if($detailRows !== [])
+                <div class="ppf-ocr-scroll">
+                    <table class="ppf-ocr-table">
+                        <thead><tr><th>S.No</th><th>File Name</th><th>Print Type</th><th>Width (in)</th><th>Height (in)</th><th>Sq.ft</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach($detailRows as $i => $row)
+                            @php $bad = in_array($i, $badRows, true); @endphp
+                            <tr wire:key="ppf-row-{{ $i }}" class="{{ $bad ? 'is-bad' : ($row['low_confidence'] ? 'is-low' : '') }}" data-testid="ppf-ocr-row">
+                                <td><input class="premium-input" type="text" maxlength="10" aria-label="S.No" wire:model.blur="detailRows.{{ $i }}.sno"></td>
+                                <td><input class="premium-input" type="text" maxlength="250" aria-label="File Name" wire:model.blur="detailRows.{{ $i }}.file_name">@if($row['note'])<small>{{ $row['note'] }}</small>@endif</td>
+                                <td><input class="premium-input" type="text" maxlength="150" aria-label="Print Type" wire:model.blur="detailRows.{{ $i }}.print_type"></td>
+                                <td><input class="premium-input" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="Width in inches" wire:model.blur="detailRows.{{ $i }}.width"></td>
+                                <td><input class="premium-input" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="Height in inches" wire:model.blur="detailRows.{{ $i }}.height"></td>
+                                <td class="ppf-ocr-sq" data-testid="ppf-ocr-sqft">{{ $row['sq_ft'] !== null ? number_format($row['sq_ft'], 2) : '—' }}</td>
+                                <td><button type="button" class="btn btn-danger ppf-btn" wire:click="removeDetailRow({{ $i }})" wire:confirm="Remove this row?">×</button></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                        <tfoot>
+                            @if($sectionTotals->count() > 1)
+                                @foreach($sectionTotals as $name => $t)
+                                    <tr class="ppf-ocr-sec"><td colspan="5">{{ $name }} · {{ $t['count'] }} artwork(s)</td><td>{{ number_format($t['sq_ft'], 2) }}</td><td></td></tr>
+                                @endforeach
+                            @endif
+                            <tr class="ppf-ocr-total"><td colspan="5">Grand total ({{ count($detailRows) }} artwork(s))</td><td data-testid="ppf-ocr-total">{{ number_format($grandTotal, 2) }}</td><td></td></tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div style="margin-top:8px"><button type="button" class="btn btn-secondary ppf-btn" wire:click="clearDetailRows" wire:confirm="Clear the whole table?">Clear table</button></div>
+                @endif
+            </div>
+        </div>
+    </section>
+
     @endif
     </div>
 
@@ -574,7 +621,6 @@
             var rules = @js([
                 'maxFiles' => \App\Services\PrintingFileUploadPolicy::MAX_FILES,
                 'maxCombined' => \App\Services\PrintingFileUploadPolicy::MAX_COMBINED_BYTES,
-                'maxZip' => \App\Services\PrintingFileUploadPolicy::MAX_ZIP_BYTES,
                 'extensions' => \App\Services\PrintingFileUploadPolicy::EXTENSIONS,
                 'blockedMimes' => \App\Services\PrintingFileUploadPolicy::BLOCKED_MIME_TYPES,
             ]);
@@ -582,16 +628,16 @@
                 var ext = function (f) { return (f.name.indexOf('.') < 0 ? '' : f.name.split('.').pop()).toLowerCase(); };
                 for (var i = 0; i < picked.length; i++) {
                     var f = picked[i], e = ext(f);
-                    if (rules.extensions.indexOf(e) < 0) return '"' + f.name + '" is not a supported file type. See the supported types listed above.';
+                    if (rules.extensions.indexOf(e) < 0) return '"' + f.name + '" is not allowed. Only PNG, JPG and JPEG images can be uploaded.';
+                    if (!f.type || ['image/png', 'image/jpeg'].indexOf(f.type.toLowerCase()) < 0) return '"' + f.name + '" is not a PNG or JPEG image (detected ' + (f.type || 'unknown') + ').';
                     if (f.type && rules.blockedMimes.indexOf(f.type.toLowerCase()) >= 0) return '"' + f.name + '" is not a valid file of its type (detected ' + f.type + ').';
                     if (f.size < 1) return '"' + f.name + '" is empty.';
-                    if (e === 'zip' && f.size > rules.maxZip) return '"' + f.name + '" is larger than the 6 GB maximum for a ZIP file.';
-                    if (e !== 'zip' && f.size > rules.maxCombined) return '"' + f.name + '" is larger than 350 MB. Files over 350 MB must be uploaded as one ZIP file (up to 6 GB).';
+                    if (f.size > rules.maxCombined) return '"' + f.name + '" is larger than 350 MB.';
                 }
                 var all = JSON.parse(document.getElementById('ppfSavedFiles').dataset.files).concat(picked);
                 if (all.length > rules.maxFiles) return 'You can attach up to ' + rules.maxFiles + ' files to a handover.';
                 var total = all.reduce(function (sum, x) { return sum + x.size; }, 0);
-                if (total > rules.maxCombined && !(all.length === 1 && ext(all[0]) === 'zip')) return 'Attachments can total up to 350 MB, including files already saved. For more than 350 MB, upload one ZIP file on its own (up to 6 GB).';
+                if (total > rules.maxCombined) return 'Attachments can total up to 350 MB, including files already saved.';
                 return null;
             }
             // Presentation only: dropped files go through the same input and change handler as browsed ones.
@@ -614,6 +660,78 @@
                     row.dataset.ext = name.indexOf('.') < 0 ? 'FILE' : name.split('.').pop().toUpperCase();
                 });
             }).observe(list, { childList: true });
+            // Print Details OCR: runs in the browser (tesseract.js, vendored under /vendor/tesseract), so nothing leaves
+            // the server and no paid API is used. The recognised lines go to Livewire, which parses them and
+            // computes every Sq. Ft. figure itself.
+            (function () {
+                var status = document.getElementById('ppfOcrStatus');
+                if (!status) return; // correction mode has no Print Details table
+                var base = '{{ asset('vendor/tesseract') }}', worker = null, loading = null;
+                function say(t) { status.textContent = t || ''; }
+                function component() {
+                    var root = input.closest('[wire\\:id]');
+                    return root && window.Livewire ? window.Livewire.find(root.getAttribute('wire:id')) : null;
+                }
+                function loadScript() {
+                    if (window.Tesseract) return Promise.resolve();
+                    return new Promise(function (ok, no) {
+                        var s = document.createElement('script');
+                        s.src = base + '/tesseract.min.js'; s.onload = ok; s.onerror = function () { no(new Error('The OCR engine could not be loaded.')); };
+                        document.head.appendChild(s);
+                    });
+                }
+                function getWorker() {
+                    if (!loading) loading = loadScript().then(function () {
+                        return window.Tesseract.createWorker('eng', 1, {
+                            workerPath: base + '/worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false,
+                            logger: function (m) { if (m.status === 'recognizing text') say('Reading image… ' + Math.round(m.progress * 100) + '%'); },
+                        });
+                    }).then(function (w) { worker = w; return w; });
+                    return loading;
+                }
+                // Very large artwork is scaled down (speed); tiny captions are scaled up (accuracy).
+                function prepare(file) {
+                    return createImageBitmap(file).then(function (bmp) {
+                        var long = Math.max(bmp.width, bmp.height), scale = long > 4200 ? 4200 / long : (long < 1800 ? Math.min(2, 1800 / long) : 1);
+                        var c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+                        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+                        return c;
+                    });
+                }
+                // Words are grouped into segments: a gap wider than 3x the text height, or a new "NN - " caption
+                // number, starts a new segment, so side-by-side captions stay separate. Boxes are in scaled pixels.
+                function linesOf(data) {
+                    var out = [];
+                    (data.blocks || []).forEach(function (b) { (b.paragraphs || []).forEach(function (p) { (p.lines || []).forEach(function (l) {
+                        var words = (l.words || []).filter(function (w) { return w.text && w.text.trim() && w.bbox; });
+                        if (!words.length) { if (l.text && l.text.trim()) out.push({ text: l.text, conf: l.confidence }); return; }
+                        var seg = null;
+                        function flush() { if (seg) out.push({ text: seg.t.join(' '), conf: seg.c / seg.t.length, x0: seg.x0, x1: seg.x1, y0: seg.y0, y1: seg.y1 }); seg = null; }
+                        words.forEach(function (w, k) {
+                            var bb = w.bbox, h = Math.max(1, bb.y1 - bb.y0), next = words[k + 1];
+                            var starts = k > 0 && /^\d{1,3}$/.test(w.text) && next && /^[-–—]$/.test(next.text);
+                            if (seg && (bb.x0 - seg.x1 > 3 * h || starts)) flush();
+                            if (!seg) seg = { t: [], c: 0, x0: bb.x0, x1: bb.x1, y0: bb.y0, y1: bb.y1 };
+                            seg.t.push(w.text); seg.c += w.confidence; seg.x1 = Math.max(seg.x1, bb.x1); seg.y0 = Math.min(seg.y0, bb.y0); seg.y1 = Math.max(seg.y1, bb.y1);
+                        });
+                        flush();
+                    }); }); });
+                    if (!out.length && data.text) data.text.split(/\n/).forEach(function (t) { out.push({ text: t, conf: data.confidence }); });
+                    return out;
+                }
+                var queue = Promise.resolve();
+                input.addEventListener('change', function () {
+                    var picked = Array.prototype.slice.call(input.files || []).filter(function (f) { return ['image/png', 'image/jpeg'].indexOf((f.type || '').toLowerCase()) >= 0; });
+                    picked.forEach(function (file) {
+                        queue = queue.then(function () {
+                            say('Preparing "' + file.name + '" for reading…');
+                            return getWorker().then(function (w) { return prepare(file).then(function (c) { return w.recognize(c, {}, { blocks: true, text: true }); }); })
+                                .then(function (res) { say(''); var c = component(); if (c) return c.call('ingestOcr', file.name, linesOf(res.data)); })
+                                .catch(function (err) { say(''); var c = component(); if (c) c.call('reportOcrFailure', file.name, (err && err.message) || 'The image could not be processed.'); });
+                        });
+                    });
+                });
+            })();
             AdinnMultiFileUpload.init({
                 input: input,
                 list: document.getElementById('ppfUploadList'),
