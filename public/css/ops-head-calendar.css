@@ -611,3 +611,107 @@ body.cal-leaving .ops-cal-fab{transform:scale(1.25);box-shadow:0 0 0 14px rgba(1
 .gcal-ctl-go{border:0;background:#374151;color:#fff}
 .gcal-ctl-go.is-abort{background:#C62828}
 .gcal-ctl-go:disabled{opacity:.5;cursor:not-allowed}
+
+/* Detail opened from the table: replaces it, sliding in from the right; back arrow returns to the table */
+.gcal-head .gcal-pop.is-stacked{inset:0;left:0;top:0;margin:auto;transform:none;width:min(1240px,calc(100vw - 48px));height:min(720px,calc(100vh - 48px));max-height:none;z-index:175;animation:none;background:transparent;box-shadow:none;overflow-x:hidden}
+.gcal-head .gcal-pop.is-stacked>div{background:#fff;min-height:100%;border-radius:18px;box-shadow:0 30px 80px rgba(42,18,20,.35);animation:gcalSlideIn .3s cubic-bezier(.2,.8,.2,1)}
+.gcal-pop-bk{margin-right:8px}.gcal-pop-bk svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes gcalSlideIn{from{opacity:0;transform:translateX(60px)}to{opacity:1;transform:none}}
+.gcal-head .gcal-pop.is-stacked.is-out>div{animation:gcalSlideOut .28s cubic-bezier(.4,0,.8,.4) forwards}
+@keyframes gcalSlideOut{to{opacity:0;transform:translateX(60px)}}
+
+/* Slim, themed scrollbars for every scrolling area of the calendar (table popup, job popup, drawer, dropdowns) */
+.gcal-head,.gcal-head *,.gcal-list,.gcal-list *,.gcal-pop,.gcal-pop *{scrollbar-width:thin;scrollbar-color:#E3B4B4 transparent}
+.gcal-head ::-webkit-scrollbar,.gcal-list ::-webkit-scrollbar,.gcal-pop::-webkit-scrollbar,.gcal-list::-webkit-scrollbar{width:10px;height:10px}
+.gcal-head ::-webkit-scrollbar-track,.gcal-list ::-webkit-scrollbar-track,.gcal-pop::-webkit-scrollbar-track{background:transparent;margin:6px 0}
+.gcal-head ::-webkit-scrollbar-thumb,.gcal-list ::-webkit-scrollbar-thumb,.gcal-pop::-webkit-scrollbar-thumb{background:#E3B4B4;border:3px solid #fff;border-radius:999px;min-height:40px;transition:background .2s}
+.gcal-head ::-webkit-scrollbar-thumb:hover,.gcal-list ::-webkit-scrollbar-thumb:hover,.gcal-pop::-webkit-scrollbar-thumb:hover{background:#C62828}
+.gcal-head ::-webkit-scrollbar-corner,.gcal-list ::-webkit-scrollbar-corner{background:transparent}
+.gcal-list-body{scroll-behavior:smooth;scrollbar-gutter:stable}
+.gcal-list-body thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 #F0D2D2}
+.gcal-list-body tbody tr{transition:background .15s}
+.gcal-list-body tbody tr:hover{background:#FFF4F4;cursor:pointer}
+
+/* Timeline: completed steps are green; the latest (current) step keeps the red highlight */
+.gcal-head .gcal-steps li.gcal-step:not(.is-latest)::before{background:#E8F5E9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232E7D32' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/13px no-repeat;border-color:#2E7D32;box-shadow:0 0 0 4px #E8F5E9}
+.gcal-head .gcal-steps li.gcal-step:not(.is-latest) .gcal-step-top time{color:#2E7D32}
+.gcal-head .gcal-steps li.gcal-step:not(:last-child):not(:has(+ .is-latest))::after{background:#A5D6A7}
+.gcal-head .gcal-steps li.gcal-step:not(.is-latest) .gcal-step-by i{background:#E8F5E9;color:#2E7D32}
+.gcal-head .gcal-steps li.gcal-step:not(.is-latest) .gcal-step-note{background:#F6FBF6;border-color:#CDE8CF}
+
+/* Latest / in-progress step: blue #247AFD */
+.gcal-head .gcal-steps li.gcal-step.is-latest::before{background-color:#247AFD;border-color:#247AFD;animation-name:gcalPulseBlue}
+@keyframes gcalPulseBlue{
+    0%{box-shadow:0 0 0 4px #E3EEFF,0 0 0 4px rgba(36,122,253,.55),0 0 10px 2px rgba(36,122,253,.55)}
+    70%{box-shadow:0 0 0 4px #E3EEFF,0 0 0 15px rgba(36,122,253,0),0 0 16px 4px rgba(36,122,253,.35)}
+    100%{box-shadow:0 0 0 4px #E3EEFF,0 0 0 15px rgba(36,122,253,0),0 0 10px 2px rgba(36,122,253,.55)}
+}
+.gcal-head .gcal-step.is-latest .gcal-step-top b{color:#247AFD;animation-name:gcalGlowBlue}
+@keyframes gcalGlowBlue{0%,100%{text-shadow:0 0 6px rgba(36,122,253,.15)}50%{text-shadow:0 0 16px rgba(36,122,253,.5)}}
+.gcal-head .gcal-step.is-latest .gcal-step-top b::after{background:#247AFD;animation-name:gcalBadgeBlue}
+@keyframes gcalBadgeBlue{0%,100%{box-shadow:0 0 0 0 rgba(36,122,253,.45)}50%{box-shadow:0 0 10px 2px rgba(36,122,253,.45)}}
+.gcal-head .gcal-steps li.gcal-step.is-latest .gcal-step-top time{color:#247AFD}
+.gcal-head .gcal-step.is-latest .gcal-step-by i{background:#E3EEFF;color:#247AFD}
+.gcal-head .gcal-step.is-latest .gcal-step-note{border-color:#BBD5FF;background:#F3F8FF;box-shadow:0 0 14px rgba(36,122,253,.12)}
+.gcal-head .gcal-steps li.gcal-step:has(+ .is-latest)::after{background:linear-gradient(90deg,#A5D6A7 0%,#247AFD 55%,#A5D6A7 100%);background-size:200% 100%}
+@media (max-width:900px){.gcal-head .gcal-steps li.gcal-step:has(+ .is-latest)::after{background:linear-gradient(180deg,#A5D6A7 0%,#247AFD 55%,#A5D6A7 100%);background-size:100% 200%}}
+@media (prefers-reduced-motion:reduce){.gcal-head .gcal-steps li.gcal-step.is-latest::before{box-shadow:0 0 0 4px #E3EEFF,0 0 12px 3px rgba(36,122,253,.5)}}
+
+/* Calendar job cards: softer, friendlier chips (white card, status dot, tinted ID tag) */
+.gcal-head .gcal-cell .gcal-row{position:relative;padding:4px 9px 4px 20px;border:1px solid #F0E4E4;border-left:1px solid #F0E4E4;border-radius:9px;background:#fff;box-shadow:0 1px 2px rgba(70,20,20,.06);column-gap:8px}
+.gcal-head .gcal-cell .gcal-row::before{content:"";position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 16%,transparent)}
+.gcal-head .gcal-cell .gcal-row b{padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--c) 11%,#fff);font-size:10.5px;font-weight:700;letter-spacing:.03em}
+.gcal-head .gcal-cell .gcal-row span{font-size:12px;font-weight:500;color:#3a2e2e}
+.gcal-head .gcal-cell .gcal-row:hover,.gcal-head .gcal-cell .gcal-row:focus-visible{background:#fff;transform:translateY(-1px);border-color:color-mix(in srgb,var(--c) 35%,#F0E4E4);box-shadow:0 5px 14px color-mix(in srgb,var(--c) 22%,transparent)}
+.gcal-head .gcal-rows{gap:5px}
+.gcal-head .gcal-more{font-weight:600;border-radius:999px}
+
+/* Top status cards: clean tiles with a tinted corner, status chip and a bottom accent that grows on hover */
+.gcal-head .gcal-card{overflow:hidden;padding:14px 18px;border-radius:16px;border:1px solid #F0E4E4;background:linear-gradient(160deg,#fff 55%,color-mix(in srgb,var(--c) 7%,#fff));box-shadow:0 1px 3px rgba(70,20,20,.06);transition:transform .18s,box-shadow .18s,border-color .18s}
+.gcal-head .gcal-card::before{left:18px;right:auto;top:auto;bottom:0;width:26px;height:3px;border-radius:3px 3px 0 0;transition:width .25s}
+.gcal-head .gcal-card:hover::before,.gcal-head .gcal-card.is-on::before{width:calc(100% - 36px)}
+.gcal-head .gcal-card::after{right:-26px;top:-26px;width:90px;height:90px;background:color-mix(in srgb,var(--c) 12%,transparent)}
+.gcal-head .gcal-card-top{gap:8px;font-size:12.5px;font-weight:600;color:#6b5b5b}
+.gcal-head .gcal-card .gcal-dot{width:8px;height:8px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.gcal-head .gcal-card strong{font-size:34px;font-weight:700}
+.gcal-head .gcal-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px color-mix(in srgb,var(--c) 20%,transparent)}
+.gcal-head .gcal-card.is-on{border-color:color-mix(in srgb,var(--c) 55%,#fff);background:linear-gradient(160deg,#fff 30%,color-mix(in srgb,var(--c) 13%,#fff));box-shadow:0 8px 20px color-mix(in srgb,var(--c) 22%,transparent)}
+
+/* Calendar grid: softer frame, calmer header, weekend shading, clearer today / selected day */
+.gcal-head .gcal-month{border:1px solid #F0E4E4;border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(70,20,20,.07);background:#fff}
+.gcal-head .gcal-dow{padding:12px 14px;font-size:11.5px;font-weight:700;letter-spacing:.12em;background:linear-gradient(180deg,#C62828,#B52222);border-right-color:rgba(255,255,255,.14)}
+.gcal-head .gcal-dow:nth-child(7n),.gcal-head .gcal-dow:nth-child(7n+1){background:linear-gradient(180deg,#A81F1F,#981B1B)}
+.gcal-head .gcal-cell{padding:8px 8px 6px;border-color:#F5ECEC;transition:background .15s,box-shadow .15s}
+.gcal-head .gcal-cell:nth-child(7n),.gcal-head .gcal-cell:nth-child(7n+1){background:#FFFBFB}
+.gcal-head .gcal-cell:hover{background:#FFF6F6}
+.gcal-head .gcal-cell.is-out{background:#FDFAFA}
+.gcal-head .gcal-daynum{font-size:13px;font-weight:600;color:#5a4a4a;min-width:28px;height:28px;display:inline-grid;place-items:center;border-radius:999px;transition:background .15s,color .15s}
+.gcal-head .gcal-cell:hover .gcal-daynum{background:#FBE9E9;color:#C62828}
+.gcal-head .gcal-cell.is-today{background:linear-gradient(180deg,#FFF1F1,#fff 60%)}
+.gcal-head .gcal-cell.is-today .gcal-daynum{background:#C62828;color:#fff;box-shadow:0 3px 10px rgba(198,40,40,.4)}
+.gcal-head .gcal-cell.is-sel{background:#FFF4F4;box-shadow:inset 0 0 0 2px #C62828;border-radius:4px}
+
+/* Week view: seven separate day cards (Sunday first), date badge + job count in the header, same chip style as the month grid */
+@media (min-width:901px){
+.gcal-head .gcal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;border:0;background:transparent;box-shadow:none;border-radius:0}
+}
+.gcal-head .gcal-col{border:1px solid #F0E4E4;border-radius:18px;background:#fff;box-shadow:0 4px 16px rgba(70,20,20,.06);overflow:hidden;transition:box-shadow .18s,transform .18s}
+.gcal-head .gcal-col:hover{box-shadow:0 10px 26px rgba(198,40,40,.13);transform:translateY(-2px)}
+.gcal-head .gcal-col h2{display:grid;grid-template-columns:1fr auto;grid-template-areas:"dow n" "num n";align-items:center;gap:0 8px;padding:14px 16px 12px;border-bottom:1px solid #F5ECEC;background:linear-gradient(180deg,#FFF7F7,#fff);font-size:11px;font-weight:700;letter-spacing:.12em;color:#9a7f7f}
+.gcal-head .gcal-col h2 span{grid-area:dow}
+.gcal-head .gcal-col h2 b{grid-area:num;display:flex;align-items:baseline;gap:5px;font-size:28px;font-weight:700;color:#2a1214;letter-spacing:-.02em}
+.gcal-head .gcal-col h2 b small{font-size:12px;font-weight:600;letter-spacing:.04em;color:#9a7f7f;text-transform:uppercase}
+.gcal-head .gcal-col-n{grid-area:n;display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:999px;background:#FBE9E9;color:#C62828;font-style:normal;font-size:12.5px;font-weight:700;letter-spacing:0}
+.gcal-head .gcal-col:has(.gcal-none) .gcal-col-n{background:#F4F1F1;color:#b3a3a3}
+.gcal-head .gcal-col.is-today{border-color:#C62828;box-shadow:0 8px 24px rgba(198,40,40,.2)}
+.gcal-head .gcal-col.is-today h2{background:linear-gradient(180deg,#C62828,#B52222);color:rgba(255,255,255,.85);border-bottom:0}
+.gcal-head .gcal-col.is-today h2 b{display:flex;padding:0;background:none;color:#fff;align-self:auto}
+.gcal-head .gcal-col.is-today h2 b small{color:rgba(255,255,255,.8)}
+.gcal-head .gcal-col.is-today .gcal-col-n{background:#fff;color:#C62828}
+.gcal-head .gcal-col-pick.is-sel{box-shadow:inset 0 -3px 0 #C62828}
+.gcal-head .gcal-col .gcal-tags{gap:7px;padding:10px}
+.gcal-head .gcal-tag{position:relative;padding:8px 10px 8px 24px;border:1px solid #F0E4E4;border-left:1px solid #F0E4E4;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(70,20,20,.06)}
+.gcal-head .gcal-tag::before{content:"";position:absolute;left:9px;top:14px;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 16%,transparent)}
+.gcal-head .gcal-tag b{align-self:flex-start;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--c) 11%,#fff);color:var(--c);font-size:10.5px;font-weight:700}
+.gcal-head .gcal-tag:hover{border-color:color-mix(in srgb,var(--c) 35%,#F0E4E4);box-shadow:0 5px 14px color-mix(in srgb,var(--c) 22%,transparent)}
+.gcal-head .gcal-none{padding:18px 0;text-align:center;font-size:12px;color:#c9b8b8}

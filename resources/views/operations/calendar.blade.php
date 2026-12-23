@@ -150,9 +150,9 @@
                 <div class="gcal-col {{ $d->isSameDay($today) ? 'is-today' : '' }}" data-date="{{ $d->format('Y-m-d') }}">
                     @if($headView ?? false)
                         {{-- Operations Head: click the day to list its jobs in the side panel. --}}
-                        <h2 class="gcal-col-pick" role="button" tabindex="0" @click="pick('{{ $d->format('Y-m-d') }}')" @keydown.enter="pick('{{ $d->format('Y-m-d') }}')" :class="day === '{{ $d->format('Y-m-d') }}' && panel && 'is-sel'" data-testid="cal-pick-day"><span>{{ $d->format('l') }}</span><b>{{ $d->format('j M') }}</b></h2>
+                        <h2 class="gcal-col-pick" role="button" tabindex="0" @click="pick('{{ $d->format('Y-m-d') }}')" @keydown.enter="pick('{{ $d->format('Y-m-d') }}')" :class="day === '{{ $d->format('Y-m-d') }}' && panel && 'is-sel'" data-testid="cal-pick-day"><span>{{ $d->format('l') }}</span><b>{{ $d->format('j') }}<small>{{ $d->format('M') }}</small></b><em class="gcal-col-n">{{ $list->count() }}</em></h2>
                     @else
-                    <h2><span>{{ $d->format('l') }}</span><b>{{ $d->format('j M') }}</b></h2>
+                    <h2><span>{{ $d->format('l') }}</span><b>{{ $d->format('j') }}<small>{{ $d->format('M') }}</small></b><em class="gcal-col-n">{{ $list->count() }}</em></h2>
                     @endif
                     <div class="gcal-tags">
                         @forelse($list as $ev)
@@ -168,7 +168,7 @@
         <div class="gcal-body">
             <section class="gcal-main" aria-label="{{ $title }}" data-testid="cal-grid">
                 <div class="gcal-month" style="--weeks: {{ intdiv(count($days), 7) }}">
-                    @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $w)<div class="gcal-dow">{{ $w }}</div>@endforeach
+                    @foreach(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $w)<div class="gcal-dow">{{ $w }}</div>@endforeach
                     @foreach($days as $d)
                         @php $list = $events->get($d->format('Y-m-d'), collect()); @endphp
                         <div class="gcal-cell {{ ($range ?? null) ? (($d->lt($range[0]) || $d->gt($range[1])) ? 'is-out' : '') : ($d->month !== $date->month ? 'is-out' : '') }} {{ $d->isSameDay($today) ? 'is-today' : '' }}" :class="day === '{{ $d->format('Y-m-d') }}' && 'is-sel'" data-date="{{ $d->format('Y-m-d') }}" @click="pick('{{ $d->format('Y-m-d') }}')">
@@ -261,12 +261,13 @@
     @endif
 
     {{-- Job overview. --}}
-    <div class="gcal-pop-back" x-show="ev" x-cloak @click="close()"></div>
-    <div class="gcal-pop" x-show="ev" x-cloak :data-open="!! ev" role="dialog" aria-modal="true" aria-labelledby="gcalPopTitle" data-testid="cal-popup">
+    <div class="gcal-pop-back" x-show="ev && !list" x-cloak @click="close()"></div>
+    <div class="gcal-pop" :class="{ 'is-stacked': list, 'is-out': out }" x-show="ev" x-cloak :data-open="!! ev" role="dialog" aria-modal="true" aria-labelledby="gcalPopTitle" data-testid="cal-popup">
         <template x-if="ev">
             <div>
                 <header class="gcal-pop-head">
-                    <div><h2 id="gcalPopTitle" x-text="ev.task_name"></h2><p x-text="ev.task_id"></p></div>
+                    <button type="button" class="gcal-pop-x gcal-pop-bk" x-show="list" @click="back()" aria-label="Back to table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+                    <div style="flex:1"><h2 id="gcalPopTitle" x-text="ev.task_name"></h2><p x-text="ev.task_id"></p></div>
                     <button type="button" class="gcal-pop-x" @click="close()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
                 </header>
                 <p class="gcal-pop-status"><span class="gcal-status" :class="'gcal-t-' + ev.tone" x-text="ev.status"></span><span class="gcal-late" x-show="ev.overdue">Overdue</span></p>
@@ -355,7 +356,7 @@
     }
     function opsCalendar(head = false) {
         return {
-            ev: null, jobs: {}, head, panel: false, filters: false, ctl: { mode: '', reason: '', busy: false, error: '' }, sq: '', hits: 0, list: null, lf: {q:'',vertical:'',machine:''}, day: head ? null : (window.opsCalendarDay || @js($selected)),
+            ev: null, out: false, jobs: {}, head, panel: false, filters: false, ctl: { mode: '', reason: '', busy: false, error: '' }, sq: '', hits: 0, list: null, lf: {q:'',vertical:'',machine:''}, day: head ? null : (window.opsCalendarDay || @js($selected)),
             init() {
                 this.startLive();
                 if (head) {
@@ -477,7 +478,8 @@
             listLabel() { const j = Object.values(this.jobs).find((x) => x.key === this.list); return j ? j.status : ({yet_to_print:'Yet to Print',printed:'Printed',collected:'Collected',in_review:'In Review',on_hold:'On Hold',aborted:'Aborted'})[this.list] || ''; },
             listTone() { const j = Object.values(this.jobs).find((x) => x.key === this.list); return j ? j.tone : ''; },
             fmt(d) { return d ? new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; },
-            close() { if (this.ev) this.ev = null; else if (this.sq) { this.sq = ''; this.mark(); } else if (this.list) this.list = null; else if (this.panel) this.panel = false; else this.filters = false; },
+            back() { if (this.out) return; this.out = true; setTimeout(() => { this.ev = null; this.out = false; }, 280); },
+            close() { if (this.ev) { if (this.list) this.back(); else this.ev = null; } else if (this.sq) { this.sq = ''; this.mark(); } else if (this.list) this.list = null; else if (this.panel) this.panel = false; else this.filters = false; },
         };
     }
 </script>

@@ -50,16 +50,16 @@ class OperationsCalendarService
         $month = $view === 'month';
 
         // The selected week, Monday to Sunday; Month: the whole weeks of that month.
-        $from = ($month ? $day->startOfMonth() : $day)->startOfWeek(CarbonImmutable::MONDAY);
-        $to = ($month ? $day->endOfMonth() : $day)->endOfWeek(CarbonImmutable::SUNDAY);
+        $from = ($month ? $day->startOfMonth() : $day)->startOfWeek(CarbonImmutable::SUNDAY); // weeks run Sunday to Saturday
+        $to = ($month ? $day->endOfMonth() : $day)->endOfWeek(CarbonImmutable::SATURDAY);
 
         $range = $rich ? $range : null;
         if ($range) { // Operations Head custom range: whole weeks around it, jobs only inside it
             $view = 'month';
             $day = $range[0];
             $month = true;
-            $from = $range[0]->startOfWeek(CarbonImmutable::MONDAY);
-            $to = $range[1]->endOfWeek(CarbonImmutable::SUNDAY);
+            $from = $range[0]->startOfWeek(CarbonImmutable::SUNDAY);
+            $to = $range[1]->endOfWeek(CarbonImmutable::SATURDAY);
         }
 
         $days = [];
