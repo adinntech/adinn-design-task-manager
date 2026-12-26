@@ -58,7 +58,7 @@ class UserController extends Controller
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
             'employee_code' => ['required', 'string', 'max:100', 'unique:users,employee_code'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['admin', 'bd', 'designer', 'designer_head'])],
+            'role' => ['required', Rule::in(\App\Models\User::ROLES)],
             'role_name' => ['required', 'string', 'max:255'],
             'phone_number' => ['required', 'regex:'.self::PHONE_REGEX, 'unique:users,phone_number'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -122,6 +122,9 @@ class UserController extends Controller
             // the other's stored value.
             'bd_experienced_verticals' => ['nullable', 'array'],
             'bd_experienced_verticals.*' => [Rule::in(array_keys(BdTaskController::VERTICALS))],
+            // Operations: exactly one vertical whose jobs the user reviews (required for Operations).
+            // A scalar rule, so an array (multiple verticals) fails validation on the backend too.
+            'operation_vertical' => ['nullable', 'required_if:role,operations', 'string', Rule::in(array_keys(User::OPERATION_VERTICALS))],
         ]);
     }
 
@@ -132,6 +135,17 @@ class UserController extends Controller
      * stale profile values rather than leaving them orphaned.
      */
     private function designerProfileData(array $data): array
+    {
+        // The Operation Vertical is kept only for the Operations role. It is stored in the existing
+        // JSON column as a one-element list, which the vertical-visibility code already reads.
+        $operations = ['operation_verticals' => ($data['role'] ?? null) === 'operations' && ! empty($data['operation_vertical'])
+            ? [$data['operation_vertical']]
+            : null];
+
+        return $this->roleProfileData($data) + $operations;
+    }
+
+    private function roleProfileData(array $data): array
     {
         $normalizer = app(DesignerProfileService::class);
         $role = $data['role'] ?? null;
@@ -160,6 +174,7 @@ class UserController extends Controller
     private function duplicateMessages(): array
     {
         return [
+            'operation_vertical.required_if' => 'Select a Vertical for an Operations user.',
             'username.unique' => 'Username already exists.',
             'email.unique' => 'Email already exists.',
             'employee_code.unique' => 'Employee Code already exists.',
@@ -193,7 +208,7 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
-            'role' => ['required', Rule::in(['admin', 'bd', 'designer', 'designer_head'])],
+            'role' => ['required', Rule::in(\App\Models\User::ROLES)],
             'role_name' => ['required', 'string', 'max:255'],
             'phone_number' => [
                 'required', 'regex:'.self::PHONE_REGEX,

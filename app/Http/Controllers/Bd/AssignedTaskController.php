@@ -29,6 +29,11 @@ use Illuminate\View\View;
 
 class AssignedTaskController extends Controller
 {
+    /** BD's optional rework voice note: 10 MB, the audio formats browsers record or phones save. */
+    public const REWORK_VOICE_MAX_KB = 10240;
+
+    public const REWORK_VOICE_MIMES = 'webm,weba,ogg,oga,opus,mp3,mpga,m4a,mp4,aac,wav';
+
     public function index(Request $request): View
     {
         abort_unless($request->user()?->role === 'bd', 403);
@@ -159,10 +164,10 @@ class AssignedTaskController extends Controller
             'task' => $task,
             // Additive merge for display only — pending_bd_approval/bd_rejected are
             // deliberately kept out of DesignTaskStatusService::STATUSES itself.
-            'statuses' => DesignTaskStatusService::STATUSES + [
+            'statuses' => DesignTaskStatusService::STATUSES + DesignTask::HANDOVER_STAGE_LABELS + [
                 'pending_bd_approval' => 'Waiting for Confirmation',
                 'bd_rejected' => 'Rejected by BD',
-            ],
+            ] + DesignTask::INHOUSE_STATUS_LABELS,
             'comments' => $comments,
             'generalComments' => $generalComments,
             'clarificationComments' => $clarificationComments,
@@ -196,14 +201,20 @@ class AssignedTaskController extends Controller
 
         $data = $request->validate([
             'number_of_creatives' => ['required', 'integer', 'min:1', 'max:'.$task->total_creatives],
-            'comment' => ['required', 'string', 'max:10000'],
+            // A voice note may stand in for the typed comments, so the comment is required only without one.
+            'comment' => ['required_without:voice_note', 'nullable', 'string', 'max:10000'],
             'attachment' => ['nullable', 'file', 'mimes:zip', 'max:'.(6 * 1024 * 1024)], // 6 GB
+            'voice_note' => ['nullable', 'file', 'max:'.self::REWORK_VOICE_MAX_KB, 'mimes:'.self::REWORK_VOICE_MIMES],
         ], [
             'number_of_creatives.required' => 'Enter the number of creatives requiring rework.',
             'number_of_creatives.max' => 'Rework creatives cannot exceed the total number of creatives.',
-            'comment.required' => 'Enter the rework comments.',
+            'comment.required_without' => 'Enter the rework comments or record a voice note.',
             'attachment.mimes' => 'Rework attachment accepts ZIP files only.',
+            'voice_note.mimes' => 'The voice note must be an audio file (MP3, M4A, WAV, OGG or WEBM).',
+            'voice_note.max' => 'The voice note may not be larger than 10 MB.',
         ]);
+
+        $data['comment'] = trim((string) ($data['comment'] ?? '')) !== '' ? trim((string) $data['comment']) : 'Voice note attached.';
 
         DB::transaction(function () use ($request, $task, $data) {
             $lockedTask = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
@@ -251,12 +262,39 @@ class AssignedTaskController extends Controller
                 ]);
             }
 
-            DesignTaskComment::create([
+            $reworkComment = DesignTaskComment::create([
                 'design_task_id' => $lockedTask->id,
                 'user_id' => $request->user()->id,
                 'status_at_comment' => $lockedTask->status,
                 'comment' => 'Rework requested for '.(int) $data['number_of_creatives'].' creative(s).'."\n".trim($data['comment']),
             ]);
+
+            // BD's voice note travels with the rework comment as an attachment (no extra table): the
+            // "__rework-voice-{review id}__" file name lets the Designer's rework panel find it again.
+            if ($request->hasFile('voice_note')) {
+                $voice = $request->file('voice_note');
+                $extension = strtolower($voice->guessExtension() ?: $voice->getClientOriginalExtension() ?: 'webm');
+                $directory = implode('/', [
+                    trim((string) env('DO_SPACES_ROOT', 'design_task_manager'), '/'),
+                    now()->format('Y'),
+                    $lockedTask->vertical,
+                    $lockedTask->task_id.'_'.Str::slug($lockedTask->task_name),
+                    Str::slug($lockedTask->task_nature),
+                    'rework-request',
+                    'review-'.$review->id,
+                ]);
+                $fileName = $lockedTask->task_id.'__rework-voice-'.$review->id.'__'.now()->format('Ymd-His-v').'.'.$extension;
+                $path = $voice->storePubliclyAs($directory, $fileName, 'spaces');
+
+                DesignTaskCommentAttachment::create([
+                    'design_task_comment_id' => $reworkComment->id,
+                    'disk' => 'spaces',
+                    'path' => $path,
+                    'original_name' => 'Rework voice note.'.$extension,
+                    'mime_type' => $voice->getMimeType() ?: 'audio/'.$extension,
+                    'size' => $voice->getSize(),
+                ]);
+            }
 
             $fromStatus = $lockedTask->status;
             $lockedTask->update(['status' => 'rework']);
@@ -305,7 +343,7 @@ class AssignedTaskController extends Controller
             'meeting_deadline' => ['required', 'numeric', $halfStarRule],
             'client_satisfaction' => ['required', 'numeric', $halfStarRule],
             'rating_comment' => ['nullable', 'string', 'max:10000'],
-            'completion_type' => ['required', 'in:completed,prepare_printing_file'],
+            'completion_type' => ['required', 'in:completed,operations,prepare_printing_file'],
         ], [
             'designer_attitude.required' => $missingRatingMessage,
             'design_satisfaction.required' => $missingRatingMessage,
@@ -315,7 +353,10 @@ class AssignedTaskController extends Controller
             'completion_type.required' => 'Choose Move to Completed or Move to Prepare Printing File.',
         ]);
 
-        $targetStatus = $data['completion_type'] === 'prepare_printing_file' ? 'prepare_printing_file' : 'completed';
+        // BD never hands over to Operations directly: both values enter Prepare Printing File
+        // ('operations' is still accepted so a page or client from before this change keeps working).
+        $toPrintingFile = in_array($data['completion_type'], ['operations', 'prepare_printing_file'], true);
+        $targetStatus = $toPrintingFile ? DesignTask::STATUS_PREPARE_PRINTING_FILE : 'completed';
 
         // Snap the average to the nearest 0.5 so the stored overall rating is always
         // a valid half-star value (0.5, 1, 1.5 ... 5) — averaging five independently
@@ -334,7 +375,7 @@ class AssignedTaskController extends Controller
                 ->withInput();
         }
 
-        DB::transaction(function () use ($request, $task, $data, $overall, $targetStatus) {
+        DB::transaction(function () use ($request, $task, $data, $overall, $targetStatus, $toPrintingFile) {
             $lockedTask = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
             if ($lockedTask->status !== 'waiting_confirmation') {
@@ -372,15 +413,15 @@ class AssignedTaskController extends Controller
                 'from_status' => $fromStatus,
                 'to_status' => $targetStatus,
                 'changed_by' => $request->user()->id,
-                'change_source' => $targetStatus === 'completed' ? 'bd_completion_rating' : 'bd_prepare_printing_file',
-                'note' => $targetStatus === 'completed'
-                    ? 'Task completed by BD with an overall rating of '.number_format($overall, 2).' / 5.'
-                    : 'Task moved to Prepare Printing File by BD with an overall rating of '.number_format($overall, 2).' / 5. Reassigned to the Designer for printing file preparation.',
+                'change_source' => $toPrintingFile ? 'bd_move_to_prepare_printing_file' : 'bd_completion_rating',
+                'note' => $toPrintingFile
+                    ? 'Task moved to Prepare Printing File by BD with an overall rating of '.number_format($overall, 2).' / 5.'
+                    : 'Task completed by BD with an overall rating of '.number_format($overall, 2).' / 5.',
             ]);
         });
 
-        if ($targetStatus === 'prepare_printing_file') {
-            app(TaskNotificationService::class)->preparePrintingFile($task->fresh(), $request->user());
+        if ($toPrintingFile) {
+            app(TaskNotificationService::class)->movedToPreparePrintingFile($task->fresh(), $request->user());
 
             return redirect()
                 ->route('bd.tasks.show', ['task' => $task, 'tab' => 'eod'])

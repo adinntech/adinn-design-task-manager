@@ -62,7 +62,7 @@ class TaskConfirmationActions extends Component
 
         app(TaskNotificationService::class)->bdApprovalDecided($task, 'approved', Auth::user(), $comment);
 
-        session()->flash('success', 'Task confirmed and moved to New Assignments.');
+        session()->flash('success', $task->status === DesignTask::STATUS_PENDING_HEAD_APPROVAL ? 'Task confirmed and sent to the Designer Head for approval.' : 'Task confirmed and moved to New Assignments.');
 
         return redirect()->route('bd.tasks.show', $task);
     }

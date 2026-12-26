@@ -13,6 +13,7 @@
  *   onChange   - function (idsCsv, busy, items) called whenever the upload state changes
  *   resetEvent - window event that clears the list (default 'eod-updated')
  *   wireProp   - may be omitted when there is no Livewire component to write to
+ *   validate   - function (files) -> error message or null; replaces the built-in size/type/count rules
  */
 (function () {
     'use strict';
@@ -30,6 +31,8 @@
 
     function init(o) {
         // o: { input, list, notice, purpose, taskId, wireProp, urls, submitBtn }
+        if (!o || !o.input || o.input.__mfReady) return; // set up once per file box
+        o.input.__mfReady = true;
         var items = [];
         var running = false;
 
@@ -144,7 +147,13 @@
             var singleZip = count === 1 && isZip(picked[0]);
             var maxFiles = o.maxFiles || 20;
 
-            if (o.hardLimit) {
+            if (o.validate) {
+                var problem = o.validate(items.map(function (i) { return i.file; }).concat(picked));
+                if (problem) {
+                    notify(problem);
+                    return;
+                }
+            } else if (o.hardLimit) {
                 if (combined > LIMIT) {
                     notify('These files total ' + formatBytes(combined) + '. Attachments can total up to 350 MB.');
                     return;
@@ -159,7 +168,7 @@
                     return;
                 }
             }
-            if (count > maxFiles) {
+            if (!o.validate && count > maxFiles) {
                 notify('You can add up to ' + maxFiles + ' files.');
                 return;
             }

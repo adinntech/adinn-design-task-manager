@@ -8,7 +8,7 @@
  * MOBILE_APP_ROLES=bd,designer,designer_head,admin (then `php artisan config:clear`).
  */
 return [
-    'allowed_roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('MOBILE_APP_ROLES', 'bd,designer'))))),
+    'allowed_roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('MOBILE_APP_ROLES', 'bd,designer,operations'))))),
 
     'blocked_message' => 'Admin and Designer Head accounts cannot use the mobile app. Please use the website instead.',
 ];

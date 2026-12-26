@@ -297,6 +297,26 @@ class _ServerDialogState extends ConsumerState<ServerDialog> {
             ),
           ),
           const SizedBox(height: 8),
+          // The development computer's known addresses (one per network), one tap each.
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final (i, url) in AppConfig.devServers.indexed)
+                ActionChip(
+                  key: Key('server-preset-$i'),
+                  label: Text(Uri.parse(url).host),
+                  onPressed: () {
+                    _controller.text = url;
+                    setState(() {
+                      _error = null;
+                      _ok = null;
+                    });
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
           if (_checking) const LinearProgressIndicator(),
           if (_error != null)
             Text(

@@ -17,7 +17,6 @@
         'in_progress' => '#eb6834',
         'waiting_confirmation' => '#4a3aa7',
         'rework' => '#e34948',
-        'prepare_printing_file' => '#00a3bf',
         'completed' => '#008300',
         'swap_tasks' => '#b07cf0',
     ];

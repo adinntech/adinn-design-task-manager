@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submission Details &amp; Creative Review · ADINN Operations (Mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#171717;--red:#E53935;--red-d:#c62828;--bg:#F5F5F5;--card:#fff;--text:#333;--muted:#757575;--green:#2E7D32;--amber:#F59E0B;--line:#E5E5E5}
+*{box-sizing:border-box}body{margin:0;font-family:Poppins,system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:13px}
+button,input,textarea,select{font:inherit}a{color:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+/* Shell (same structure as the ADINN layout) */
+.side{position:fixed;inset:0 auto 0 0;width:252px;background:#171717;color:#fff;display:flex;flex-direction:column;z-index:50;transition:transform .2s}
+.side-logo{background:#fff;margin:6px 18px 0;border-radius:8px;padding:6px 10px;display:flex;justify-content:center}.side-logo img{height:64px}
+.side-sub{padding:8px 20px 12px;font-size:10px;letter-spacing:.08em;color:#bbb;border-bottom:1px solid #2a2a2a}
+.side-ws{margin:16px 14px 8px;padding:12px 14px;border:1px solid #2c2c2c;border-radius:12px;background:#1d1d1d}.side-ws small{display:block;font-size:9px;letter-spacing:.12em;color:#8f8f8f;text-transform:uppercase}.side-ws b{font-size:13px}
+.side nav{padding:6px 12px;display:grid;gap:4px}.side nav a{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border-radius:11px;text-decoration:none;color:#c9c9c9;font-weight:700;font-size:13px}
+.side nav a.on{background:var(--red);color:#fff}.side nav a .soon{font-size:9px;background:#2a2a2a;color:#aaa;border-radius:999px;padding:3px 7px}
+.side-foot{margin-top:auto;padding:14px;border-top:1px solid #2a2a2a}.who{display:flex;gap:10px;align-items:center;margin-bottom:10px}.av{width:36px;height:36px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-weight:800;color:#fff}.who small{display:block;color:#999;font-size:10px}
+.logout{width:100%;padding:9px;border-radius:10px;border:1px solid #333;background:#222;color:#fff;font-weight:800}
+.main{margin-left:252px;min-height:100vh}
+.top{height:72px;position:sticky;top:0;z-index:40;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:12px}
+.top h1{margin:0;font-size:20px;font-weight:900;color:var(--ink);letter-spacing:-.02em}.crumb{font-size:11px;color:var(--muted);margin-top:3px}.crumb a{text-decoration:none}.crumb a:hover{color:var(--red)}
+.top-r{display:flex;align-items:center;gap:10px}.bell{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center}.bell i{position:absolute;top:-3px;right:-3px;background:var(--red);color:#fff;border-radius:999px;font-size:9px;font-style:normal;font-weight:800;padding:2px 5px}
+.menu{display:none;border:0;background:none;font-size:22px}
+.wrap{padding:20px 28px 48px;max-width:1500px}
+.back{display:inline-flex;gap:6px;align-items:center;font-weight:700;text-decoration:none;color:var(--ink);margin-bottom:12px}.back:hover{color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 1px 2px rgba(23,23,23,.04);margin-bottom:16px}
+.card h2{margin:0 0 14px;font-size:15px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 small{font-weight:500;color:var(--muted);font-size:11px}
+.idbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}.idbar dt{font-size:11px;color:var(--muted);font-weight:600}.idbar dd{margin:3px 0 0;font-weight:800;color:var(--ink);overflow-wrap:anywhere}
+.badge{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap}
+.b-new{background:#E3EDFD;color:#1A56DB}.b-under{background:#FEF3E2;color:#B45309}.b-corr{background:#FDECEC;color:var(--red-d)}.b-resub{background:#F1E8FD;color:#6B21A8}.b-appr{background:#E8F5E9;color:var(--green)}
+.mock{display:inline-block;font-size:10px;font-weight:700;color:#8a5a00;background:#FFF6E0;border:1px solid #F7DFA8;border-radius:6px;padding:1px 6px}
+/* Tabs */
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:4px 0 18px}.tab{border:0;background:none;padding:12px 18px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer;font-size:14px}
+.tab.on{color:var(--ink);border-bottom-color:var(--red)}.tab:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+.panel[hidden]{display:none}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:16px;align-items:start}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 22px;margin:0}.kv dt{font-size:11px;font-weight:600;color:var(--muted)}.kv dd{margin:3px 0 0;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.req{margin:0;display:grid;gap:12px}.req dt{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.req dd{margin:3px 0 0;line-height:1.55}
+.files h3{font-size:12px;margin:14px 0 8px;color:var(--ink);text-transform:uppercase;letter-spacing:.04em}.files h3:first-of-type{margin-top:0}
+.file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.file b{display:block;color:var(--ink);overflow-wrap:anywhere}.file .meta{font-size:11px;color:var(--muted);margin-top:2px}.file .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.file.err{border-color:#f5c2c0;background:#FFF5F5}.file.err .meta{color:var(--red-d);font-weight:600}
+.ver{font-size:10px;font-weight:800;background:#171717;color:#fff;border-radius:5px;padding:1px 6px;margin-left:6px}.ver.old{background:#bdbdbd}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 16px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--ink)}.btn-sm{height:32px;padding:0 12px;font-size:12px}
+.btn-red{background:var(--red);border-color:var(--red);color:#fff}.btn-red:hover:not(:disabled){background:var(--red-d);border-color:var(--red-d)}
+.btn-dark{background:var(--ink);border-color:var(--ink);color:#fff}.btn-out-red{color:var(--red);border-color:var(--red)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.method{display:grid;gap:10px}.opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}.opt:has(input:checked){border-color:var(--red);background:#FFF6F6}.opt input{accent-color:var(--red);margin-top:3px}.opt b{color:var(--ink)}.opt small{display:block;color:var(--muted);margin-top:2px}
+.note{background:var(--bg);border-radius:10px;padding:10px 12px;color:#555;font-size:12px;line-height:1.5}
+/* Stepper */
+.stepper-wrap{overflow-x:auto;padding-bottom:4px}
+.stepper{display:grid;grid-template-columns:repeat(7,minmax(96px,1fr));min-width:700px;list-style:none;margin:0;padding:0}
+.step{position:relative;text-align:center}.step::before{content:"";position:absolute;top:19px;left:-50%;width:100%;height:2px;background:var(--line);z-index:0}.step:first-child::before{display:none}.step.done::before,.step.done+.step::before{background:var(--green)}
+.step button{position:relative;z-index:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;width:100%;padding:0 4px;color:var(--muted)}
+.step button:disabled{cursor:default}
+.dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:2px solid #cfcfcf;background:#fff;color:#9e9e9e}
+.step.done .dot{background:var(--green);border-color:var(--green);color:#fff}.step.corr .dot{background:var(--red);border-color:var(--red);color:#fff}.step.active .dot{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 0 0 4px rgba(23,23,23,.12)}
+.step .lbl{font-size:11.5px;font-weight:700;line-height:1.3}.step.active .lbl{color:var(--ink)}
+.progress{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}.progress b{color:var(--ink)}
+.bar{height:6px;border-radius:99px;background:#eee;overflow:hidden;margin-top:6px;width:220px}.bar i{display:block;height:100%;background:var(--green)}
+.stage-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.stage-head p{margin:4px 0 0;color:var(--muted)}
+.checks{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}.checks label{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border:1px solid var(--line);border-radius:10px;cursor:pointer;line-height:1.45}
+.checks input{width:18px;height:18px;accent-color:var(--green);margin-top:1px;flex:none}.checks li.miss label{border-color:#f5c2c0;background:#FFF7F7}.checks li.ok label{border-color:#cfe8d1;background:#F6FBF6}
+.result{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}.result span{font-weight:700}
+.field label{display:block;font-weight:700;color:var(--ink);margin-bottom:6px;font-size:12px}.field textarea,.field input{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;background:#fff}.field textarea{min-height:84px;resize:vertical}
+.field textarea:focus,.field input:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(229,57,53,.1)}.field .err{color:var(--red-d);font-size:12px;font-weight:600;margin-top:6px}
+.saved{font-size:12px;color:var(--muted);margin-top:10px}
+.actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.actions div{display:flex;gap:8px;flex-wrap:wrap}
+.banner{border-radius:12px;padding:14px 16px;margin-bottom:16px;border:1px solid}.banner h3{margin:0 0 4px;font-size:14px}.banner p{margin:0;line-height:1.5}
+.banner.ok{background:#F1F8F1;border-color:#cfe8d1;color:#1f5e22}.banner.bad{background:#FFF5F5;border-color:#f5c2c0;color:#8e1f1c}.banner.info{background:#F7F3FE;border-color:#e2d4fb;color:#4c1d95}.banner.warn{background:#FFF8EB;border-color:#f7dfa8;color:#7a4b00}
+.sim{border:2px dashed #d7c2f5;background:#FCFAFF}
+/* History */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-weight:700;font-size:12px;cursor:pointer;color:#555}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.cycle h3{font-size:13px;margin:16px 0 10px;color:var(--ink);display:flex;gap:8px;align-items:center}.cycle:first-child h3{margin-top:0}
+.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}.tl li{position:relative;padding:0 0 14px 14px}.tl li::before{content:"";position:absolute;left:-25px;top:4px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #bdbdbd}
+.tl li.c-review::before{border-color:var(--amber)}.tl li.c-approval::before{border-color:var(--green);background:var(--green)}.tl li.c-files::before{border-color:#1A56DB}.tl li.c-designer::before{border-color:#6B21A8}.tl li.c-correction::before{border-color:var(--red);background:var(--red)}
+.tl b{color:var(--ink)}.tl p{margin:2px 0 3px;line-height:1.45}.tl small{color:var(--muted)}
+.empty{color:var(--muted);padding:20px;text-align:center}
+/* Modal */
+.modal{position:fixed;inset:0;background:rgba(23,23,23,.55);display:grid;place-items:center;z-index:100;padding:16px}.modal[hidden]{display:none}
+.dialog{background:#fff;border-radius:16px;max-width:520px;width:100%;padding:22px;max-height:calc(100vh - 32px);overflow:auto}.dialog h2{margin:0 0 6px;font-size:17px;color:var(--ink)}.dialog .kv{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0}
+.dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;font-weight:600;z-index:120;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:340px}.toast[hidden]{display:none}
+/* Responsive */
+@media(max-width:1280px){.side{width:212px}.main{margin-left:212px}.idbar{grid-template-columns:repeat(3,minmax(0,1fr))}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}}
+@media(max-width:900px){.side{transform:translateX(-100%)}.side.open{transform:none}.main{margin-left:0}.menu{display:block}.top{padding:0 14px}.wrap{padding:16px 14px 40px}.crumb{display:none}.top h1{font-size:15px}}
+@media(max-width:640px){.idbar,.kv,.dialog .kv{grid-template-columns:1fr 1fr}.tab{padding:10px 12px;flex:1}.file{grid-template-columns:1fr}.file .acts{justify-content:flex-start}.actions,.actions div{flex-direction:column;align-items:stretch}.actions .btn{width:100%}
+.modal{padding:0}.dialog{max-width:none;height:100vh;max-height:none;border-radius:0}.top-r .name{display:none}}
+@media(max-width:420px){.idbar,.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<aside class="side" id="side">
+  <div class="side-logo"><img src="../images/adinn-logo.png" alt="ADINN"></div>
+  <div class="side-sub">OPERATIONAL TEAM</div>
+  <div class="side-ws"><small>Workspace</small><b>Operational Team</b></div>
+  <nav>
+    <a href="#">Dashboard <span class="soon">SOON</span></a>
+    <a href="#" class="on">Incoming Submissions</a>
+    <a href="#">Job Review <span class="soon">SOON</span></a>
+    <a href="#">Correction Queue <span class="soon">SOON</span></a>
+    <a href="#">My Profile</a>
+  </nav>
+  <div class="side-foot"><div class="who"><span class="av">O</span><div><b>Ops Manager</b><small>Operations Manager</small></div></div><button class="logout" type="button">Logout</button></div>
+</aside>
+
+<div class="main">
+  <header class="top">
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="menu" type="button" aria-label="Open menu" onclick="document.getElementById('side').classList.toggle('open')">&#9776;</button>
+      <div><h1>Submission Details &amp; Creative Review</h1><div class="crumb"><a href="#">Operations</a> / <a href="#">Incoming Submissions</a> / <span id="crumbId"></span></div></div>
+    </div>
+    <div class="top-r"><span class="bell" title="Notifications">&#128276;<i id="bellCount">2</i></span><span class="av">O</span><span class="name"><b>Ops Manager</b></span></div>
+  </header>
+
+  <main class="wrap">
+    <a class="back" href="#">&#8592; Back to Incoming Submissions</a>
+    <div class="banner warn" style="margin-bottom:14px"><p><b>Frontend mockup.</b> All data is illustrative and nothing is saved to the server. Items marked <span class="mock">Mock</span> are sample content, not application data.</p></div>
+
+    <section class="card" aria-label="Job identification">
+      <dl class="idbar" id="idbar"></dl>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab on" role="tab" id="t-overview" aria-selected="true" aria-controls="p-overview" data-tab="overview">Overview</button>
+      <button class="tab" role="tab" id="t-review" aria-selected="false" aria-controls="p-review" data-tab="review">Review</button>
+      <button class="tab" role="tab" id="t-history" aria-selected="false" aria-controls="p-history" data-tab="history">History</button>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+      <div class="card"><h2>Task Information <small>Read-only · from the Designer's submission</small></h2><dl class="kv" id="taskInfo"></dl></div>
+      <div class="grid2">
+        <div>
+          <div class="card"><h2>Task Requirements <span class="mock">Mock</span></h2><dl class="req" id="reqs"></dl></div>
+          <div class="card files"><h2>Submitted Attachments <small>Download and inspect outside the application</small></h2><div id="files"></div></div>
+        </div>
+        <div class="card" id="methodCard">
+          <h2>Operations Production Details</h2>
+          <p class="note" style="margin:0 0 12px">Operations-controlled. The method decides which workflow the job enters after approval.</p>
+          <fieldset style="border:0;padding:0;margin:0"><legend class="field" style="padding:0"><label style="margin-bottom:8px">Production Method</label></legend>
+            <div class="method">
+              <label class="opt"><input type="radio" name="method" value="inhouse"><span><b>In-house</b><small>Printed in ADINN's own facility. A Flex Ready Deadline is set at approval.</small></span></label>
+              <label class="opt"><input type="radio" name="method" value="outsource"><span><b>Outside Vendor</b><small>Goes to the separate Outsource workflow. No deadline is asked here.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="saved" id="methodInfo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REVIEW -->
+    <section class="panel" id="p-review" role="tabpanel" aria-labelledby="t-review" hidden>
+      <div id="reviewBanner"></div>
+      <div class="card">
+        <div class="progress"><div><b id="progText"></b><div class="bar"><i id="progBar"></i></div></div><span id="cycleLabel" class="badge b-new"></span></div>
+        <div class="stepper-wrap"><ol class="stepper" id="stepper"></ol></div>
+      </div>
+      <div class="card" id="stageCard"></div>
+      <div id="designerSim"></div>
+      <div id="approvalCard"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="panel" id="p-history" role="tabpanel" aria-labelledby="t-history" hidden>
+      <div class="card"><h2>Activity History <small>Latest first · grouped by cycle · never edited</small></h2><div class="filters" id="hFilters"></div><div id="timeline"></div></div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="dialog" id="mBody"></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+const OPS = {name: 'Ops Manager', role: 'Operations Manager'};
+const DES = {name: 'sk_designer', role: 'Designer'};
+const STATUS = {new: ['New', 'b-new'], under: ['Under Review', 'b-under'], corr: ['Correction Required', 'b-corr'], resub: ['Resubmitted', 'b-resub'], appr: ['Approved', 'b-appr']};
+const STAGES = [
+  ['Client Details & Spelling Check', 'Confirm that client details and all text are correct.', ['Client name is correct.', 'Shop or dealer name is correct.', 'Branch and location are correct.', 'Contact details are correct.', 'Spelling of all words is correct.', 'Numbers and text are correct.', 'All text is readable.']],
+  ['Size, Dimension & Sq. Ft. Check', 'Confirm that the design measurements match the project requirements.', ['Width matches the requirement.', 'Height matches the requirement.', 'Horizontal or vertical layout is correct.', 'Dimensions are correct.', 'Total square feet is correct.', 'Important design elements fit within the required area.']],
+  ['Material Check', 'Confirm that the selected material is correct.', ['Selected material matches the project requirement.', 'Material is suitable for the intended use.', 'Backlit, Nonlit, Vinyl or other material is correct.', 'Each creative has the correct material specification.']],
+  ['Colour Code Check', 'Confirm that all colours are correct.', ['Colour codes match the requirements.', 'Brand colours are correct.', 'Colours match the original instructions.', 'No incorrect or inconsistent colours are used.']],
+  ['Image Quality Check', 'Confirm that images are suitable for printing.', ['Images are clear.', 'Image resolution is sufficient.', 'Images are not blurred.', 'Images are not pixelated.', 'Image quality is suitable for the required print size.']],
+  ['Creative & File Check', 'Confirm that the submitted creative files are correct.', ['Correct creative file is submitted.', 'Latest design version is used.', 'Required design elements are present.', 'Files can be downloaded and opened.', 'No required attachments are missing.', 'Design matches the original project requirements.']],
+  ['Final Verification', 'Complete the final Operations quality check.', ['All previous verification stages are completed.', 'All identified mistakes are corrected.', 'All required design files are available.', 'Client requirements are satisfied.', 'Material, dimensions and colours are correct.', 'The creative is ready for production.']],
+].map(([title, goal, items], i) => ({no: i + 1, title, goal, items}));
+const SHORT = ['Client & Spelling', 'Size & Sq. Ft.', 'Material', 'Colour Code', 'Image Quality', 'Creative & File', 'Final'];
+
+const job = {id: 'DT-2026-00112', zoho: '13245', client: 'sp-2', designer: 'sk_designer', status: 'new', rework: 0, method: null, deadline: null, approvedAt: null};
+const TASK = [['Zoho Project Number', '13245'], ['Client / Agency', 'Client · sp-2'], ['Contact Person', 'sp-2'], ['Mobile Number', '9898989898'], ['Vertical', 'Roadshow'], ['Task Nature', 'Creative Adaptation Requirements'], ['Priority', 'Urgent'], ['Due Date', '22 Sep 2026 · 09:34 PM'], ['Assigned By', 'Demo BD'], ['Assigned At', '17 Dec 2026'], ['Total Creatives', '15']];
+const REQS = [['Client Instructions', 'Adapt the approved Diwali campaign creative to the roadshow vehicle panels. Keep the dealer name prominent on both sides.'], ['Creative Requirements', 'Vehicle type: 3 Side LED 14 feet. Left, right and rear panels; dealer contact strip at the bottom.'], ['Special Instructions', 'Use the brand red exactly as in the reference file. Do not crop the product image.'], ['Additional Comments', 'Rear panel carries the offer price; the client will confirm the price before printing.'], ['Project Specifications', 'Panel sizes as per the vehicle template; Backlit flex for the side panels.']];
+const T0 = new Date(2026, 11, 17, 10, 5);
+let files = [
+  {group: 'Client Call Recording', name: 'client-call-sp2-1712.wav', type: 'Audio (WAV)', size: '96 KB', by: 'Demo BD', at: new Date(2026, 11, 17, 9, 40), v: 1, audio: true},
+  {group: 'Creative', name: 'roadshow-sp2-panels.pdf', type: 'PDF', size: '4.2 MB', by: 'sk_designer', at: T0, v: 1},
+  {group: 'Creative', name: 'roadshow-sp2-panels-open.zip', type: 'ZIP', size: '38.6 MB', by: 'sk_designer', at: T0, v: 1},
+  {group: 'Creative', name: 'WeTransfer – full-resolution files', type: 'External link', size: '—', by: 'sk_designer', at: T0, v: 1, link: 'https://wetransfer.com/'},
+  {group: 'Company Details Upload', name: 'sp2-company-profile.pdf', type: 'PDF', size: '1.1 MB', by: 'Demo BD', at: new Date(2026, 11, 17, 9, 42), v: 1},
+  {group: 'Other Attachments', name: 'dealer-shop-front.jpg', type: 'JPG', size: '2.4 MB', by: 'Demo BD', at: new Date(2026, 11, 17, 9, 43), v: 1},
+  {group: 'Other Attachments', name: 'vehicle-layout.png', type: 'PNG', size: '—', by: 'Demo BD', at: new Date(2026, 11, 17, 9, 44), v: 1, error: 'File unavailable: it was not found in storage. Ask the BD to upload it again.'},
+];
+
+// review state: one record per stage for the current cycle
+let cycle = 0, current = 0, dirty = false, revisedUploaded = false;
+let results = STAGES.map(() => null); // {checked:[bool], remarks, result:'verified'|'correction', at, cycle}
+let draft = null;
+let history = [];
+let hFilter = 'all';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = (d) => d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'}) + ' · ' + d.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const cycleName = (c) => c === 0 ? 'Original Submission' : 'Rework ' + c;
+function log(name, desc, who, cat, at = new Date()) { history.push({name, desc, who, cat, at, cycle}); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, 3200); }
+
+// seed history
+log('Original Designer submission', 'Task moved to Operations by the Designer.', DES, 'designer', new Date(2026, 11, 17, 10, 6));
+files.filter((f) => f.by === 'sk_designer').forEach((f) => log('File uploaded', `${f.name} (V${f.v})`, DES, 'files', T0));
+
+function renderId() {
+  const [label, cls] = STATUS[job.status];
+  $('crumbId').textContent = job.id;
+  $('idbar').innerHTML = [['Print Job ID', esc(job.id)], ['Zoho Project Number', esc(job.zoho)], ['Client', esc(job.client)], ['Designer', esc(job.designer)],
+    ['Current Status', `<span class="badge ${cls}" id="statusBadge">${label}</span>`], ['Rework Count', `<span id="reworkCount">${job.rework}</span>`]]
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+}
+function renderOverview() {
+  $('taskInfo').innerHTML = TASK.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('reqs').innerHTML = REQS.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  const latest = Math.max(...files.filter((f) => f.group === 'Creative').map((f) => f.v));
+  const groups = ['Client Call Recording', 'Creative', 'Company Details Upload', 'Other Attachments'];
+  $('files').innerHTML = groups.map((g) => `<h3>${g}</h3>` + files.filter((f) => f.group === g).sort((a, b) => b.v - a.v).map((f) => {
+    const idx = files.indexOf(f);
+    const ver = `<span class="ver ${g === 'Creative' && f.v < latest ? 'old' : ''}">V${f.v}</span>`;
+    const meta = f.error ? esc(f.error) : `${f.type} · ${f.size} · Uploaded by ${esc(f.by)} · ${fmt(f.at)}`;
+    let acts = '';
+    if (f.error) acts = `<button class="btn btn-sm" disabled>Download</button>`;
+    else if (f.link) acts = `<a class="btn btn-sm btn-out-red" href="${f.link}" target="_blank" rel="noopener noreferrer">Open External Link</a>`;
+    else acts = (f.audio ? `<button class="btn btn-sm" data-play="${idx}" aria-label="Play ${esc(f.name)}">&#9654; Play</button>` : '') + `<button class="btn btn-sm btn-dark" data-dl="${idx}">Download</button>`;
+    return `<div class="file ${f.error ? 'err' : ''}" data-file="${esc(f.name)}"><div><b>${esc(f.name)}${ver}</b><div class="meta">${meta}</div></div><div class="acts">${acts}</div></div>`;
+  }).join('')).join('');
+  document.querySelectorAll('input[name=method]').forEach((r) => { r.checked = r.value === job.method; r.disabled = job.status === 'appr'; });
+  $('methodInfo').textContent = job.method ? `Selected: ${job.method === 'inhouse' ? 'In-house' : 'Outside Vendor'}` + (job.status === 'appr' ? ' · locked after approval' : '') : 'No method selected yet. Required before final approval.';
+}
+
+// mock file content: a text placeholder for documents, a short generated tone for the audio recording
+function wavBlob() {
+  const rate = 8000, secs = 3, n = rate * secs, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 440) * 6000 * (1 - i / n), true);
+  return new Blob([buf], {type: 'audio/wav'});
+}
+let player = null, playingIdx = null;
+document.addEventListener('click', (e) => {
+  const dl = e.target.closest('[data-dl]'), play = e.target.closest('[data-play]');
+  if (dl) {
+    const f = files[+dl.dataset.dl];
+    const blob = f.audio ? wavBlob() : new Blob([`ADINN mockup placeholder for ${f.name} (V${f.v}). Not a real design file.`], {type: 'application/octet-stream'});
+    const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: f.name});
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`Downloading ${f.name}`);
+  }
+  if (play) {
+    const idx = +play.dataset.play;
+    if (!player) { player = new Audio(URL.createObjectURL(wavBlob())); player.onended = () => { playingIdx = null; syncPlay(); }; }
+    if (playingIdx === idx && !player.paused) { player.pause(); playingIdx = null; } else { player.play(); playingIdx = idx; }
+    syncPlay();
+  }
+});
+function syncPlay() { document.querySelectorAll('[data-play]').forEach((b) => { const on = +b.dataset.play === playingIdx; b.innerHTML = on ? '&#10074;&#10074; Pause' : '&#9654; Play'; b.setAttribute('aria-pressed', on); }); }
+document.querySelectorAll('input[name=method]').forEach((r) => r.addEventListener('change', () => {
+  const prev = job.method; job.method = r.value;
+  log('Production method selected', `${r.value === 'inhouse' ? 'In-house' : 'Outside Vendor'}${prev ? ' (changed from ' + (prev === 'inhouse' ? 'In-house' : 'Outside Vendor') + ')' : ''}.`, OPS, 'operations');
+  renderOverview(); renderReview(); renderHistory(); toast('Production method saved.');
+}));
+
+// ---- Review
+const doneCount = () => results.filter((r) => r && r.result === 'verified').length;
+const hasCorrection = () => results.some((r) => r && r.result === 'correction');
+const locked = () => job.status === 'corr' || job.status === 'appr';
+function stepState(i) { if (i === current) return 'active'; const r = results[i]; return r ? (r.result === 'verified' ? 'done' : 'corr') : 'pending'; }
+function reachable(i) { return i <= current || results[i] || (i > 0 && results[i - 1]); }
+function loadDraft() { const r = results[current]; draft = {checked: r ? [...r.checked] : STAGES[current].items.map(() => false), remarks: r ? r.remarks : '', tried: false}; dirty = false; }
+function renderReview() {
+  $('progText').textContent = `${doneCount()} of 7 stages completed`;
+  $('progBar').style.width = (doneCount() / 7 * 100) + '%';
+  const cl = $('cycleLabel'); cl.textContent = cycleName(cycle); cl.className = 'badge ' + (cycle ? 'b-resub' : 'b-new');
+  $('stepper').innerHTML = STAGES.map((s, i) => {
+    const st = stepState(i);
+    return `<li class="step ${st}" data-step="${i}"><button type="button" ${reachable(i) ? '' : 'disabled'} aria-current="${i === current ? 'step' : 'false'}" title="${esc(s.title)}"><span class="dot">${st === 'done' ? '&#10003;' : st === 'corr' ? '!' : s.no}</span><span class="lbl">${SHORT[i]}</span></button></li>`;
+  }).join('');
+  const banners = {
+    corr: '<div class="banner bad"><h3>Returned to the Designer for correction</h3><p>The review is paused until the Designer resubmits revised files. Earlier results stay in History.</p></div>',
+    resub: `<div class="banner info"><h3>Resubmitted · ${cycleName(cycle)}</h3><p>Stages marked for correction, and Final Verification, must be verified again. Stages that passed keep their result.</p></div>`,
+    appr: `<div class="banner ok"><h3>Approved · routed to the ${job.method === 'inhouse' ? 'In-house Printing' : 'Outsource'} workflow</h3><p>Approved by ${OPS.name} on ${job.approvedAt ? fmt(job.approvedAt) : ''}${job.deadline ? '. Flex Ready Deadline: ' + fmtDeadline(job.deadline) : ''}.</p></div>`,
+  };
+  $('reviewBanner').innerHTML = banners[job.status] || '';
+  renderStage(); renderSim(); renderApproval();
+}
+function renderStage() {
+  const s = STAGES[current], r = results[current], ro = locked();
+  const missing = s.items.filter((_, i) => !draft.checked[i]);
+  const all = missing.length === 0;
+  const resultTxt = all ? '<span class="badge b-appr">Verified</span><span>All checklist items are checked.</span>' : `<span class="badge b-corr">Correction Required</span><span>${missing.length} item${missing.length > 1 ? 's' : ''} not checked.</span>`;
+  $('stageCard').innerHTML = `
+    <div class="stage-head"><div><h2 style="margin:0">Stage ${s.no} of 7 · ${esc(s.title)}</h2><p>${esc(s.goal)}</p></div>${r ? `<span class="badge ${r.result === 'verified' ? 'b-appr' : 'b-corr'}">Saved: ${r.result === 'verified' ? 'Verified' : 'Correction Required'}</span>` : '<span class="badge b-under">Not saved</span>'}</div>
+    <ul class="checks">${s.items.map((it, i) => `<li class="${draft.checked[i] ? 'ok' : (draft.tried ? 'miss' : '')}"><label><input type="checkbox" data-item="${i}" ${draft.checked[i] ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${esc(it)}${!draft.checked[i] && draft.tried ? ' <b style="color:var(--red-d)">— not checked</b>' : ''}</span></label></li>`).join('')}</ul>
+    <div class="result"><b>Verification result:</b> ${resultTxt}</div>
+    <div class="field"><label for="remarks">Operations Remarks ${all ? '<small style="font-weight:500;color:var(--muted)">(optional)</small>' : '<span style="color:var(--red)">*</span>'}</label>
+      <textarea id="remarks" maxlength="1000" placeholder="${all ? 'Optional note for this stage' : 'Describe what is wrong and what the Designer must correct'}" ${ro ? 'disabled' : ''}>${esc(draft.remarks)}</textarea>
+      ${!all && draft.tried && !draft.remarks.trim() ? `<div class="err" role="alert">Remarks are required because ${missing.length > 1 ? 'these items are' : 'this item is'} not checked: ${missing.map(esc).join('; ')}</div>` : ''}</div>
+    ${r ? `<div class="saved">Saved by ${OPS.name} (${OPS.role}) on ${fmt(r.at)} · ${cycleName(r.cycle)}</div>` : ''}
+    <div class="actions">
+      <div><button class="btn" id="prevBtn" ${current === 0 ? 'disabled' : ''}>&#8592; Previous Stage</button></div>
+      <div>
+        ${hasCorrection() && !ro ? '<button class="btn btn-out-red" id="returnBtn">Return for Correction</button>' : ''}
+        <button class="btn btn-red" id="saveBtn" ${ro ? 'disabled' : ''}>Save Review</button>
+        <button class="btn btn-dark" id="nextBtn" ${current === 6 || !results[current] ? 'disabled' : ''}>Next Stage &#8594;</button>
+      </div>
+    </div>`;
+  $('stageCard').querySelectorAll('[data-item]').forEach((c) => c.addEventListener('change', () => { draft.checked[+c.dataset.item] = c.checked; dirty = true; renderStage(); }));
+  const ta = $('remarks'); ta.addEventListener('input', () => { draft.remarks = ta.value; dirty = true; });
+  $('prevBtn').onclick = () => go(current - 1);
+  $('nextBtn').onclick = () => go(current + 1);
+  $('saveBtn').onclick = saveStage;
+  if ($('returnBtn')) $('returnBtn').onclick = confirmReturn;
+}
+function go(i) {
+  if (i < 0 || i > 6 || i === current) return;
+  if (dirty && !confirm('You have unsaved changes in this stage. Leave without saving?')) return;
+  current = i; loadDraft(); renderReview();
+}
+$('stepper').addEventListener('click', (e) => { const li = e.target.closest('[data-step]'); if (li && !li.querySelector('button').disabled) go(+li.dataset.step); });
+function saveStage() {
+  const s = STAGES[current], missing = s.items.filter((_, i) => !draft.checked[i]);
+  draft.tried = true;
+  if (missing.length && !draft.remarks.trim()) { renderStage(); $('remarks').focus(); return; }
+  if (job.status === 'new' || job.status === 'resub') {
+    log(job.status === 'new' ? 'Operations review started' : 'Operations review resumed', `${cycleName(cycle)} review opened.`, OPS, 'review');
+    job.status = 'under'; renderId();
+  }
+  const result = missing.length ? 'correction' : 'verified';
+  results[current] = {checked: [...draft.checked], remarks: draft.remarks.trim(), result, at: new Date(), cycle};
+  log(result === 'verified' ? `Stage ${s.no} verified` : `Stage ${s.no} marked Correction Required`, `${s.title}${missing.length ? '. Not checked: ' + missing.join('; ') : ''}${draft.remarks.trim() ? '. Remarks: ' + draft.remarks.trim() : ''}`, OPS, result === 'verified' ? 'review' : 'correction');
+  if (doneCount() === 7) log('All stages completed', 'All seven verification stages passed. Ready for final approval.', OPS, 'review');
+  dirty = false; draft.tried = false;
+  toast(result === 'verified' ? `Stage ${s.no} saved as Verified.` : `Stage ${s.no} saved as Correction Required.`);
+  renderReview(); renderHistory();
+}
+function modal(html) { $('mBody').innerHTML = html; $('modal').hidden = false; $('mBody').querySelector('button, input')?.focus(); }
+function closeModal() { $('modal').hidden = true; }
+$('modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+function confirmReturn() {
+  if (dirty && !confirm('You have unsaved changes in this stage. Continue without saving them?')) return;
+  const failed = STAGES.filter((_, i) => results[i]?.result === 'correction');
+  modal(`<h2 id="mTitle">Return for Correction?</h2><p>The correction request goes to <b>${DES.name}</b> and appears in the Designer's Operations tab. The Designer's original ticket stays Completed.</p>
+    <ul>${failed.map((s) => `<li><b>Stage ${s.no}:</b> ${esc(s.title)} — ${esc(results[s.no - 1].remarks)}</li>`).join('')}</ul>
+    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn btn-red" id="sendCorr">Send Correction Request</button></div>`);
+  $('sendCorr').onclick = () => {
+    job.status = 'corr'; dirty = false;
+    log('Correction request sent', `${failed.length} stage${failed.length > 1 ? 's' : ''} returned: ${failed.map((s) => s.title).join(', ')}.`, OPS, 'correction');
+    log('Designer notified', `${DES.name} received a Correction Required notification.`, OPS, 'operations');
+    closeModal(); loadDraft(); renderId(); renderReview(); renderHistory(); toast('Correction request sent to the Designer.');
+  };
+}
+function renderSim() {
+  if (job.status !== 'corr') { $('designerSim').innerHTML = ''; return; }
+  $('designerSim').innerHTML = `<div class="card sim"><h2>Designer side <span class="mock">Simulation</span></h2>
+    <p class="note" style="margin-top:0">What ${DES.name} sees in the Operations tab: the task carries a <span class="badge b-corr">Correction Required</span> badge. Previous files are kept; a new version is added.</p>
+    <div class="actions" style="border:0;margin:0;padding:0"><div><button class="btn" id="simUpload" ${revisedUploaded ? 'disabled' : ''}>${revisedUploaded ? 'Revised file uploaded (V' + (job.rework + 2) + ')' : 'Upload revised file (V' + (job.rework + 2) + ')'}</button></div>
+    <div><button class="btn btn-red" id="simResubmit" ${revisedUploaded ? '' : 'disabled'}>Resubmit</button></div></div></div>`;
+  $('simUpload').onclick = () => {
+    const v = job.rework + 2, at = new Date();
+    files.push({group: 'Creative', name: `roadshow-sp2-panels-v${v}.pdf`, type: 'PDF', size: '4.4 MB', by: 'sk_designer', at, v});
+    revisedUploaded = true; log('Revised file uploaded', `roadshow-sp2-panels-v${v}.pdf (V${v}). Earlier versions kept.`, DES, 'files');
+    renderOverview(); renderSim(); renderHistory();
+  };
+  $('simResubmit').onclick = () => {
+    log('Designer resubmission', 'Revised files resubmitted to Operations.', DES, 'designer');
+    job.rework++; cycle++; revisedUploaded = false; job.status = 'resub';
+    log('Rework cycle increment', `Rework count is now ${job.rework}. Same Print Job ID ${job.id}.`, DES, 'designer');
+    // stages that failed, and Final Verification, must be verified again; passed stages keep their result
+    results = results.map((r, i) => (!r || r.result === 'correction' || i === 6) ? null : r);
+    current = results.findIndex((r) => !r); loadDraft();
+    $('bellCount').textContent = +$('bellCount').textContent + 1;
+    renderId(); renderOverview(); renderReview(); renderHistory(); toast(`Resubmitted by the Designer · ${cycleName(cycle)}`);
+  };
+}
+function renderApproval() {
+  if (job.status === 'appr' || doneCount() < 7) { $('approvalCard').innerHTML = ''; return; }
+  $('approvalCard').innerHTML = `<div class="card" style="border-color:#cfe8d1"><h2>Final Decision</h2>
+    <p style="margin:0 0 4px"><b>All seven verification stages completed.</b></p><p style="margin:0 0 12px">Status: <span class="badge b-appr">Ready for Final Approval</span></p>
+    ${job.method ? '' : '<p class="banner warn" style="margin:0 0 12px">Select the Production Method in the Overview tab before approving.</p>'}
+    <button class="btn btn-red" id="approveBtn" ${job.method ? '' : 'disabled'}>Approve &amp; Proceed</button></div>`;
+  $('approveBtn').onclick = openApproval;
+}
+const fmtDeadline = (v) => { const d = new Date(v); return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}) + ' · ' + d.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'}); };
+function openApproval() {
+  if (doneCount() < 7 || hasCorrection()) return toast('All seven stages must be verified first.');
+  const inhouse = job.method === 'inhouse';
+  modal(`<h2 id="mTitle">${inhouse ? 'Approve In-house Job' : 'Approve for Outsource Workflow'}</h2>
+    <dl class="kv"><div><dt>Print Job ID</dt><dd>${job.id}</dd></div><div><dt>Zoho Project Number</dt><dd>${job.zoho}</dd></div><div><dt>Client</dt><dd>${job.client}</dd></div>
+    <div><dt>Production Method</dt><dd>${inhouse ? 'In-house' : 'Outside Vendor'}</dd></div><div><dt>Verification</dt><dd style="color:var(--green)">7 of 7 stages verified</dd></div><div><dt>Rework Count</dt><dd>${job.rework}</dd></div></dl>
+    ${inhouse ? `<div class="field"><label for="deadline">Flex Ready Deadline <span style="color:var(--red)">*</span></label><input id="deadline" type="datetime-local"><div class="saved" id="dlPreview">Select the date and time.</div><div class="err" id="dlErr" role="alert" hidden></div></div>`
+      : '<p class="note">This job goes to the separate Outsource workflow. No Flex Ready Deadline is set here.</p>'}
+    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn btn-red" id="doApprove">${inhouse ? 'Approve In-house Job' : 'Approve for Outsource Workflow'}</button></div>`);
+  if (inhouse) {
+    const inp = $('deadline'), min = new Date(Date.now() + 60000); inp.min = new Date(min - min.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    inp.addEventListener('input', () => { $('dlPreview').textContent = inp.value ? 'Selected: ' + fmtDeadline(inp.value) : 'Select the date and time.'; });
+  }
+  $('doApprove').onclick = () => {
+    if (inhouse) {
+      const v = $('deadline').value, err = $('dlErr');
+      if (!v || new Date(v) <= new Date()) { err.hidden = false; err.textContent = v ? 'The Flex Ready Deadline must be in the future.' : 'Select the Flex Ready Deadline date and time.'; return; }
+      if (!confirm(`Approve this In-house job with the Flex Ready Deadline ${fmtDeadline(v)}?`)) return;
+      job.deadline = v; log('Flex Ready Deadline assigned', fmtDeadline(v) + ' (In-house only).', OPS, 'approval');
+    } else {
+      if (!confirm('Approve this job for the Outsource workflow?')) return;
+      job.deadline = null;
+    }
+    job.status = 'appr'; job.approvedAt = new Date();
+    log('Final approval', `Approved by ${OPS.name}. Production method: ${inhouse ? 'In-house' : 'Outside Vendor'}.`, OPS, 'approval');
+    log('Job routed', inhouse ? 'Sent to the In-house Printing workflow.' : 'Sent to the separate Outsource workflow (no deadline set).', OPS, 'approval');
+    closeModal(); renderId(); renderOverview(); renderReview(); renderHistory(); toast('Approved and routed.');
+  };
+}
+
+// ---- History
+const FILTERS = [['all', 'All Activities'], ['designer', 'Designer Activities'], ['operations', 'Operations Activities'], ['files', 'File Uploads'], ['review', 'Review Decisions'], ['approval', 'Approval Activities']];
+const inFilter = (h) => hFilter === 'all' || (hFilter === 'designer' ? h.who === DES : hFilter === 'operations' ? h.who === OPS : hFilter === 'review' ? ['review', 'correction'].includes(h.cat) : h.cat === hFilter);
+function renderHistory() {
+  $('hFilters').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${k === hFilter ? 'on' : ''}" data-f="${k}" aria-pressed="${k === hFilter}">${l}</button>`).join('');
+  const rows = history.filter(inFilter);
+  const cycles = [...new Set(rows.map((h) => h.cycle))].sort((a, b) => b - a);
+  $('timeline').innerHTML = cycles.length ? cycles.map((c) => `<div class="cycle"><h3>${cycleName(c)} <small style="color:var(--muted);font-weight:500">· ${job.id}</small></h3><ul class="tl">${rows.filter((h) => h.cycle === c).sort((a, b) => b.at - a.at).map((h) =>
+    `<li class="c-${h.cat}"><b>${esc(h.name)}</b><p>${esc(h.desc)}</p><small>${esc(h.who.name)} · ${esc(h.who.role)} · ${fmt(h.at)}${c ? ' · ' + cycleName(c) : ''}</small></li>`).join('')}</ul></div>`).join('')
+    : '<div class="empty">No activity for this filter.</div>';
+}
+$('hFilters').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { hFilter = b.dataset.f; renderHistory(); } });
+
+// ---- Tabs
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach((x) => { const on = x === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); $('p-' + x.dataset.tab).hidden = !on; });
+}));
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+loadDraft(); renderId(); renderOverview(); renderReview(); renderHistory();
+</script>
+</body>
+</html>

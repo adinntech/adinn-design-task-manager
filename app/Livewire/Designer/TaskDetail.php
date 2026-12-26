@@ -48,9 +48,7 @@ class TaskDetail extends Component
 
     protected $listeners = [
         'request-created' => '$refresh',
-        // Dispatched by the nested PrintingFileTab component after its mail
-        // send auto-completes the task, so this page's status pill/tabs
-        // reflect Completed immediately without a browser reload.
+        // Lets nested components refresh this page's status pill/tabs without a reload.
         'task-status-changed' => '$refresh',
     ];
 
@@ -292,7 +290,8 @@ class TaskDetail extends Component
 
     private function reconcileCompletedRework(): void
     {
-        if ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->task->status !== 'rework') {
+        // Operations corrections (Screen 03) wait for a resubmission to Operations, never auto-advance to BD review.
+        if ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->task->status !== 'rework' || $this->task->awaitsOperationsRework()) {
             return;
         }
 
@@ -311,7 +310,7 @@ class TaskDetail extends Component
             $task = DesignTask::query()->lockForUpdate()->findOrFail($this->task->id);
             $progressService = app(DesignTaskProgressService::class);
 
-            if ($task->status !== 'rework' || ! $progressService->isComplete($task)) {
+            if ($task->status !== 'rework' || $task->awaitsOperationsRework() || ! $progressService->isComplete($task)) {
                 return;
             }
 
@@ -613,6 +612,12 @@ class TaskDetail extends Component
             return;
         }
 
+        if ($this->task->awaitsOperationsRework()) {
+            $this->addError('reworkCompletedCount', 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.');
+
+            return;
+        }
+
         $progressService = app(DesignTaskProgressService::class);
         $pendingBefore = $progressService->currentReworkPending($this->task);
 
@@ -853,11 +858,12 @@ class TaskDetail extends Component
             // Additive merge for display only — pending_bd_approval/bd_rejected are
             // deliberately kept out of DesignTaskStatusService::STATUSES (the real
             // state machine), same as the 'draft' status is.
-            'statuses' => DesignTaskStatusService::STATUSES + [
+            'statuses' => DesignTaskStatusService::STATUSES + DesignTask::HANDOVER_STAGE_LABELS + [
                 'pending_bd_approval' => 'Awaiting BD Approval',
                 'bd_rejected' => 'Rejected by BD',
-            ],
-            'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly)
+            ] + DesignTask::INHOUSE_STATUS_LABELS,
+            // An Operations correction is resubmitted from the Operations tab, never moved to BD review.
+            'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly || $this->task->awaitsOperationsRework())
                 ? null
                 : app(DesignTaskStatusService::class)->nextDesignerStatus($this->task->status),
             'comments' => $comments,
@@ -880,11 +886,19 @@ class TaskDetail extends Component
             'currentReworkRequested' => $progressService->currentReworkRequested($this->task),
             'currentReworkCompleted' => $progressService->currentReworkCompleted($this->task),
             'currentReworkPending' => $progressService->currentReworkPending($this->task, $eodCompletedTotal),
-            'latestReworkReview' => DesignTaskBdReview::query()
+            'latestReworkReview' => $latestReworkReview = DesignTaskBdReview::query()
                 ->where('design_task_id', $this->task->id)
                 ->where('action', 'rework')
                 ->latest()
                 ->first(),
+            // BD's voice note for that rework, stored as an attachment of the rework comment.
+            'latestReworkVoice' => $latestReworkReview
+                ? DesignTaskCommentAttachment::query()
+                    ->whereHas('comment', fn ($q) => $q->where('design_task_id', $this->task->id))
+                    ->where('path', 'like', '%__rework-voice-'.$latestReworkReview->id.'\_\_%')
+                    ->latest('id')
+                    ->first()
+                : null,
             'taskRating' => DesignTaskBdReview::query()
                 ->with('submitter:id,name,role')
                 ->where('design_task_id', $this->task->id)

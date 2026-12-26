@@ -302,11 +302,14 @@
         @if($statusChangeRequests->isNotEmpty())<button class="bd-detail-tab" :class="{active:tab==='status-change-request'}" @click="tab='status-change-request'">Status Change Request</button>@endif
         <button class="bd-detail-tab" :class="{active:tab==='history'}" @click="tab='history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="bd-detail-tab" @click="tab='overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="bd-detail-tab" :class="{active:tab==='eod'}" @click="tab='eod'">Progress Updates</button>
         @endif
-        @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+        @if($task->status === 'completed')
             <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings</button>
+        @endif
+        @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">{{ $task->operations_status ? 'Operations' : 'Printing File' }}</button>
         @endif
     </div>
 
@@ -526,6 +529,9 @@
                         @if($comment->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($comment->attachments as $attachment)
+                                    @if(str_contains((string) $attachment->path, '__rework-voice-') || str_starts_with((string) $attachment->mime_type, 'audio/'))
+                                        <audio class="cb-voice" controls preload="metadata" src="{{ $attachment->url }}" data-testid="chat-voice-note"></audio>
+                                    @endif
                                     <div class="cb-file">
                                         <span class="cb-file-name" title="{{ $attachment->original_name }}">📎 {{ $attachment->original_name }}</span>
                                         <a target="_blank" rel="noopener" href="{{ $attachment->url }}">Open</a>
@@ -745,7 +751,7 @@
         </div>
     </section>
 
-    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section class="bd-tab-panel" x-show="tab==='eod'" x-cloak>
         <div class="panel">
             <div class="panel-header">
@@ -775,7 +781,7 @@
 
                 @if($task->status === 'waiting_confirmation')
                     <div class="bd-review-box" x-data="{
-                        panel: {!! ($errors->has('number_of_creatives') || $errors->has('comment') || $errors->has('attachment')) ? "'rework'" : (($errors->has('designer_attitude') || $errors->has('design_satisfaction') || $errors->has('rework_iteration') || $errors->has('meeting_deadline') || $errors->has('client_satisfaction') || $errors->has('rating_comment') || $errors->has('completion_type')) ? "'rating'" : 'null') !!},
+                        panel: {!! ($errors->has('number_of_creatives') || $errors->has('comment') || $errors->has('attachment') || $errors->has('voice_note')) ? "'rework'" : (($errors->has('designer_attitude') || $errors->has('design_satisfaction') || $errors->has('rework_iteration') || $errors->has('meeting_deadline') || $errors->has('client_satisfaction') || $errors->has('rating_comment') || $errors->has('completion_type')) ? "'rating'" : 'null') !!},
                         submitting: false,
                         completionType: '',
                         completionTypeError: {{ $errors->has('completion_type') ? 'true' : 'false' }},
@@ -802,7 +808,9 @@
                             const count = parseInt(countInput.value, 10);
                             let blocked = false;
                             if(!Number.isInteger(count) || count < 1){ countError.style.display='block'; blocked = true; } else { countError.style.display='none'; }
-                            if(!comment.value.trim()){ commentError.style.display='block'; blocked = true; } else { commentError.style.display='none'; }
+                            const voice = form.querySelector('[name=voice_note]');
+                            const hasVoice = !!(voice && voice.files && voice.files.length);
+                            if(!comment.value.trim() && !hasVoice){ commentError.style.display='block'; blocked = true; } else { commentError.style.display='none'; }
                             if(blocked){ event.preventDefault(); return; }
                             this.submitting = true;
                         },
@@ -835,8 +843,9 @@
                                 </div>
                                 <div>
                                     <label class="label">Comments</label>
-                                    <textarea class="premium-input" name="comment" rows="3" maxlength="10000" placeholder="Describe the corrections required..." oninput="this.nextElementSibling.style.display='none'">{{ old('comment') }}</textarea>
-                                    <div class="error" style="{{ $errors->has('comment') ? '' : 'display:none' }}">Please enter rework comments.</div>
+                                    <textarea class="premium-input" name="comment" rows="3" maxlength="10000" placeholder="Describe the corrections required, or record a voice note below..." oninput="this.nextElementSibling.style.display='none'">{{ old('comment') }}</textarea>
+                                    <div class="error" style="{{ $errors->has('comment') ? '' : 'display:none' }}">{{ $errors->first('comment') ?: 'Enter the rework comments or record a voice note.' }}</div>
+                                    @include('bd.tasks.partials.rework-voice')
                                 </div>
                                 <div>
                                     <label class="label">Attachment (optional)</label>
@@ -936,7 +945,7 @@
                                         <span class="bdc-option-radio"></span>
                                         <div>
                                             <strong>Move to Completed</strong>
-                                            <span>Mark this task as completed. It will not move to the printing preparation process.</span>
+                                            <span>Mark this task as completed. It will not be sent for printing or to Operations.</span>
                                         </div>
                                     </label>
                                     <label class="bdc-option" :class="{'is-selected': completionType === 'prepare_printing_file'}">
@@ -944,7 +953,7 @@
                                         <span class="bdc-option-radio"></span>
                                         <div>
                                             <strong>Move to Prepare Printing File</strong>
-                                            <span>Designer prepares the printing file, raises the required mail, and continues the printing process.</span>
+                                            <span>The Designer prepares the printing files and then moves the task to the Operations team.</span>
                                         </div>
                                     </label>
 
@@ -969,7 +978,13 @@
     </section>
     @endif
 
-    @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+    @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+    <section class="bd-tab-panel" x-show="tab==='operations'" x-cloak>
+        @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => $task->operations_status && (int) $task->assigned_by === (int) auth()->id()])
+    </section>
+    @endif
+
+    @if($task->status === 'completed')
     <section class="bd-tab-panel" x-show="tab==='ratings'" x-cloak>
         <div class="panel">
             <div class="panel-header">

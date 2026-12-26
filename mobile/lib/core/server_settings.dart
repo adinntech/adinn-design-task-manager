@@ -79,6 +79,25 @@ Future<String?> _defaultChecker(String apiBaseUrl) async {
   }
 }
 
+/// The first address in [candidates] (order = preference) whose server answers, or null when none does.
+/// All are checked at once and the wait is capped, so the splash screen never hangs on a dead network.
+Future<String?> firstReachable(List<String> candidates, ServerChecker check, {Duration limit = const Duration(seconds: 4)}) async {
+  Future<String?> probe(String url) async {
+    try {
+      return await check(url).timeout(limit);
+    } catch (_) {
+      return 'unreachable'; // timed out or the check itself failed
+    }
+  }
+
+  final urls = candidates.toSet().toList();
+  final checks = [for (final url in urls) probe(url)];
+  for (var i = 0; i < urls.length; i++) {
+    if (await checks[i] == null) return urls[i];
+  }
+  return null;
+}
+
 final serverStoreProvider = Provider<ServerStore>((ref) => const SecureServerStore());
 final serverCheckerProvider = Provider<ServerChecker>((ref) => _defaultChecker);
 
@@ -101,6 +120,13 @@ class ServerUrlController extends Notifier<String> {
     final saved = await ref.read(serverStoreProvider).read().timeout(const Duration(seconds: 2), onTimeout: () => null);
     final normalized = saved == null ? null : normalizeServerUrl(saved);
     if (normalized != null) state = normalized;
+
+    // Development builds: the computer has a different address on each network. When the address in use does not
+    // answer, switch (for this run only; the saved choice is kept) to another known address that does.
+    if (AppConfig.showServerSettings) {
+      final reachable = await firstReachable([state, ...AppConfig.devServers], ref.read(serverCheckerProvider));
+      if (reachable != null && reachable != state) state = reachable;
+    }
   }
 
   Future<void> save(String url) async {

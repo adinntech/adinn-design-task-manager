@@ -94,23 +94,63 @@ class TaskNotificationService
     }
 
     /**
-     * BD chose "Move to Prepare Printing File" on task completion — reuses the
-     * same TaskStatusChangedNotification/notifyRoleOfStatusChange() plumbing as
-     * statusChanged() above, just with the Designer (not BD) as the primary
-     * recipient since this move is BD-initiated rather than Designer-initiated.
+     * BD chose "Move to Prepare Printing File". Operations is deliberately NOT told yet —
+     * the ticket is not theirs until the Designer hands it over.
      */
-    public function preparePrintingFile(DesignTask $task, User $bd): void
+    public function movedToPreparePrintingFile(DesignTask $task, User $bd): void
     {
         $designer = $task->designer ?? User::find($task->designer_id);
 
         if ($designer) {
-            $this->send($designer, new TaskStatusChangedNotification($task, 'prepare_printing_file', $bd));
+            $this->send($designer, new TaskStatusChangedNotification($task, 'moved_to_prepare_printing_file', $bd));
             $this->flag($designer, 'status');
-            $this->push($designer, $task, 'Approved: prepare printing file', "Approved by {$bd->name}. Please prepare the printing files.", 'printing');
+            $this->push($designer, $task, 'Prepare printing file', "{$task->task_id} was moved to Prepare Printing File by {$bd->name}.", 'rating');
         }
 
-        $this->notifyRoleOfStatusChange('designer_head', $task, 'prepare_printing_file', $bd);
-        $this->notifyRoleOfStatusChange('admin', $task, 'prepare_printing_file', $bd);
+        $this->notifyRoleOfStatusChange('designer_head', $task, 'moved_to_prepare_printing_file', $bd);
+        $this->notifyRoleOfStatusChange('admin', $task, 'moved_to_prepare_printing_file', $bd);
+    }
+
+    /** Final handover from Prepare Printing File: tell the ticket's BD, Heads and Admins. Operations has no task pages yet. */
+    public function movedToOperations(DesignTask $task, User $handedOverBy): void
+    {
+        $bd = $task->assigner ?? User::find($task->assigned_by);
+
+        if ($bd && (int) $bd->id !== (int) $handedOverBy->id) {
+            $this->send($bd, new TaskStatusChangedNotification($task, 'moved_to_operations', $handedOverBy));
+            $this->flag($bd, 'status');
+        }
+
+        foreach (['designer_head', 'admin'] as $role) {
+            $this->notifyRoleOfStatusChange($role, $task, 'moved_to_operations', $handedOverBy);
+        }
+
+        // Operations users of this ticket's vertical: it is now in their Incoming Submissions.
+        foreach (app(\App\Services\Operations\IncomingSubmissionService::class)->recipientsFor($task) as $operations) {
+            $this->send($operations, new TaskStatusChangedNotification($task, 'moved_to_operations', $handedOverBy));
+        }
+    }
+
+    /** Screen 03: Operations sent a consolidated correction request; the ticket is back in the Designer's Rework column. */
+    public function operationsCorrectionRequested(DesignTask $task, User $requestedBy, int $remarkCount): void
+    {
+        $designer = $task->designer ?? User::find($task->designer_id);
+
+        if (! $designer) {
+            return;
+        }
+
+        $this->send($designer, new TaskStatusChangedNotification($task, 'operations_correction_requested', $requestedBy, ['remarks' => $remarkCount]));
+        $this->flag($designer, 'rework');
+        $this->push($designer, $task, 'Operations correction required', "{$requestedBy->name} sent {$remarkCount} correction ".Str::plural('remark', $remarkCount).'. Open the Operations tab to see them.', 'ops_correction', 'operations');
+    }
+
+    /** Screen 03: the Designer resubmitted after a correction; the vertical's Operations users review it again. */
+    public function operationsReworkResubmitted(DesignTask $task, User $designer, int $reworkNo): void
+    {
+        foreach (app(\App\Services\Operations\IncomingSubmissionService::class)->recipientsFor($task) as $operations) {
+            $this->send($operations, new TaskStatusChangedNotification($task, 'operations_rework_resubmitted', $designer, ['rework' => $reworkNo]));
+        }
     }
 
     private function notifyRoleOfStatusChange(string $role, DesignTask $task, string $toStatus, User $changedBy): void
@@ -444,7 +484,7 @@ class TaskNotificationService
 
 
     /** Tag → resolver event, so a click opens the tab that shows what the alert is about. */
-    private const PUSH_TAB_EVENTS = ['review' => 'review', 'printing' => 'printing', 'rework' => 'rework', 'completed' => 'rating', 'comment' => 'comment', 'edited' => 'edited'];
+    private const PUSH_TAB_EVENTS = ['review' => 'review', 'rework' => 'rework', 'completed' => 'rating', 'comment' => 'comment', 'edited' => 'edited'];
 
     private function pushUrl(User $user, DesignTask $task, ?string $event): ?string
     {

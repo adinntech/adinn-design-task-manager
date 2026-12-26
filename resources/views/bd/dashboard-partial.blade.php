@@ -76,7 +76,7 @@
             ['Waiting for Your Confirmation', $stats['pending_bd_approval'], $focus('pending_bd_approval'), 'shield', 'blue', 'New tickets created by Designers'],
             ['Clarification Needed', $stats['clarification_needed'], $focus('need_clarification'), 'help', 'amber', 'Designer is waiting for your answer'],
             ['Rework Tasks', $stats['rework_tasks'], $focus('rework'), 'refresh', 'pink', 'Sent back, in rework now'],
-            ['Prepare Printing File', $stats['prepare_printing_file'], $focus('prepare_printing_file'), 'printer', 'purple', 'Moved by you for printing'],
+            ['Moved to Operations', $stats['operations'], null, 'printer', 'purple', 'Handed over to Operations by you'],
             ['Overdue', $stats['overdue'], null, 'alert', 'red', 'Past deadline, not completed'],
         ];
         $extraCards = [
@@ -251,7 +251,6 @@
             ['In Progress', $stats['in_progress'], '#7c3aed', 'in_progress'],
             ['Waiting for Review', $stats['waiting'], '#2970ff', 'waiting_confirmation'],
             ['Rework', $stats['rework_tasks'], '#e11d48', 'rework'],
-            ['Printing File', $stats['prepare_printing_file'], '#0e7490', 'prepare_printing_file'],
             ['Completed', $stats['completed'], '#027a48', 'completed'],
         ];
         // Drafts / awaiting-confirmation tickets sit outside the pipeline statuses above — keep the donut summing to the KPI total.

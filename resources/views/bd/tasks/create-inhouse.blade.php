@@ -23,6 +23,7 @@
           nature: @js($ihVal('task_nature', (string) ($ihDraft?->task_nature ?? ''))),
           bdId: @js($inhouseWasSubmitted ? (string) old('bd_id', '') : ''),
           totalCreatives: @js($ihVal('total_creatives', (string) ($ihDraft?->total_creatives ?? ''))),
+          sqFt: @js($ihVal('inhouse_sq_ft', $ihDraft?->inhouse_sq_ft !== null ? rtrim(rtrim((string) $ihDraft?->inhouse_sq_ft, '0'), '.') : '')),
           natureOther: @js($ihVal('task_nature_other', (string) ($ihDraftReq['_nature_other'] ?? ''))),
           availability: null,
           availLoading: false,
@@ -106,6 +107,7 @@
                       this.natureOther = known ? '' : (t.task_nature || '');
                   });
                   this.totalCreatives = t.total_creatives ? String(t.total_creatives) : '';
+                  this.sqFt = t.inhouse_sq_ft ? String(parseFloat(t.inhouse_sq_ft)) : '';
                   this.designerId = this.$refs.designerSelect.querySelector('option[value=\'' + t.designer_id + '\']') ? String(t.designer_id) : '';
                   this.description = (p.requirements || {}).description || '';
                   this.clonedFiles = ((p.attachments || {}).attachments || []).map(f => ({ path: f.path, name: f.name || f.path.split('/').pop(), url: f.url || '' }));
@@ -160,7 +162,7 @@
 
     <section class="panel panel-body">
         <h2 class="text-lg font-bold mb-1">In-house Task Details</h2>
-        <p class="text-sm text-gray-500 mb-5">For internal work that isn't tied to a client. {{ $isDesignerActor ? 'It is assigned to you and waits for the selected BD to approve it before work starts.' : 'It goes to the selected Designer and follows the normal task workflow.' }}</p>
+        <p class="text-sm text-gray-500 mb-5">For internal work that isn't tied to a client. {{ $isDesignerActor ? 'It is assigned to you and waits for the selected BD to confirm it, then for the Designer Head to approve it, before work starts.' : 'It goes to the Designer Head for approval, then to the selected Designer as a New Assignment.' }}</p>
 
         <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
             <div><label class="label">Task ID</label><input class="field bg-slate-100" value="Auto-generated after submission" disabled></div>
@@ -241,6 +243,15 @@
                 <input class="field" type="text" name="total_creatives" x-model="totalCreatives" inputmode="numeric" pattern="[0-9]*"
                        maxlength="4" placeholder="Enter total creatives" autocomplete="off" required
                        @input="totalCreatives = totalCreatives.replace(/\D/g, '')">
+            </div>
+
+            {{-- In-house Projects: the Designer Head sees this when approving the task. --}}
+            <div>
+                <label class="label" for="inhouseSqFt">Total Sq. Ft. *</label>
+                <input class="field" id="inhouseSqFt" type="text" name="inhouse_sq_ft" x-model="sqFt" inputmode="decimal"
+                       maxlength="10" placeholder="Enter total Sq. Ft." autocomplete="off" required data-testid="inhouse-sq-ft"
+                       @input="sqFt = sqFt.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')">
+                <p class="text-xs text-slate-500 mt-1">The Designer Head approves the task before it reaches the designer.</p>
             </div>
 
             <div class="lg:col-span-3">

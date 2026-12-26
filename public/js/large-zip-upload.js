@@ -171,6 +171,9 @@
                 if (this.input) this.input.value = '';
                 return;
             }
+        } else if (this.purpose === 'printing_file') {
+            // Type, count and size rules are checked by the Printing File tab before
+            // the upload starts, and again by the server (PrintingFileUploadPolicy).
         } else if (this.purpose === 'comment') {
             // Task chat: any file type. The 350 MB total is enforced by
             // multi-file-upload.js (hardLimit) and again by the server.

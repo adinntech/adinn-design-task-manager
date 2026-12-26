@@ -119,7 +119,7 @@ class MobileDesignerDashboardApiTest extends TestCase
         $this->task('rework');
         $this->task('waiting_confirmation');
         $this->task('pending_bd_approval');
-        $this->task('prepare_printing_file');
+        $this->task('operations', ['operations_status' => 'received']); // handed to Operations, awaiting the Designer's link
         $this->completedWithReview(4.5, 'Great work');
         $this->task('assigned_tasks', ['designer_id' => $this->other->id]);
 
@@ -132,7 +132,8 @@ class MobileDesignerDashboardApiTest extends TestCase
         $this->assertSame(1, $s['rework']);
         $this->assertSame(1, $s['waiting_bd_review']);
         $this->assertSame(1, $s['waiting_bd_confirmation']);
-        $this->assertSame(1, $s['prepare_printing_file']);
+        $this->assertSame(1, $s['operations']);
+        $this->assertSame(0, $s['prepare_printing_file'], 'a ticket already with Operations is no longer in Prepare Printing File');
         $this->assertSame(1, $s['completed']);
         $this->assertSame(1, $s['overdue']); // only the in-progress one; the completed late task is not "overdue"
 

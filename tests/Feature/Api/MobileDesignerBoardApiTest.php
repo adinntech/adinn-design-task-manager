@@ -93,7 +93,7 @@ class MobileDesignerBoardApiTest extends TestCase
         $keys = array_column($columns, 'key');
 
         $this->assertSame(
-            ['pending_bd_approval', 'bd_rejected', 'assigned_tasks', 'review_analysis', 'need_clarification', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'rework', 'prepare_printing_file', 'completed', 'split_log', 'swap_tasks', 'self_declined'],
+            ['pending_bd_approval', 'bd_rejected', 'assigned_tasks', 'review_analysis', 'need_clarification', 'yet_to_start', 'in_progress', 'waiting_confirmation', 'rework', 'completed', 'split_log', 'swap_tasks', 'self_declined'],
             $keys
         );
 

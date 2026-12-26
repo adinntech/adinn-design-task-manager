@@ -1,6 +1,7 @@
-<div class="notif-bell-wrap" x-data="{ open: false }" @click.outside="open = false" wire:poll.20s="$refresh">
-    <button type="button" class="notif-bell-btn{{ $unreadCount > 0 ? ' is-shaking' : '' }}" @click="open = !open" aria-label="Notifications">
-        🔔
+@php $opsLook = (auth()->user()->role ?? null) === 'operations'; @endphp
+<div class="notif-bell-wrap{{ $opsLook ? ' is-ops' : '' }}" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false" wire:poll.20s="$refresh">
+    <button type="button" class="notif-bell-btn{{ $unreadCount > 0 ? ' is-shaking' : '' }}{{ $opsLook && $unreadCount > 0 ? ' has-unread' : '' }}" @click="open = !open" :class="{ 'is-open': open }" :aria-expanded="open" aria-haspopup="true" aria-label="Notifications" @if($opsLook) data-testid="ops-bell" @endif>
+        @if($opsLook)<svg class="notif-bell-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>@else🔔@endif
         @if($unreadCount > 0)
             <span class="notif-badge">{{ $unreadCount > 99 ? '99+' : $unreadCount }}</span>
         @endif
@@ -8,7 +9,7 @@
 
     <div class="notif-dropdown" x-show="open" x-cloak x-transition.opacity.duration.120ms>
         <div class="notif-dropdown-head">
-            <span class="notif-dropdown-title">Notifications</span>
+            <span class="notif-dropdown-title">Notifications @if($opsLook && $unreadCount > 0)<span class="notif-head-count">{{ $unreadCount > 99 ? '99+' : $unreadCount }} new</span>@endif</span>
             <button type="button" class="notif-mark-all" wire:click="markAllAsRead" @disabled($unreadCount === 0)>Mark all as read</button>
         </div>
 
@@ -17,6 +18,7 @@
                 <div class="notif-item {{ $n['read'] ? '' : 'is-unread' }}" wire:key="notif-{{ $n['id'] }}">
                     <button type="button" class="notif-item-open" wire:click="openNotification('{{ $n['id'] }}')">
                         <div class="notif-item-top">
+                            @if($opsLook)<span class="notif-item-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></span>@endif
                             @if(! $n['read'])<span class="notif-dot"></span>@endif
                             <span class="notif-item-title">{{ $n['title'] }}</span>
                         </div>
@@ -29,11 +31,11 @@
                         </div>
                     </button>
                     @if(! $n['read'])
-                        <button type="button" class="notif-item-read-btn" wire:click="markAsRead('{{ $n['id'] }}')" title="Mark as read">✓</button>
+                        <button type="button" class="notif-item-read-btn" wire:click="markAsRead('{{ $n['id'] }}')" title="Mark as read" aria-label="Mark as read">@if($opsLook)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>@else✓@endif</button>
                     @endif
                 </div>
             @empty
-                <div class="notif-empty">No new notifications</div>
+                <div class="notif-empty">@if($opsLook)<span class="notif-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></span><strong>You're all caught up</strong>@endif No new notifications</div>
             @endforelse
         </div>
     </div>
@@ -98,6 +100,9 @@
                 list.forEach(n => seen.add(n.id));
                 saveSeen(seen);
                 initialized = true;
+                // On-screen popup (pages that opt in, e.g. the Operational Team): alerts this browser has
+                // not shown yet, such as a submission that arrived while the user was signed out.
+                if (newOnes.length) window.dispatchEvent(new CustomEvent('notification-toast', { detail: { items: newOnes } }));
                 return;
             }
 
@@ -107,6 +112,7 @@
             saveSeen(seen);
 
             playBeep();
+            window.dispatchEvent(new CustomEvent('notification-toast', { detail: { items: newOnes } }));
         });
 
         Livewire.on('notification-open-url', (data) => {

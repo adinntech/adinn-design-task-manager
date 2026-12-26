@@ -7,6 +7,7 @@ import 'features/auth/forgot_password_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/create/create_task_screen.dart';
 import 'features/home/home_shell.dart';
+import 'features/operations/submission_detail_screen.dart';
 import 'features/splash/splash_screen.dart' show AdinnWordmark;
 import 'features/tasks/task_detail_screen.dart';
 
@@ -48,6 +49,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/task/:id',
         builder: (_, state) => TaskDetailScreen(taskId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/operations/submission/:id',
+        builder: (_, state) => SubmissionDetailScreen(printJobId: state.pathParameters['id']!),
       ),
     ],
   );

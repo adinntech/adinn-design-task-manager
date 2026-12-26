@@ -65,8 +65,11 @@ void main() {
   });
 
   group('ServerUrlController', () {
-    ProviderContainer make(MemoryServerStore store) {
-      final c = ProviderContainer(overrides: [serverStoreProvider.overrideWithValue(store)]);
+    ProviderContainer make(MemoryServerStore store, {ServerChecker? checker}) {
+      final c = ProviderContainer(overrides: [
+        serverStoreProvider.overrideWithValue(store),
+        serverCheckerProvider.overrideWithValue(checker ?? (_) async => null),
+      ]);
       addTearDown(c.dispose);
       return c;
     }
@@ -109,6 +112,54 @@ void main() {
       expect(c.read(serverUrlProvider), 'http://10.1.1.1:8000/api/v1');
     });
 
+    test('both development addresses are known, the build default first', () {
+      expect(AppConfig.devServers, ['http://192.168.1.55:8000/api/v1', 'http://10.14.247.218:8000/api/v1']);
+      expect(AppConfig.devServers.first, AppConfig.apiBaseUrl);
+    });
+
+    test('load() keeps the address in use while it answers', () async {
+      final checked = <String>[];
+      final c = make(MemoryServerStore(), checker: (url) async {
+        checked.add(url);
+        return null;
+      });
+      await c.read(serverUrlProvider.notifier).load();
+      expect(c.read(serverUrlProvider), AppConfig.devServers.first);
+    });
+
+    test('load() switches to the other network address when the default does not answer', () async {
+      final c = make(MemoryServerStore(), checker: (url) async => url.contains('10.14.247.218') ? null : 'Cannot reach that address.');
+      await c.read(serverUrlProvider.notifier).load();
+      expect(c.read(serverUrlProvider), 'http://10.14.247.218:8000/api/v1');
+    });
+
+    test('load() falls back from an unreachable saved address but keeps the saved choice', () async {
+      final store = MemoryServerStore('http://10.14.247.218:8000/api/v1');
+      final c = make(store, checker: (url) async => url.contains('192.168.1.55') ? null : 'Cannot reach that address.');
+      await c.read(serverUrlProvider.notifier).load();
+      expect(c.read(serverUrlProvider), 'http://192.168.1.55:8000/api/v1');
+      expect(store.url, 'http://10.14.247.218:8000/api/v1');
+    });
+
+    test('load() stays put when no address answers', () async {
+      final c = make(MemoryServerStore(), checker: (_) async => 'Cannot reach that address.');
+      await c.read(serverUrlProvider.notifier).load();
+      expect(c.read(serverUrlProvider), AppConfig.apiBaseUrl);
+    });
+
+    test('firstReachable() prefers the earlier address, caps the wait and survives a failing check', () async {
+      Future<String?> check(String url) async {
+        if (url == 'a') return 'down';
+        if (url == 'b') throw Exception('boom');
+        if (url == 'slow') return Future<String?>.delayed(const Duration(seconds: 5), () => null);
+        return null;
+      }
+
+      expect(await firstReachable(['a', 'b', 'c', 'd'], check), 'c');
+      expect(await firstReachable(['slow', 'c'], check, limit: const Duration(milliseconds: 50)), 'c');
+      expect(await firstReachable(['a', 'b'], check), isNull);
+    });
+
     test('restore() loads the saved address before it calls the API', () async {
       final seen = <String>[];
       final adapter = FakeAdapter({
@@ -120,6 +171,7 @@ void main() {
 
       final c = ProviderContainer(overrides: [
         serverStoreProvider.overrideWithValue(MemoryServerStore('http://192.168.1.52:8000/api/v1')),
+        serverCheckerProvider.overrideWithValue((_) async => null),
         sessionStoreProvider.overrideWithValue(MemoryStore(token: 'tok', user: AppUserFixture.user())),
         apiClientProvider.overrideWith((ref) => ApiClient(
               dio: Dio(BaseOptions(baseUrl: ref.watch(serverUrlProvider)))..httpClientAdapter = adapter,

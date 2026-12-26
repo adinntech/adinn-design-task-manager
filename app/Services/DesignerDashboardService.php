@@ -162,6 +162,8 @@ class DesignerDashboardService
             // it (same DB transaction in Bd\AssignedTaskController::completeWithRating),
             // so there is no "completed but unrated" state to detect separately.
             'waiting_bd_review' => $tasks->where('status', 'waiting_confirmation')->count(),
+            'operations' => $tasks->where('operations_status', 'received')->count(),
+            // Tickets BD sent for printing that have not been handed over to Operations yet (also read by the mobile app).
             'prepare_printing_file' => $tasks->where('status', 'prepare_printing_file')->count(),
             'overdue' => $tasks
                 ->filter(fn (DesignTask $task) => $task->status !== 'completed' && $task->due_at && $task->due_at->lt($now))

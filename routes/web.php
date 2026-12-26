@@ -4,9 +4,11 @@ use App\Http\Controllers\ActivityFlagController;
 use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\Bd\AssignedTaskController;
 use App\Http\Controllers\Bd\HowToController;
+use App\Http\Controllers\Bd\InhouseProjectController as BdInhouseProjectController;
 use App\Http\Controllers\Bd\TaskController;
 use App\Http\Controllers\Bd\TaskExportController;
 use App\Http\Controllers\FileUploadController;
+use App\Http\Controllers\LocalStorageController;
 use Illuminate\Support\Facades\Route;
 
 // Shared across all authenticated roles — not role-scoped, since every role
@@ -15,6 +17,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->group(function () {
     Route::post('/activity/{scope}/ack', [ActivityFlagController::class, 'ack'])->name('activity.ack');
 });
+
+// STORAGE_TYPE=local only: receives upload parts and serves files kept on this machine (the bucket does this otherwise).
+Route::put('/local-files/parts/{uuid}/{part}', [LocalStorageController::class, 'part'])->withoutMiddleware('web')->middleware('signed')->whereUuid('uuid')->whereNumber('part')->name('local-storage.part');
+Route::get('/local-files/{path}', [LocalStorageController::class, 'show'])->withoutMiddleware('web')->where('path', '.*')->name('local-storage.show');
 
 // "Get the app" in the top bar: BD and Designers download the Android APK.
 Route::middleware(['auth', 'role:bd,designer'])->get('/app/download', [AppDownloadController::class, 'android'])->name('app.download');
@@ -27,6 +33,13 @@ Route::middleware(['auth', 'role:bd'])
         Route::get('/how-to', [HowToController::class, 'index'])->name('how-to');
 
         Route::get('/tasks/create', [TaskController::class, 'create'])->name('tasks.create');
+
+        // In-house Projects: Kanban of Designer-Head-approved In-house jobs, Review and Move to Print File.
+        Route::get('/inhouse-projects', [BdInhouseProjectController::class, 'index'])->name('inhouse.index');
+        Route::get('/inhouse-projects/{task}/review', [BdInhouseProjectController::class, 'review'])->name('inhouse.review');
+        Route::get('/inhouse-projects/{task}/files/{index}', [BdInhouseProjectController::class, 'file'])->whereNumber('index')->middleware('throttle:120,1')->name('inhouse.file');
+        Route::post('/inhouse-projects/{task}/move-to-print', [BdInhouseProjectController::class, 'moveToPrint'])->name('inhouse.print');
+        Route::post('/inhouse-projects/{task}/rework', [BdInhouseProjectController::class, 'sendBack'])->name('inhouse.rework');
         Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::post('/tasks/in-house', [TaskController::class, 'storeInhouse'])->name('tasks.storeInhouse');
 
@@ -66,6 +79,16 @@ require __DIR__.'/auth.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/designer.php';
 require __DIR__.'/designer-head.php';
+require __DIR__.'/operations.php';
+require __DIR__.'/operations-head.php';
+require __DIR__.'/printing.php';
+
+// WeTransfer artwork link for Operations handover (replaces the removed Printing File mail).
+Route::middleware(['auth', 'role:admin,operations,designer,bd'])->group(function () {
+    Route::post('/tasks/{task}/wetransfer-links', [\App\Http\Controllers\WeTransferLinkController::class, 'store'])->name('tasks.wetransfer-links.store');
+    Route::delete('/tasks/{task}/wetransfer-links/{index}', [\App\Http\Controllers\WeTransferLinkController::class, 'destroy'])->whereNumber('index')->name('tasks.wetransfer-links.destroy');
+    Route::get('/tasks/{task}/printing-attachments/{index}', \App\Http\Controllers\PrintingAttachmentDownloadController::class)->whereNumber('index')->name('tasks.printing-attachments.download');
+});
 require __DIR__.'/premium-ui.php';
 require __DIR__.'/profile.php';
 require __DIR__.'/push.php';

@@ -18,9 +18,9 @@ use Illuminate\Support\Facades\Route;
  */
 class TaskNotificationUrlResolver
 {
-    private const PROGRESS_STATUSES = ['in_progress', 'waiting_confirmation', 'rework', 'completed', 'prepare_printing_file'];
+    private const PROGRESS_STATUSES = ['in_progress', 'waiting_confirmation', 'rework', 'completed'];
 
-    private const FINISHED_STATUSES = ['completed', 'prepare_printing_file'];
+    private const FINISHED_STATUSES = ['completed'];
 
     private const REQUEST_TABS = [
         'split' => 'split-details',
@@ -31,6 +31,21 @@ class TaskNotificationUrlResolver
 
     public static function forTask(User $user, int $taskId, ?string $tab = null): ?string
     {
+        // Operations Head: Calendar only (it has no job page).
+        if ($user->role === 'operations_head') {
+            return Route::has('ops-head.calendar') ? route('ops-head.calendar') : null;
+        }
+
+        // Operations: the submission detail (it answers 404 outside the user's verticals).
+        if ($user->role === 'operations') {
+            return Route::has('operations.submissions.show') ? route('operations.submissions.show', ['printJobId' => $taskId]) : null;
+        }
+
+        // Printing Team: the job page (404 when the job is not theirs to see).
+        if ($user->isPrintingTeam()) {
+            return Route::has('printing.job.show') ? route('printing.job.show', ['printJobId' => $taskId]) : null;
+        }
+
         $routeName = match ($user->role) {
             'bd' => 'bd.tasks.show',
             'designer' => 'designer.tasks.show',
@@ -77,6 +92,19 @@ class TaskNotificationUrlResolver
             return null;
         }
 
+        // In-house Projects: the Designer Head opens the project's Overview to approve, reject or abort it.
+        if (($data['category'] ?? null) === 'inhouse_project' && $user->role === 'designer_head' && Route::has('designer-head.inhouse.show')) {
+            return route('designer-head.inhouse.show', $taskId);
+        }
+        // Designer: BD returned an In-house job's printing files: open the Print File tab.
+        if (($data['category'] ?? null) === 'inhouse_project' && ($data['event'] ?? null) === 'print_rework' && $user->role === 'designer' && Route::has('designer.tasks.show')) {
+            return route('designer.tasks.show', ['task' => $taskId, 'tab' => 'operations']);
+        }
+        // BD: the Designer sent an In-house job's printing files: open its Review.
+        if (($data['category'] ?? null) === 'inhouse_project' && ($data['event'] ?? null) === 'sent_to_bd' && $user->role === 'bd' && Route::has('bd.inhouse.review')) {
+            return route('bd.inhouse.review', $taskId);
+        }
+
         $category = (string) ($data['category'] ?? '');
 
         $key = match (true) {
@@ -85,7 +113,8 @@ class TaskNotificationUrlResolver
             $category === 'rating' => 'rating',
             $category === 'task_edit' => 'edited',
             $category === 'status' && ($data['to_status'] ?? null) === 'waiting_confirmation' => 'review',
-            $category === 'status' && ($data['to_status'] ?? null) === 'prepare_printing_file' => 'printing',
+            $category === 'status' && in_array($data['to_status'] ?? null, ['moved_to_operations', 'operations_correction_requested'], true) => 'operations',
+            $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_prepare_printing_file' => 'printing',
             isset(self::REQUEST_TABS[$category]) => $category,
             default => null,
         };
@@ -102,11 +131,16 @@ class TaskNotificationUrlResolver
             'edited' => 'history',
             'rework', 'review' => in_array($status, self::PROGRESS_STATUSES, true) ? 'eod' : null,
             'rating' => in_array($status, self::FINISHED_STATUSES, true) ? 'ratings' : (in_array($status, self::PROGRESS_STATUSES, true) ? 'eod' : null),
+            'operations' => match (true) {
+                $user->role === 'admin' => 'operations',
+                $user->role === 'designer' => 'operations',
+                default => null,
+            },
             'printing' => match (true) {
-                $status !== 'prepare_printing_file' => null,
+                $status !== DesignTask::STATUS_PREPARE_PRINTING_FILE => null,
                 $user->role === 'designer' => 'printing-file',
-                $user->role === 'admin' => 'printing',
-                default => 'eod',
+                $user->role === 'admin' => 'operations',
+                default => null,
             },
             'status_change' => $user->role === 'admin' ? null : self::REQUEST_TABS['status_change'],
             'split', 'swap', 'decline' => self::REQUEST_TABS[$key],

@@ -281,8 +281,17 @@ class MobileBdApiTest extends TestCase
         $this->fullProgress($task);
 
         $this->actingAs($this->bd, 'sanctum')
-            ->postJson("/api/v1/bd/tasks/{$task->id}/complete", $this->ratings(['completion_type' => 'prepare_printing_file']))
+            ->postJson("/api/v1/bd/tasks/{$task->id}/complete", $this->ratings(['completion_type' => 'operations']))
             ->assertOk()->assertJsonPath('task.status', 'prepare_printing_file');
+
+        $this->assertNull($task->fresh()->operations_status);
+
+        // The shipped mobile app sends 'prepare_printing_file' — same stage, no Operations handover yet.
+        $legacy = $this->task();
+        $this->fullProgress($legacy);
+        $this->postJson("/api/v1/bd/tasks/{$legacy->id}/complete", $this->ratings(['completion_type' => 'prepare_printing_file']))->assertOk();
+        $this->assertSame('prepare_printing_file', $legacy->fresh()->status);
+        $this->assertNull($legacy->fresh()->operations_status);
     }
 
     public function test_approve_and_reject_designer_created_tasks(): void

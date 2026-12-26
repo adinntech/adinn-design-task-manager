@@ -86,7 +86,9 @@ class BdTaskReviewService
      */
     public function completeWithRating(User $bd, DesignTask $task, array $ratings, ?string $comment, string $completionType): DesignTask
     {
-        $target = $completionType === 'prepare_printing_file' ? 'prepare_printing_file' : 'completed';
+        // Both values enter Prepare Printing File; the Operations handover happens later (OperationsHandoverService).
+        $toPrintingFile = in_array($completionType, ['operations', 'prepare_printing_file'], true);
+        $targetStatus = $toPrintingFile ? DesignTask::STATUS_PREPARE_PRINTING_FILE : 'completed';
 
         $overall = DesignTaskBdReview::roundToHalfStar((
             (float) $ratings['designer_attitude'] + (float) $ratings['design_satisfaction'] + (float) $ratings['rework_iteration']
@@ -99,7 +101,7 @@ class BdTaskReviewService
             throw ValidationException::withMessages(['rating_comment' => 'Comments are mandatory when the overall rating is below 3 stars.']);
         }
 
-        DB::transaction(function () use ($bd, $task, $ratings, $comment, $overall, $target) {
+        DB::transaction(function () use ($bd, $task, $ratings, $comment, $overall, $toPrintingFile, $targetStatus) {
             $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
             if ($locked->status !== 'waiting_confirmation') {
@@ -129,24 +131,24 @@ class BdTaskReviewService
             ]);
 
             $from = $locked->status;
-            $locked->update(['status' => $target]);
+            $locked->update(['status' => $targetStatus]);
 
             DesignTaskStatusHistory::create([
                 'design_task_id' => $locked->id,
                 'from_status' => $from,
-                'to_status' => $target,
+                'to_status' => $targetStatus,
                 'changed_by' => $bd->id,
-                'change_source' => $target === 'completed' ? 'bd_completion_rating' : 'bd_prepare_printing_file',
-                'note' => $target === 'completed'
-                    ? 'Task completed by BD with an overall rating of '.number_format($overall, 2).' / 5.'
-                    : 'Task moved to Prepare Printing File by BD with an overall rating of '.number_format($overall, 2).' / 5. Reassigned to the Designer for printing file preparation.',
+                'change_source' => $toPrintingFile ? 'bd_move_to_prepare_printing_file' : 'bd_completion_rating',
+                'note' => $toPrintingFile
+                    ? 'Task moved to Prepare Printing File by BD with an overall rating of '.number_format($overall, 2).' / 5.'
+                    : 'Task completed by BD with an overall rating of '.number_format($overall, 2).' / 5.',
             ]);
         });
 
         $fresh = $task->fresh();
 
-        if ($target === 'prepare_printing_file') {
-            $this->notifications->preparePrintingFile($fresh, $bd);
+        if ($toPrintingFile) {
+            $this->notifications->movedToPreparePrintingFile($fresh, $bd);
         } else {
             $review = DesignTaskBdReview::query()->with('submitter:id,name,role')
                 ->where('design_task_id', $task->id)->where('action', 'completed')->latest()->first();

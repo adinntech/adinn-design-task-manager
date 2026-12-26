@@ -25,3 +25,6 @@ storage/framework/testing/
 
 # Tutorial videos for the "How To Do ?" pages live in the Spaces bucket, never in git
 /Tutorial/
+
+# Uploaded files kept on this machine (STORAGE_TYPE=local)
+/storage/app/spaces/

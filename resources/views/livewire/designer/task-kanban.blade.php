@@ -14,7 +14,13 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-waiting_confirmation .kanban-column-header{border-top-color:#db2777;background:#fdf2f8}
 .kanban-column.status-rework .kanban-column-header{border-top-color:#ea580c;background:#fff7ed}
 .kanban-column.status-completed .kanban-column-header{border-top-color:#16a34a;background:#f0fdf4}
-.kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#9333ea;background:#faf5ff}
+.kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
+.kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
+.kanban-column.status-inhouse_print_review .kanban-column-header{border-top-color:#E53935;background:#fff5f5}
+.kanban-column.status-inhouse_print_review .kanban-count{background:#fde2e1;color:#b42318}
+.inhouse-rework-label{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;background:#FDECEC;color:#B42318;font-size:11px;font-weight:700}
+.inhouse-label{display:inline-flex;align-items:center;height:17px;padding:0 7px;border-radius:999px;background:#171717;color:#fff;font-size:9px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+.kanban-column.status-operations .kanban-column-header{border-top-color:#9333ea;background:#faf5ff}
 .kanban-column.status-swap_tasks .kanban-column-header{border-top-color:#0f766e;background:#f0fdfa}
 .kanban-column.status-self_declined .kanban-column-header{border-top-color:#6b7280;background:#f9fafb}
 
@@ -25,8 +31,10 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-in_progress .kanban-count{background:#cffafe;color:#0e7490}
 .kanban-column.status-waiting_confirmation .kanban-count{background:#fce7f3;color:#be185d}
 .kanban-column.status-rework .kanban-count{background:#ffedd5;color:#c2410c}
+.kanban-column.status-operational_rework .kanban-column-header{border-top-color:#b91c1c;background:#fef2f2}
+.kanban-column.status-operational_rework .kanban-count{background:#fee2e2;color:#b91c1c}
 .kanban-column.status-completed .kanban-count{background:#dcfce7;color:#15803d}
-.kanban-column.status-prepare_printing_file .kanban-count{background:#f3e8ff;color:#7e22ce}
+.kanban-column.status-operations .kanban-count{background:#f3e8ff;color:#7e22ce}
 .kanban-column.status-swap_tasks .kanban-count{background:#ccfbf1;color:#0f766e}
 .kanban-column.status-self_declined .kanban-count{background:#e5e7eb;color:#4b5563}
 
@@ -237,7 +245,11 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 </style>
 
     <div class="page-head">
-        <div><h1>My Tasks</h1><p>Manage assigned design tasks across the complete production pipeline.</p></div>
+        @if($inhouse)
+            <div><h1>In-house Projects</h1><p>In-house jobs approved by the Designer Head. After Prepare Printing File, send the files to BD for review.</p></div>
+        @else
+            <div><h1>My Tasks</h1><p>Manage assigned design tasks across the complete production pipeline.</p></div>
+        @endif
         <div class="page-actions">
             <x-refresh-button :needs-refresh="$needsRefresh" :livewire="true" />
             <span class="badge badge-dark">{{ $tasks->count() }} visible tasks</span>
@@ -318,7 +330,13 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
         <div class="kanban-board">
             @foreach($statuses as $statusKey => $statusLabel)
                 @php
-                    $columnTasks = $tasks->where('status', $statusKey);
+                    $columnTasks = match ($statusKey) {
+                        // Rework from the BD and rework from the Operational Team are two columns of one status.
+                        // BD Rework also holds In-house print files BD sent back from its Review checklist.
+                        'rework' => $tasks->whereIn('status', ['rework', \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK])->reject(fn ($t) => $t->awaitsOperationsRework()),
+                        \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
+                        default => $tasks->where('status', $statusKey),
+                    };
                     if ($statusKey === 'assigned_tasks') {
                         $columnTasks = $columnTasks->sortByDesc('created_at');
                     }
@@ -372,7 +390,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                                             </span>
                                         @endif
                                     </div>
-                                <div class="task-card-client">{{ ucfirst($task->party_type) }} · {{ $task->party_name }}</div>
+                                <div class="task-card-client">@if($task->task_category === 'in_house')<span class="inhouse-label">In-house</span>@if($task->inhouse_sq_ft !== null) · {{ rtrim(rtrim(number_format((float) $task->inhouse_sq_ft, 2), '0'), '.') }} Sq. Ft.@endif @else{{ ucfirst($task->party_type) }} · {{ $task->party_name }}@endif</div>
+                                @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)<div class="inhouse-rework-label" data-testid="designer-inhouse-print-rework">Print File Rework · fix and Move to BD</div>@endif
                                     @if($statusKey === 'self_declined')
                                         <div class="task-card-client">Now with: {{ $task->designer?->name ?? '—' }}</div>
                                     @endif
@@ -677,10 +696,12 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                             // (or rejected from) BD confirmation isn't in the pipeline yet either —
                             // none of these are draggable (server-side enforced too, see
                             // DesignTaskStatusService::designerCanMove()).
-                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected'].includes(list.dataset.status);
+                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'prepare_printing_file', 'operations'].includes(list.dataset.status);
+                            // Operational Rework: a card can leave it like any Rework card, nothing can be dropped in.
+                            const noDrop = list.dataset.status === 'operational_rework';
 
                             this.sortables.push(new Sortable(list, {
-                                group: isReadOnlyColumn ? { name: 'designer-kanban', pull: false, put: false } : 'designer-kanban',
+                                group: isReadOnlyColumn ? { name: 'designer-kanban', pull: false, put: false } : (noDrop ? { name: 'designer-kanban', pull: true, put: false } : 'designer-kanban'),
                                 sort: !isReadOnlyColumn,
                                 animation: 180,
                                 ghostClass: 'sortable-ghost',

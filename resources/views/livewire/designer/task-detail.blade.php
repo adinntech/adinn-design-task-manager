@@ -1,7 +1,8 @@
 <div
     x-data="{
         // Comments now live in the floating chat on Overview; ?tab=comments (notification links) opens it.
-        tab: (new URLSearchParams(window.location.search).get('tab') || 'overview') === 'comments' ? 'overview' : (new URLSearchParams(window.location.search).get('tab') || 'overview'),
+        // ?tab=printing-file (older links and notifications) is the Operations tab.
+        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true) ? 'operations' : 'overview' }}'),
         chatOpen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         commentsSeen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         toast: '',
@@ -315,7 +316,14 @@
                     <span class="badge {{ str_contains($task->decline_outcome_label,'Rejected') ? 'badge-danger' : 'badge-success' }}">{{ $task->decline_outcome_label }}</span>
                 @endif
             </div>
-            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? $task->status }}</p>
+            @if($task->isInPrintingWorkflowStage())
+                <div class="td-meta">
+                    <span class="td-id">{{ $task->task_id }}</span>
+                    <span class="td-stage"><span class="td-stage-label">Current stage</span>{{ $statuses[$task->status] ?? $task->status }}</span>
+                </div>
+            @else
+                <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? $task->status }}</p>
+            @endif
         </div>
 
         <div class="page-actions">
@@ -401,7 +409,23 @@
         </div>
     @endif
 
-    <div class="detail-tabs">
+    @if($task->isInPrintingWorkflowStage())
+        <style>
+            .td-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+            .td-id{display:inline-flex;align-items:center;min-height:26px;padding:4px 10px;border-radius:8px;background:#fff;border:1px solid #e4e7ec;color:#344054;font-size:10px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+            .td-stage{display:inline-flex;align-items:center;gap:7px;min-height:26px;padding:4px 11px;border-radius:999px;background:#fff1f2;border:1px solid #fecdd3;color:#b42318;font-size:10px;font-weight:900}
+            .td-stage::before{content:'';width:7px;height:7px;border-radius:999px;background:#e30613}
+            .td-stage-label{font-weight:700;color:#98636a}
+            .detail-tabs.is-printing{gap:4px;padding:5px;background:#fff;border:1px solid #e7e9ef;border-radius:12px;margin-bottom:18px;scrollbar-width:thin}
+            .detail-tabs.is-printing .detail-tab{padding:9px 15px;min-height:36px;font-size:11px!important;transition:background-color .15s,color .15s}
+            .detail-tabs.is-printing .detail-tab:hover{background:#f5f6f8;color:#101828}
+            .detail-tabs.is-printing .detail-tab.active{background:#fff1f2;color:#e30613;box-shadow:inset 0 0 0 1px #fecdd3}
+            .detail-tabs.is-printing .detail-tab:focus-visible{outline:2px solid #e30613;outline-offset:1px}
+            @media(max-width:640px){.detail-tabs.is-printing{width:100%}}
+        </style>
+    @endif
+
+    <div class="detail-tabs{{ $task->isInPrintingWorkflowStage() ? ' is-printing' : '' }}">
         <button class="detail-tab" :class="{ active: tab === 'overview' }" @click="tab = 'overview'">Overview</button>
         @if($requests->where('request_type', 'decline')->isNotEmpty())
             <button class="detail-tab" :class="{ active: tab === 'decline-details' }" @click="tab = 'decline-details'">Decline Details</button>
@@ -417,14 +441,16 @@
         @endif
         <button class="detail-tab" :class="{ active: tab === 'history' }" @click="tab = 'history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="detail-tab" @click="tab = 'overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        {{-- Prepare Printing File and Operations tickets get all five tabs; every other stage keeps its own tabs. --}}
+        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="detail-tab" :class="{ active: tab === 'eod' }" @click="tab = 'eod'">Progress Updates</button>
         @endif
-        @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+        @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
             <button class="detail-tab" :class="{ active: tab === 'ratings' }" @click="tab = 'ratings'">Ratings</button>
         @endif
-        @if($task->status === 'prepare_printing_file' || ($task->status === 'completed' && $task->printingFileMails()->exists()))
-            <button class="detail-tab" :class="{ active: tab === 'printing-file' }" @click="tab = 'printing-file'">Printing File</button>
+        @if($task->operations_status || in_array($task->status, [\App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true))
+            {{-- In-house project: no Operations; the printing files are prepared in Print File and moved to BD. --}}
+            <button class="detail-tab" data-testid="designer-printfile-tab" :class="{ active: tab === 'operations' }" @click="tab = 'operations'">{{ $task->isManagedInhouse() ? 'Print File' : 'Operations' }}</button>
         @endif
     </div>
 
@@ -709,7 +735,9 @@
                             <p>{{ $task->updated_at->diffForHumans() }}</p>
                         </div>
 
-                        @if($task->status === 'rework')
+                        @if($task->awaitsOperationsRework())
+                            <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                        @elseif($task->status === 'rework')
                             @if($progressPercentage >= 100)
                                 <div class="rework-complete-banner">
                                     <span>✓</span>
@@ -822,6 +850,9 @@
                         @if($item->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($item->attachments as $attachment)
+                                    @if(str_contains((string) $attachment->path, '__rework-voice-') || str_starts_with((string) $attachment->mime_type, 'audio/'))
+                                        <audio class="cb-voice" controls preload="metadata" src="{{ $attachment->url }}" data-testid="chat-voice-note"></audio>
+                                    @endif
                                     <div class="cb-file">
                                         <span class="cb-file-name" title="{{ $attachment->original_name }}">📎 {{ $attachment->original_name }}</span>
                                         <a href="#" @click.prevent="openAttachment('{{ $attachment->url }}', '{{ $attachment->original_name }}', '{{ route('designer.tasks.attachments.download', ['task' => $task->id, 'file' => base64_encode($attachment->path)]) }}')">Open</a>
@@ -866,7 +897,7 @@
                     @error('attachments')<div class="cb-err">{{ $message }}</div>@enderror
                     <div class="cb-note">Multiple files · up to 350 MB in total</div>
                 </div>
-                <script>
+                <div hidden x-data x-init="
                 (function () {
                     if (typeof AdinnMultiFileUpload === 'undefined') return;
                     AdinnMultiFileUpload.init({
@@ -890,7 +921,7 @@
                         },
                     });
                 })();
-                </script>
+                "></div>
             @else
                 <div class="cb-readonly">This chat is read-only for you.</div>
             @endunless
@@ -898,7 +929,7 @@
     </div>
 
 
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed','prepare_printing_file'], true))
+        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section x-show="tab === 'eod'" style="display:none">
             <div class="panel">
                 <div class="panel-header">
@@ -940,7 +971,9 @@
                     </div>
     
     
-                    @if($task->status === 'rework')
+                    @if($task->awaitsOperationsRework())
+                        <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                    @elseif($task->status === 'rework')
                         @if($progressPercentage >= 100)
                             <div class="rework-complete-banner">
                                 <span>✓</span>
@@ -977,10 +1010,16 @@
                                 </div>
                             </div>
 
-                            @if($latestReworkReview?->comment)
+                            @if($latestReworkReview?->comment || $latestReworkVoice)
                                 <div style="padding:10px 11px;border-radius:10px;background:#fff;border:1px solid #fee2e2;margin-bottom:10px">
                                     <div style="font-size:8px;font-weight:900;text-transform:uppercase;color:#991b1b">BD Rework Comment</div>
                                     <div style="margin-top:4px;font-size:10px;font-weight:500;line-height:1.5;color:#344054;white-space:pre-wrap">{{ $latestReworkReview->comment }}</div>
+                                    @if($latestReworkVoice)
+                                        <div style="margin-top:8px" data-testid="designer-rework-voice">
+                                            <div style="font-size:8px;font-weight:900;text-transform:uppercase;color:#991b1b;margin-bottom:4px">BD Voice Note</div>
+                                            <audio controls preload="metadata" src="{{ $latestReworkVoice->url }}" style="width:100%;max-width:420px;height:36px"></audio>
+                                        </div>
+                                    @endif
                                     @if($latestReworkReview->attachment_url)
                                         <div style="margin-top:6px">
                                             <a class="ptl-file" target="_blank" href="{{ $latestReworkReview->attachment_url }}" title="Download">⬇ {{ $latestReworkReview->attachment_original_name ?? 'Download ZIP' }}</a>
@@ -1028,7 +1067,7 @@
                                     <span wire:loading wire:target="submitReworkUpdate">Submitting...</span>
                                 </button>
 
-<script>
+<div hidden x-data x-init="
 (function () {
     if (typeof AdinnMultiFileUpload === 'undefined') return;
     AdinnMultiFileUpload.init({
@@ -1048,7 +1087,7 @@
         },
     });
 })();
-</script>
+"></div>
                             </div>
                             @endif
                         </div>
@@ -1112,7 +1151,7 @@
                                 <span wire:loading wire:target="submitEod">Submitting...</span>
                             </button>
 
-<script>
+<div hidden x-data x-init="
 (function () {
     if (typeof AdinnMultiFileUpload === 'undefined') return;
     AdinnMultiFileUpload.init({
@@ -1132,9 +1171,9 @@
         },
     });
 })();
-</script>
+"></div>
                         </div>
-                    @elseif(in_array($task->status, ['waiting_confirmation','completed','prepare_printing_file'], true))
+                    @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operations','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
                             Creative progress is complete. Progress Updates history is view-only in this stage.
                         </div>
@@ -1149,7 +1188,7 @@
 
     @endif
 
-    @if(in_array($task->status, ['completed','prepare_printing_file'], true))
+    @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
         <section x-show="tab === 'ratings'" style="display:none">
             <div class="panel">
                 <div class="panel-header"><div><div class="panel-title">Ratings</div><div style="font-size:9px;color:#667085;margin-top:3px">Final BD rating submitted when the task was completed.</div></div></div>
@@ -1160,9 +1199,65 @@
         </section>
     @endif
 
-    @if($task->status === 'prepare_printing_file' || ($task->status === 'completed' && $task->printingFileMails()->exists()))
-        <section x-show="tab === 'printing-file'" style="display:none">
-            <livewire:designer.printing-file-tab :task="$task" :key="'printing-file-tab-'.$task->id" />
+    @if($task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW)
+        <section x-show="tab === 'operations'" style="display:none">
+            <div class="rework-stage-note" data-testid="designer-with-bd-note">The printing files are with {{ $task->assigner?->name ?? 'BD' }} for review. BD moves the job to Print File, or returns it to BD Rework with remarks.</div>
+            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+        </section>
+    @endif
+
+    @if($task->awaitsOperationsRework())
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $task->awaitsOperationsRework())
+        <section x-show="tab === 'operations'" style="display:none">
+            @php
+                $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS
+                    && $task->operations_status === 'received'
+                    && (int) $task->designer_id === (int) auth()->id();
+            @endphp
+            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @if($opsPending)
+                <div class="panel" style="margin-bottom:14px">
+                    <div class="panel-header"><div class="panel-title">Submit Link</div></div>
+                    <div class="panel-body">
+                        <p style="font-size:11px;color:#667085;margin:0 0 10px">Add the link for this ticket and submit. Submitting moves the ticket to Completed and cannot be repeated.</p>
+                        <form method="POST" action="{{ route('designer.tasks.operations.submit', $task) }}" x-data="{ busy: false }" @submit="if (busy) { $event.preventDefault() } else { busy = true }" style="display:flex;gap:8px">
+                            @csrf
+                            <input class="premium-input" name="link" placeholder="https://we.tl/…" value="{{ old('link') }}" required>
+                            <button class="btn btn-primary" type="submit" :disabled="busy">Submit &amp; Complete</button>
+                        </form>
+                        @error('link')<div style="color:#b4232f;font-size:11px;margin-top:5px">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+            @endif
         </section>
     @endif
 

@@ -1,0 +1,238 @@
+<?php
+
+namespace Tests\Feature\Operations;
+
+use App\Models\DesignTask;
+use App\Models\User;
+use App\Services\Printing\PrintingWorkflowService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * Printing Team pages (Dashboard, Printing Job, Outsource, Calendar) and the Calendar shared with
+ * the Operational Team. Runs inside a transaction on a scratch DB (CLAUDE.md -> Testing).
+ */
+class PrintingTeamCalendarTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private string $tag;
+
+    private User $bd;
+
+    private User $designer;
+
+    private User $ops;
+
+    private User $manager;
+
+    private User $printer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $db = (string) config('database.connections.'.config('database.default').'.database');
+        $this->assertTrue(str_contains($db, 'test') || str_contains($db, 'scratch'), "Refusing to run against '{$db}'.");
+
+        $this->tag = strtoupper(Str::random(6));
+        $this->bd = $this->user('bd');
+        $this->designer = $this->user('designer');
+        $this->ops = $this->user('operations', ['operation_verticals' => ['signage']]);
+        $this->manager = $this->user('printing_manager');
+        $this->printer = $this->user('printer');
+    }
+
+    private function user(string $role, array $attributes = []): User
+    {
+        static $n = 0;
+        $n++;
+        $local = strtolower("{$role}{$n}.pt{$this->tag}");
+
+        return User::create($attributes + [
+            'name' => ucwords(str_replace('_', ' ', $role)).' '.$n, 'username' => $local, 'email' => "{$local}@adinn-test.com",
+            'password' => 'Password@123', 'role' => $role, 'is_active' => true,
+        ]);
+    }
+
+    private function job(string $vertical, array $attributes): DesignTask
+    {
+        static $n = 0;
+        $n++;
+
+        return DesignTask::create($attributes + [
+            'task_id' => "DT-PT{$this->tag}-{$n}", 'print_id' => "PF-PT{$this->tag}-{$n}",
+            'assigned_at' => now()->subDays(3), 'assigned_by' => $this->bd->id,
+            'task_name' => "Board {$n}", 'vertical' => $vertical, 'task_nature' => 'creative_adaptation_requirements',
+            'party_type' => 'client', 'party_name' => "Client {$this->tag} {$n}", 'contact_person' => 'Jo', 'mobile_number' => '9898989898',
+            'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => 'completed',
+            'zoho_project_number' => "Z{$this->tag}{$n}", 'requirements' => ['location' => 'Chennai'],
+            'operations_status' => 'received', 'operations_team' => $vertical,
+            'operations_handed_over_at' => now()->subHour(), 'operations_handed_over_by' => $this->designer->id,
+            'print_type' => 'solvent_backlit', 'print_material' => 'Backlit Flex', 'print_sq_ft' => 40,
+            'printing_attachments' => [['disk' => 'spaces', 'path' => "print/{$n}/board-v1.pdf", 'name' => 'board-v1.pdf', 'size' => 2048]],
+        ]);
+    }
+
+    public function test_printing_logins_land_on_the_printing_dashboard(): void
+    {
+        foreach ([$this->manager, $this->printer] as $user) {
+            $this->post(route('login'), ['login' => $user->email, 'password' => 'Password@123'])->assertRedirect(route('printing.dashboard'));
+            $this->post(route('logout'));
+        }
+    }
+
+    /** Menu labels of the sidebar, in order. */
+    private function sidebar(string $html): array
+    {
+        $aside = Str::between($html, 'id="workspaceSidebar"', 'data-testid="ops-sidebar-logout"');
+        preg_match_all('/<a href="[^"]*\/printing\/[^"]+" class="[^>]*>(.*?)<\/a>/s', $aside, $m);
+
+        return array_map(fn ($a) => trim(preg_replace('/\s+/', ' ', strip_tags($a))), $m[1]);
+    }
+
+    public function test_printing_manager_and_printer_sidebars(): void
+    {
+        $this->actingAs($this->manager)->get(route('printing.dashboard'))->assertRedirect(route('printing.incoming.index'));
+        $page = $this->get(route('printing.incoming.index'))->assertOk();
+        $this->assertSame(['Incoming Jobs', 'Printing Jobs', 'Outsource Jobs', 'Shift Timings', 'Collection Monitoring', 'Printing Performance'], $this->sidebar($page->getContent()));
+        $page->assertDontSee('pt-nav-calendar', false)
+            ->assertSee('Printing Team')->assertSee('data-testid="ops-sidebar-logout"', false)
+            ->assertDontSee(route('operations.submissions.index'), false);
+
+        $this->actingAs($this->printer)->get(route('printing.dashboard'))->assertRedirect(route('printing.jobs.index'));
+        $printer = $this->get(route('printing.jobs.index'))->assertOk();
+        $this->assertSame(['Printing Jobs', 'Printing History', 'Collection', 'Performance'], $this->sidebar($printer->getContent()));
+        $this->actingAs($this->printer)->get(route('printing.outsource.index'))->assertForbidden();
+        $this->actingAs($this->printer)->get(route('printing.calendar'))->assertOk();
+        $this->actingAs($this->printer)->get(route('profile.show'))->assertOk();
+    }
+
+    public function test_printing_team_cannot_open_operations_pages_and_others_cannot_open_printing(): void
+    {
+        foreach ([$this->manager, $this->printer] as $user) {
+            $this->actingAs($user)->get(route('operations.submissions.index'))->assertForbidden();
+            $this->actingAs($user)->get(route('operations.calendar'))->assertForbidden();
+        }
+        foreach ([$this->ops, $this->designer, $this->bd] as $user) {
+            $this->actingAs($user)->get(route('printing.dashboard'))->assertForbidden();
+            $this->actingAs($user)->get(route('printing.calendar'))->assertForbidden();
+        }
+    }
+
+    public function test_printing_job_and_outsource_list_approved_jobs_of_every_vertical(): void
+    {
+        $inHouse = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => now()->addDays(2)]);
+        $otherVertical = $this->job('roadshow', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => now()->addDay()]);
+        $outsource = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'outsource']);
+        $underReview = $this->job('signage', ['operations_status' => 'under_review', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => now()->addDay()]);
+
+        // In-house jobs reach Printing Jobs once a machine is allocated.
+        $this->actingAs($this->manager)->get(route('printing.jobs.index', ['search' => $this->tag]))->assertOk()->assertDontSee($inHouse->task_id);
+        foreach ([$inHouse, $otherVertical] as $job) {
+            app(PrintingWorkflowService::class)->allocate($job, $this->manager, 'grando_solvent', 'Size checked');
+        }
+        $this->get(route('printing.jobs.index', ['search' => $this->tag]))->assertOk()
+            ->assertSee($inHouse->task_id)->assertSee($otherVertical->task_id)
+            ->assertDontSee($outsource->task_id)->assertDontSee($underReview->task_id)->assertSee('Grando Solvent');
+
+        $this->actingAs($this->manager)->get(route('printing.outsource.index', ['search' => $this->tag]))->assertOk()
+            ->assertSee($outsource->task_id)->assertDontSee($inHouse->task_id);
+    }
+
+    public function test_calendar_shows_jobs_on_their_flex_ready_deadline(): void
+    {
+        $at = Carbon::create(2031, 3, 12, 17, 30);
+        $mine = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at]);
+        $review = $this->job('signage', ['operations_status' => 'under_review', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at->copy()->addDay()]);
+        $roadshow = $this->job('roadshow', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at]);
+        $nextMonth = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at->copy()->addMonth()]);
+
+        // Operational Team (signage only): month view, events on their day, Job Review links.
+        $page = $this->actingAs($this->ops)->get(route('operations.calendar', ['view' => 'month', 'date' => '2031-03-01']))->assertOk();
+        $page->assertSee('March 2031')->assertSee('data-view="month"', false)
+            ->assertSee($mine->task_id)->assertDontSee($review->task_id)->assertSee('05:30 PM')
+            ->assertDontSee($roadshow->task_id)->assertDontSee($nextMonth->task_id)
+            ->assertSee('operations/submissions/'.$mine->task_id, false)
+            ->assertDontSee('ops-nav-calendar', false);
+
+        // Printing Team: every vertical; links to the job page.
+        $print = $this->actingAs($this->manager)->get(route('printing.calendar', ['view' => 'month', 'date' => '2031-03-20']))->assertOk();
+        $print->assertSee($mine->task_id)->assertSee($roadshow->task_id)->assertDontSee($review->task_id)
+            ->assertDontSee('operations/submissions/'.$mine->task_id, false)
+            ->assertSee('printing/job/'.$mine->task_id, false);
+
+        // Print status colours on top (a legend only, no filter lists); the review statuses are gone.
+        $page->assertSeeInOrder(['data-testid="cal-status-yet_to_print"', 'Yet to Print', 'Printed', 'Collected'], false)->assertDontSee('Yet to Review')->assertDontSee('Job status')
+            ->assertDontSee('data-list-task', false)->assertDontSee('gcal-drop', false);
+        // Month cells: one line per job - status dot, Task ID, Task Name.
+        $row = Str::betweenFirst($page->getContent(), 'class="gcal-row gcal-t-orange"', '</button>');
+        $this->assertStringContainsString('data-task="'.$mine->task_id.'"', $row);
+        $this->assertStringContainsString('<i class="gcal-dot" aria-hidden="true"></i><b>'.$mine->task_id.'</b><span>'.$mine->task_name.'</span>', $row);
+
+        // Opened without a view: the month.
+        $this->actingAs($this->ops)->get(route('operations.calendar', ['date' => '2031-03-12']))->assertOk()->assertSee('data-view="month"', false)->assertSee('March 2031');
+        $this->actingAs($this->manager)->get(route('printing.calendar'))->assertOk()->assertSee('data-view="month"', false)->assertSee(now()->format('F Y'));
+
+        // Week: Monday to Sunday of the chosen date, each job a tag with its Task ID and Task Name only.
+        $week = $this->actingAs($this->ops)->get(route('operations.calendar', ['view' => 'week', 'date' => '2031-03-12']))->assertOk()
+            ->assertSee('data-view="week"', false)->assertSee('10 – 16 Mar 2031')->assertSeeInOrder(['Monday', 'Tuesday', 'Wednesday', $mine->task_id, 'Thursday', 'Friday', 'Saturday', 'Sunday'])
+            ->assertSee('date=2031-03-05', false)->assertSee('date=2031-03-19', false)->assertDontSee($roadshow->task_id);
+        $this->assertCount(7, $week->viewData('days'));
+        $tag = Str::betweenFirst($week->getContent(), 'data-testid="cal-event" data-task="'.$mine->task_id.'"', '</button>');
+        $this->assertSame($mine->task_id.$mine->task_name, strip_tags(Str::after($tag, '>')));
+
+        // The Day view is gone: an old link opens the month.
+        $this->actingAs($this->ops)->get(route('operations.calendar', ['view' => 'day', 'date' => '2031-03-13']))->assertOk()
+            ->assertSee('data-view="month"', false)->assertDontSee('cal-view-day', false)->assertSee($mine->task_id);
+
+        // Bad parameters fall back to this month.
+        $this->actingAs($this->ops)->get(route('operations.calendar', ['view' => 'year', 'date' => '31-99-2031']))->assertOk()
+            ->assertSee('data-view="month"', false)->assertSee(now()->format('F Y'));
+        $this->actingAs($this->ops)->get(route('operations.calendar').'?view[]=x&date[]=y')->assertOk();
+    }
+
+    public function test_calendar_puts_priority_jobs_first_and_counts_the_rest(): void
+    {
+        $at = Carbon::create(2031, 5, 14, 9, 0);
+        $approved = ['operations_status' => 'approved', 'printing_method' => 'in_house'];
+        $jobs = [];
+        foreach (['low', 'medium', 'high', 'urgent'] as $i => $priority) {
+            $jobs[$priority] = $this->job('signage', $approved + ['priority' => $priority, 'flex_ready_deadline_at' => $at->copy()->addHours($i)]);
+        }
+        for ($i = 0; $i < 9; $i++) {
+            $this->job('signage', $approved + ['priority' => 'low', 'flex_ready_deadline_at' => $at->copy()->addHours(5)]);
+        }
+
+        $events = $this->actingAs($this->ops)->get(route('operations.calendar', ['view' => 'month', 'date' => '2031-05-01']))->assertOk()
+            ->assertSeeInOrder(['data-task="'.$jobs['urgent']->task_id, 'data-task="'.$jobs['high']->task_id, 'data-task="'.$jobs['medium']->task_id, '>+10 more<'], false)
+            ->assertDontSee('data-task="'.$jobs['low']->task_id.'"', false)
+            ->viewData('events');
+        $this->assertCount(13, $events['2031-05-14']);
+        $this->assertSame(['urgent', 'high', 'medium', 'low'], $events['2031-05-14']->take(4)->pluck('priority')->all());
+    }
+
+    public function test_a_job_moved_to_outsource_leaves_the_calendar(): void
+    {
+        $job = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => Carbon::create(2031, 6, 10, 15)]);
+        $pages = [[$this->ops, 'operations.calendar'], [$this->manager, 'printing.calendar']];
+        foreach ($pages as [$user, $route]) {
+            $this->actingAs($user)->get(route($route, ['date' => '2031-06-10']))->assertOk()->assertSee($job->task_id);
+        }
+        $job->update(['printing_method' => 'outsource']);
+        foreach ($pages as [$user, $route]) {
+            $this->actingAs($user)->get(route($route, ['date' => '2031-06-10']))->assertOk()->assertDontSee($job->task_id);
+        }
+    }
+
+    public function test_calendar_button_is_on_operations_and_printing_pages_only(): void
+    {
+        foreach ([[$this->ops, 'operations.submissions.index', 'operations.calendar'], [$this->manager, 'printing.incoming.index', 'printing.calendar'], [$this->printer, 'printing.jobs.index', 'printing.calendar']] as [$user, $page, $calendar]) {
+            $this->actingAs($user)->get(route($page))->assertOk()->assertSee('class="ops-cal-fab" data-cal-go href="'.route($calendar).'"', false);
+            $this->actingAs($user)->get(route($calendar))->assertOk()->assertDontSee('class="ops-cal-fab"', false);
+        }
+        $this->actingAs($this->designer)->get(route('profile.show'))->assertOk()->assertDontSee('ops-cal-fab', false);
+    }
+}

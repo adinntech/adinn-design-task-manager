@@ -33,6 +33,7 @@ Route::middleware(['auth', 'role:designer'])
         Route::get('/designers/{designer}/availability', DesignerAvailabilityController::class)->name('designers.availability');
 
         Route::get('/tasks', [TaskPageController::class, 'index'])->name('tasks.index');
+        Route::view('/inhouse-projects', 'designer.inhouse.index')->name('inhouse.index');
 
         Route::get('/tasks/export', [TaskExportController::class, 'export'])->name('tasks.export');
 
@@ -42,6 +43,9 @@ Route::middleware(['auth', 'role:designer'])
         )->name('tasks.attachments.download');
 
         Route::get('/tasks/{task}', [TaskPageController::class, 'show'])->name('tasks.show');
+
+        // Submit the link on an Operations ticket (shown in the Operations column of My Tasks) -> Completed.
+        Route::post('/tasks/{task}/operations-submit', \App\Http\Controllers\Designer\OperationsSubmitController::class)->name('tasks.operations.submit');
 
         // Large-file (up to 6 GB) direct-to-Spaces multipart uploads for the
         // Progress Update / Rework ZIP fields — see CloudMultipartUploadService.

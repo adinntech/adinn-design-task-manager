@@ -22,10 +22,12 @@ use Throwable;
  * re-upload) to the same human-readable path convention the rest of the
  * app already uses, once the owning workflow (Progress Update / Rework)
  * actually submits.
+ *
+ * With STORAGE_TYPE=local the parts go to this app instead (LocalMultipartStore) and the bucket is not used.
  */
 class CloudMultipartUploadService
 {
-    public const PURPOSES = ['progress_update', 'rework', 'mail_attachment', 'comment'];
+    public const PURPOSES = ['progress_update', 'rework', 'mail_attachment', 'comment', 'printing_file'];
 
     public const MAX_SIZE_BYTES = 6 * 1024 * 1024 * 1024; // 6 GB — matches the app-wide cap
 
@@ -46,6 +48,8 @@ class CloudMultipartUploadService
 
     private const STAGING_PREFIX = '_uploads-staging';
 
+    public function __construct(private readonly LocalMultipartStore $localStore) {}
+
     public function initiate(User $user, DesignTask $task, string $purpose, string $filename, int $sizeBytes): FileUpload
     {
         if (! in_array($purpose, self::PURPOSES, true)) {
@@ -62,6 +66,8 @@ class CloudMultipartUploadService
             if ($sizeBytes > self::COMMENT_MAX_TOTAL_BYTES) {
                 throw ValidationException::withMessages(['file' => 'Chat attachments can total up to 350 MB.']);
             }
+        } elseif ($purpose === 'printing_file') {
+            app(PrintingFileUploadPolicy::class)->assertFile($filename, $sizeBytes);
         } elseif ($purpose === 'mail_attachment') {
             if ($sizeBytes >= self::MAIL_ATTACHMENT_ZIP_ONLY_THRESHOLD_BYTES && $extension !== 'zip') {
                 throw ValidationException::withMessages(['file' => 'Files smaller than 1 GB can be uploaded in any supported format. Files that are 1 GB or larger must be in ZIP format.']);
@@ -83,7 +89,7 @@ class CloudMultipartUploadService
             // Same file re-selected (e.g. after navigating away or reopening
             // the browser) — hand back the same session so already-uploaded
             // parts can be skipped instead of re-sent.
-            if ($existing->original_filename === $filename && (int) $existing->size_bytes === $sizeBytes) {
+            if ($this->usesCurrentStorage($existing) && $existing->original_filename === $filename && (int) $existing->size_bytes === $sizeBytes) {
                 return $existing;
             }
 
@@ -96,11 +102,12 @@ class CloudMultipartUploadService
         $uuid = (string) Str::uuid();
         $key = self::STAGING_PREFIX.'/'.$purpose.'/'.$uuid.'.zip';
 
-        $result = $this->client()->createMultipartUpload([
+        $local = LocalMultipartStore::enabled();
+        $uploadId = $local ? $this->localStore->newId() : $this->client()->createMultipartUpload([
             'Bucket' => $this->bucket(),
             'Key' => $key,
             'ACL' => 'public-read',
-        ]);
+        ])['UploadId'];
 
         return FileUpload::create([
             'uuid' => $uuid,
@@ -111,14 +118,20 @@ class CloudMultipartUploadService
             'size_bytes' => $sizeBytes,
             'cloud_disk' => self::DISK,
             'cloud_key' => $key,
-            'multipart_upload_id' => $result['UploadId'],
-            'part_size_bytes' => self::PART_SIZE_BYTES,
+            'multipart_upload_id' => $uploadId,
+            'part_size_bytes' => $local ? $this->localStore->partSize() : self::PART_SIZE_BYTES,
             'status' => 'uploading',
         ]);
     }
 
     public function partUrl(FileUpload $upload, int $partNumber): string
     {
+        $this->assertCurrentStorage($upload);
+
+        if (LocalMultipartStore::owns($upload)) {
+            return $this->localStore->partUrl($upload, $partNumber);
+        }
+
         $command = $this->client()->getCommand('UploadPart', [
             'Bucket' => $this->bucket(),
             'Key' => $upload->cloud_key,
@@ -132,6 +145,12 @@ class CloudMultipartUploadService
     /** @return array<int, array{etag: string, size: int}> keyed by part number, ascending */
     public function listedParts(FileUpload $upload): array
     {
+        $this->assertCurrentStorage($upload);
+
+        if (LocalMultipartStore::owns($upload)) {
+            return $this->localStore->parts($upload);
+        }
+
         $parts = [];
         $marker = null;
 
@@ -174,18 +193,23 @@ class CloudMultipartUploadService
             throw ValidationException::withMessages(['file' => 'The upload is incomplete. Please finish uploading before submitting.']);
         }
 
-        $this->client()->completeMultipartUpload([
-            'Bucket' => $this->bucket(),
-            'Key' => $upload->cloud_key,
-            'UploadId' => $upload->multipart_upload_id,
-            'MultipartUpload' => [
-                'Parts' => collect($parts)->map(fn ($part, $number) => ['ETag' => $part['etag'], 'PartNumber' => $number])->values()->all(),
-            ],
-        ]);
+        if (LocalMultipartStore::owns($upload)) {
+            $this->localStore->join($upload);
+        } else {
+            $this->client()->completeMultipartUpload([
+                'Bucket' => $this->bucket(),
+                'Key' => $upload->cloud_key,
+                'UploadId' => $upload->multipart_upload_id,
+                'MultipartUpload' => [
+                    'Parts' => collect($parts)->map(fn ($part, $number) => ['ETag' => $part['etag'], 'PartNumber' => $number])->values()->all(),
+                ],
+            ]);
+        }
 
         $extension = strtolower((string) pathinfo($upload->original_filename, PATHINFO_EXTENSION));
         $zipOnlyThreshold = match ($upload->purpose) {
             'mail_attachment' => self::MAIL_ATTACHMENT_ZIP_ONLY_THRESHOLD_BYTES,
+            'printing_file' => PHP_INT_MAX, // non-ZIP files are capped at 350 MB on initiate
             'comment' => PHP_INT_MAX, // chat files are capped at 350 MB; only a file named .zip is verified as a ZIP
             default => self::PROGRESS_UPDATE_ZIP_ONLY_THRESHOLD_BYTES,
         };
@@ -207,11 +231,15 @@ class CloudMultipartUploadService
     public function abort(FileUpload $upload): void
     {
         try {
-            $this->client()->abortMultipartUpload([
-                'Bucket' => $this->bucket(),
-                'Key' => $upload->cloud_key,
-                'UploadId' => $upload->multipart_upload_id,
-            ]);
+            if (LocalMultipartStore::owns($upload)) {
+                $this->localStore->discard($upload);
+            } elseif (! LocalMultipartStore::enabled()) { // STORAGE_TYPE=local never changes the bucket
+                $this->client()->abortMultipartUpload([
+                    'Bucket' => $this->bucket(),
+                    'Key' => $upload->cloud_key,
+                    'UploadId' => $upload->multipart_upload_id,
+                ]);
+            }
         } catch (Throwable $e) {
             report($e);
         }
@@ -325,13 +353,19 @@ class CloudMultipartUploadService
     private function looksLikeZip(FileUpload $upload): bool
     {
         try {
-            $head = $this->client()->getObject([
-                'Bucket' => $this->bucket(),
-                'Key' => $upload->cloud_key,
-                'Range' => 'bytes=0-4103',
-            ]);
+            if (LocalMultipartStore::owns($upload)) {
+                $stream = Storage::disk($upload->cloud_disk)->readStream($upload->cloud_key);
+                $bytes = (string) fread($stream, 4);
+                fclose($stream);
+            } else {
+                $head = $this->client()->getObject([
+                    'Bucket' => $this->bucket(),
+                    'Key' => $upload->cloud_key,
+                    'Range' => 'bytes=0-4103',
+                ]);
 
-            $bytes = (string) $head['Body'];
+                $bytes = (string) $head['Body'];
+            }
         } catch (Throwable $e) {
             report($e);
 
@@ -339,6 +373,19 @@ class CloudMultipartUploadService
         }
 
         return str_starts_with($bytes, "PK\x03\x04") || str_starts_with($bytes, "PK\x05\x06");
+    }
+
+    private function usesCurrentStorage(FileUpload $upload): bool
+    {
+        return LocalMultipartStore::owns($upload) === LocalMultipartStore::enabled();
+    }
+
+    /** An upload started before STORAGE_TYPE was changed cannot continue in the other storage. */
+    private function assertCurrentStorage(FileUpload $upload): void
+    {
+        if (! $this->usesCurrentStorage($upload)) {
+            throw ValidationException::withMessages(['file' => 'The storage setting was changed during this upload. Please select the file again.']);
+        }
     }
 
     private function client(): S3Client

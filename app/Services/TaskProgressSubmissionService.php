@@ -121,6 +121,11 @@ class TaskProgressSubmissionService
             throw ValidationException::withMessages(['completed_count' => 'Rework submission is available only while the task is in Rework.']);
         }
 
+        // Operations corrections (Screen 03) are resubmitted to Operations, never to BD review.
+        if ($task->awaitsOperationsRework()) {
+            throw ValidationException::withMessages(['completed_count' => 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.']);
+        }
+
         $pendingBefore = $this->progress->currentReworkPending($task);
 
         if ($count > $pendingBefore) {
@@ -134,7 +139,7 @@ class TaskProgressSubmissionService
         DB::transaction(function () use ($user, $task, $count, $files, &$nextStage, &$pendingAfter): void {
             $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
-            if ((int) $locked->designer_id !== (int) $user->id || $locked->status !== 'rework') {
+            if ((int) $locked->designer_id !== (int) $user->id || $locked->status !== 'rework' || $locked->awaitsOperationsRework()) {
                 throw ValidationException::withMessages(['completed_count' => 'Rework submission is no longer available for this task.']);
             }
 

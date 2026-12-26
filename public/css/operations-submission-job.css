@@ -1,0 +1,326 @@
+/* Operational Team -> Submission Job (Incoming Jobs). Uses the .ops-shell variables from operations-shell.css. */
+.sj{color:#262626;font-size:13px}
+.sj-head{margin-bottom:20px}
+.sj-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.sj-head h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.015em;color:#171717}
+.sj-pill{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:99px;background:#FDECEC;color:#E53935;font-size:12px;font-weight:600}
+.sj-head p{margin:6px 0 0;font-size:13.5px;color:#737373}
+
+.sj-card{background:#fff;border:1px solid #E7E8EB;border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04);margin-bottom:20px}
+
+/* Filters */
+.sj-filters{padding:16px 20px 20px}
+.sj-filters-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sj-filters-title{display:inline-flex;align-items:center;gap:10px;padding:0;border:0;background:transparent;font:inherit;font-size:14.5px;font-weight:600;color:#171717;cursor:default}
+.sj-filters-title svg{width:17px;height:17px;fill:none;stroke:#525252;stroke-width:1.8;stroke-linecap:round}
+.sj-filter-count{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#E53935;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.sj-clear{border:0;background:transparent;padding:4px 0;font:inherit;font-size:13px;font-weight:600;color:#E53935;cursor:pointer}
+.sj-clear:hover:not(:disabled){color:#C62828;text-decoration:underline}
+.sj-clear:disabled{color:#E53935;opacity:.55;cursor:default}
+.sj-filter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
+.sj-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.sj-field>label{font-size:12.5px;font-weight:500;color:#404040}
+
+.sj-select{position:relative;display:block}
+.sj-select select{width:100%;height:40px;padding:0 34px 0 12px;border:1px solid #DCDDE1;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:#262626;appearance:none;-webkit-appearance:none;cursor:pointer}
+.sj-select::after{content:'';position:absolute;right:13px;top:50%;width:7px;height:7px;margin-top:-5px;border-right:1.5px solid #737373;border-bottom:1.5px solid #737373;transform:rotate(45deg);pointer-events:none}
+.sj-select select:focus,.sj-input input:focus{outline:none;border-color:#171717;box-shadow:0 0 0 3px rgba(23,23,23,.08)}
+.sj-input{position:relative;display:block}
+.sj-input svg{position:absolute;left:12px;top:50%;width:15px;height:15px;margin-top:-7.5px;fill:none;stroke:#8A8A8A;stroke-width:2;stroke-linecap:round;pointer-events:none}
+.sj-input input{width:100%;height:40px;padding:0 12px 0 36px;border:1px solid #DCDDE1;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:#262626}
+.sj-input input::placeholder{color:#8A8A8A}
+
+/* Designer: searchable select (partials/combo) styled like the other dropdowns */
+.sj-combo{position:relative}
+.sj-combo .ops-combo-btn{width:100%;height:40px;min-height:40px;padding:0 12px;border:1px solid #DCDDE1;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:#262626;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;text-align:left}
+.sj-combo .ops-combo-btn[aria-expanded="true"]{border-color:#171717;box-shadow:0 0 0 3px rgba(23,23,23,.08)}
+.sj-combo .ops-combo-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#262626;font-weight:400}
+.sj-combo .ops-caret{width:15px;height:15px;fill:none;stroke:#737373;stroke-width:2;flex:none}
+
+.sj-alert{margin:-6px 0 16px;padding:10px 14px;border-radius:10px;background:#FFF5F5;border:1px solid #F5C2C0;color:#B42318;font-size:13px}
+
+/* Incoming Jobs */
+.sj-jobs{position:relative;overflow:hidden}
+.sj-jobs-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid #EEEFF1}
+.sj-jobs-head h2{position:relative;margin:0;padding-left:12px;font-size:15px;font-weight:600;color:#171717}
+.sj-jobs-head h2::before{content:'';position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;background:#E53935}
+.sj-search{width:280px;max-width:100%}
+.sj-search input{height:36px}
+.sj-table-wrap{overflow-x:auto}
+.sj-table{width:100%;border-collapse:collapse;min-width:980px}
+.sj-table th{padding:11px 10px;background:#F8F9FA;border-bottom:1px solid #EEEFF1;text-align:left;font-size:12px;font-weight:600;color:#404040;white-space:nowrap}
+.sj-table td{padding:12px 10px;border-bottom:1px solid #F0F1F3;font-size:13px;color:#262626;vertical-align:middle}
+.sj-table tbody tr:hover td{background:#FAFAFB}
+.sj-table tbody tr:last-child td{border-bottom:0}
+.sj-strong{font-weight:700;color:#171717;white-space:nowrap}
+.sj-mono{white-space:nowrap;color:#404040}
+.sj-table th:first-child,.sj-table td:first-child{padding-left:20px}
+.sj-table th:last-child,.sj-table td:last-child{padding-right:20px}
+.sj-vertical{display:inline-flex;align-items:center;gap:8px}
+.sj-vertical>span{font-size:14px;line-height:1}
+.sj-view{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:1px solid #DCDDE1;border-radius:6px;background:#fff;color:#171717;font-size:12px;font-weight:600;text-decoration:none;transition:border-color .15s,background .15s}
+.sj-view:hover{border-color:#E53935;color:#E53935;background:#FFF7F7}
+
+.sj-status{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.sj-status::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.sj-st-new{background:#F1F2F4;color:#525866}
+.sj-st-review{background:#FEF3C7;color:#B45309}
+.sj-st-resub{background:#E0EAFF;color:#2B59C3}
+.sj-st-rework{background:#FDECEC;color:#C62828}
+.sj-st-hold{background:#E9E9EB;color:#3F3F46}
+.sj-st-ok{background:#E6F4EA;color:#1E7B34}
+.sj-st-out{background:#F1E8FD;color:#6B21A8}
+
+.sj-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:44px 16px;text-align:center;color:#737373}
+.sj-empty svg{width:34px;height:34px;fill:none;stroke:#A3A3A3;stroke-width:1.6;stroke-linejoin:round;margin-bottom:4px}
+.sj-empty strong{color:#262626;font-size:14px}
+.sj-empty button{border:0;background:none;padding:0;color:#E53935;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+
+/* Loading */
+.sj-skeleton{display:none;padding:10px 20px}
+.sj-jobs.is-loading .sj-table-wrap{display:none}
+.sj-jobs.is-loading .sj-skeleton{display:block}
+.sj-skeleton-row{display:grid;grid-template-columns:1fr 1.2fr 1.2fr 1.2fr 1fr .8fr;gap:16px;padding:13px 0;border-bottom:1px solid #F0F1F3}
+.sj-skeleton-row span{height:12px;border-radius:6px;background:linear-gradient(90deg,#F1F2F4 25%,#E7E8EB 50%,#F1F2F4 75%);background-size:200% 100%;animation:sj-shimmer 1.2s infinite}
+@keyframes sj-shimmer{to{background-position:-200% 0}}
+
+/* Footer */
+.sj-pager{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 20px;border-top:1px solid #EEEFF1}
+.sj-showing{font-size:13px;color:#525252}
+.sj-pager-right{display:flex;align-items:center;flex-wrap:wrap;gap:20px}
+.sj-rows{display:inline-flex;align-items:center;gap:10px;font-size:13px;color:#525252}
+.sj-select-sm select{height:34px;width:70px;padding:0 28px 0 12px}
+.sj-select-sm::after{right:11px}
+.sj-pages{display:flex;align-items:center;gap:4px}
+.sj-page,.sj-page-nav{height:32px;min-width:32px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;font:inherit;font-size:13px;color:#404040;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.sj-page:hover,.sj-page-nav:hover:not(:disabled){background:#F5F5F5}
+.sj-page.is-current{border-color:#F3B4B2;background:#FDECEC;color:#E53935;font-weight:600}
+.sj-page-nav:disabled{color:#BDBDBD;cursor:default}
+.sj-page-nav svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Tablet */
+@media(max-width:1200px){
+    .sj-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* Phone: filters collapse behind the Filters title; the table becomes stacked cards */
+@media(max-width:760px){
+    .sj-head h1{font-size:22px}
+    .sj-filters{padding:14px 16px}
+    .sj-filters-head{margin-bottom:0}
+    .sj-filters-title{cursor:pointer}
+    .sj-filter-grid{display:none;grid-template-columns:1fr;margin-top:14px}
+    .sj-filter-grid.is-open{display:grid}
+    .sj-jobs-head{flex-direction:column;align-items:stretch;padding:14px 16px}
+    .sj-search{width:100%}
+    .sj-table{min-width:0}
+    .sj-table thead{display:none}
+    .sj-table,.sj-table tbody,.sj-table tr,.sj-table td{display:block;width:100%}
+    .sj-table tr{padding:12px 16px;border-bottom:1px solid #EEEFF1}
+    .sj-table td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;border:0;text-align:right}
+    .sj-table td::before{content:attr(data-label);color:#737373;font-size:12px;font-weight:500;text-align:left}
+    .sj-table tr.sj-empty-row td{display:block;text-align:center}
+    .sj-table tr.sj-empty-row td::before{content:none}
+    .sj-table tbody tr:hover td{background:transparent}
+    .sj-view{height:34px;padding:0 16px}
+    .sj-pager{padding:14px 16px}
+    .sj-pager-right{width:100%;justify-content:space-between;gap:12px}
+}
+
+/* operations.css sets .ops .ops-control{height:46px!important}; the Designer box matches the other filters. */
+.sj .sj-combo .ops-combo-btn{height:40px!important;border-radius:8px}
+/* Desktop widths: keep all ten columns inside the card without sideways scrolling. */
+@media(min-width:761px){
+    .sj-table td{font-size:12.5px}
+    .sj-table th{font-size:11.5px}
+    .sj-status{padding:0 8px;font-size:11.5px}
+}
+.sj .sj-select select{height:40px!important;min-height:40px}
+.sj .sj-select-sm select{height:34px!important;min-height:34px}
+@media(min-width:1200px){
+    .sj-table{min-width:0}
+    .sj-mono{white-space:normal;overflow-wrap:anywhere}
+}
+/* Laptop widths (1200-1439px): slightly tighter cells so every column stays visible. */
+@media(min-width:1200px) and (max-width:1439px){
+    .sj-table th,.sj-table td{padding-left:7px;padding-right:7px}
+    .sj-table th:first-child,.sj-table td:first-child{padding-left:16px}
+    .sj-table th:last-child,.sj-table td:last-child{padding-right:16px}
+    .sj-table td{font-size:12px}
+    .sj-table th{white-space:normal}
+    .sj-strong{white-space:normal;overflow-wrap:anywhere}
+    .sj-view{padding:0 9px}
+}
+
+/* ---- Rework and Approved Jobs (same table design as Submission Job) ---- */
+.sj .rw-filter-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rw-round{display:inline-block;padding:3px 10px;border-radius:99px;background:#FDECEC;color:#B71C1C;font-size:12px;font-weight:700;white-space:nowrap}
+.rw-corrections ol{margin:0;padding:0;list-style:none;display:grid;gap:6px;min-width:240px}
+.rw-corrections li{font-size:12.5px;line-height:1.35}
+.rw-corrections b{font-weight:700;color:#171717}
+.rw-corrections small{display:block;color:#6b6b6b}
+.rw-stage{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:99px;background:#F1F1F1;font-size:11px;font-weight:700;color:#333}
+.rw-time{display:block;color:#6b6b6b;font-size:11.5px}
+.aj-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.aj-card{padding:16px 18px;border:1px solid #E5E5E5;border-radius:12px;background:#fff}
+.aj-card span{display:block;font-size:12.5px;color:#6b6b6b;font-weight:600}
+.aj-card b{display:block;margin-top:6px;font-size:26px;color:#171717}
+.aj-card:first-child{border-left:4px solid #E53935}
+.aj-head{flex-wrap:wrap}
+.aj-tabs{display:flex;gap:4px;padding:4px;border-radius:10px;background:#F5F5F5}
+.aj-tab{padding:8px 14px;border-radius:8px;font-size:13.5px;font-weight:600;color:#555;text-decoration:none}
+.aj-tab.is-active{background:#fff;color:#171717;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.aj-tab-count{margin-left:4px;padding:1px 7px;border-radius:99px;background:#E5E5E5;font-size:11.5px}
+.aj-tab.is-active .aj-tab-count{background:#E53935;color:#fff}
+.aj-vendor{display:block;font-weight:600}
+.aj-link{display:block;color:#E53935;font-size:12.5px;text-decoration:underline;overflow-wrap:anywhere}
+@media(max-width:1100px){.sj .rw-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.aj-cards{grid-template-columns:1fr}.sj .rw-filter-grid{grid-template-columns:1fr}}
+
+/* Collection Monitoring (display only) */
+.cm .aj-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cm-note{display:flex;gap:10px;align-items:flex-start;margin:0 0 16px;padding:12px 14px;border:1px solid #E5E5E5;border-radius:12px;background:#fff;font-size:13px;color:#525866}
+.cm-note svg{width:18px;height:18px;flex:none;fill:none;stroke:#C62828;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.cm .sj-mono,.cm .sj-strong{white-space:nowrap}
+.cm-due{display:block;margin-top:3px;font-size:11.5px;font-weight:700}
+.cm-due-overdue{color:#C62828}
+.cm-due-today{color:#B45309}
+.cm-due-upcoming{color:#1E7B34}
+.cm-due-none{color:#6b6b6b;font-weight:600}
+.aj-card.is-alert b{color:#C62828}
+@media (max-width:760px){.cm .aj-cards{grid-template-columns:1fr}}
+
+/* Rework > Correction Details: a short note (count, then one line per stage). */
+.rw-note{display:grid;gap:4px;min-width:220px;max-width:320px;font-size:12.5px;line-height:1.35;color:#3d3d3d}
+.rw-note strong{font-size:12px;font-weight:700;color:#C62828}
+.rw-note-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-note-line .rw-stage{margin-right:6px}
+.rw-note-more{font-size:11.5px;color:#6b6b6b}
+
+/* Printing Team pages */
+.pt .pt-cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.pt a.aj-card{text-decoration:none;color:inherit}
+.pt a.aj-card:hover{border-color:#C9C9C9}
+.pt-file{display:block;max-width:220px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Printing Manager: Incoming Jobs, Printing Jobs, Outsource Jobs and the job page */
+.pt-table td>span{display:block;min-width:0}
+.pt-table .sj-status,.pt-table .cm-due{display:inline-flex;white-space:nowrap}
+.pt-file-link{color:#C62828;text-decoration:underline}
+.pt-job .rv-files.rv-pad{padding:4px 18px}
+@media(min-width:901px){
+    .pt-table{min-width:0}
+    .pt-table th{white-space:normal}
+    .pt-table th,.pt-table td{padding-left:7px;padding-right:7px}
+    .pt-table .pt-file{max-width:120px}
+}
+
+/* ---- Submission Job: header with printer art, count cards, icons (page root .sj-sub only) ---- */
+.ops-shell .sj.sj-sub{position:relative}
+.ops-shell .sj-sub .sj-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:120px;margin:-6px 0 14px;padding:4px 0 0;overflow:hidden}
+.ops-shell .sj-sub .sj-hero::before{content:'';position:absolute;right:-60px;top:-140px;width:520px;height:340px;border-radius:50%;background:radial-gradient(closest-side,rgba(229,57,53,.10),rgba(229,57,53,0));pointer-events:none}
+.ops-shell .sj-sub .sj-hero-text{position:relative;z-index:1;min-width:0}
+.ops-shell .sj-sub .sj-head h1{position:relative;padding-left:16px;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.ops-shell .sj-sub .sj-head h1::before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:5px;border-radius:3px;background:#E53935}
+.ops-shell .sj-sub .sj-head p{margin-top:10px;padding-left:16px;font-size:14px}
+.ops-shell .sj-sub .sj-pill{height:32px;padding:0 14px;gap:7px;font-size:13px;font-weight:500;text-transform:capitalize}
+.ops-shell .sj-sub .sj-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.sj-hero-art{position:relative;z-index:1;flex:none;width:320px;margin-right:-4px}
+.sj-hero-art svg{display:block;width:100%;height:auto}
+
+/* Count cards */
+.sj-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.sj-stat{position:relative;display:flex;align-items:center;gap:16px;min-height:96px;padding:18px 20px;border:1px solid #ECEDF0;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(16,24,40,.05);font:inherit;text-align:left;color:inherit;text-decoration:none;cursor:pointer;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.sj-stat::after{content:'';position:absolute;right:-30px;bottom:-40px;width:200px;height:90px;border-radius:50%;background:var(--sj-wash);opacity:.55;pointer-events:none}
+.sj-stat:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(16,24,40,.09)}
+.sj-stat:focus-visible{outline:2px solid #171717;outline-offset:2px}
+.sj-stat-icon{position:relative;z-index:1;flex:none;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sj-soft)}
+.sj-stat-icon svg{width:28px;height:28px;fill:none;stroke:var(--sj-ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sj-stat-body{position:relative;z-index:1;display:flex;flex-direction:column;min-width:0}
+.sj-stat-body b{font-size:30px;font-weight:700;line-height:1.05;color:#171717}
+.sj-stat-body small{margin-top:4px;font-size:13.5px;color:#404040}
+.sj-stat-red{--sj-soft:#FDE3E2;--sj-ink:#E53935;--sj-wash:#FDECEC}
+.sj-stat-green{--sj-soft:#DDF3E3;--sj-ink:#1E8E3E;--sj-wash:#E6F4EA}
+.sj-stat-amber{--sj-soft:#FEF0C7;--sj-ink:#C77700;--sj-wash:#FEF6DD}
+.sj-stat-violet{--sj-soft:#E6E8FD;--sj-ink:#4F46E5;--sj-wash:#EEF0FE}
+.sj-stat-green .sj-stat-icon{background:#1E8E3E}.sj-stat-green .sj-stat-icon svg{stroke:#fff}
+
+/* Filters card */
+.ops-shell .sj-sub .sj-card{border-radius:14px;box-shadow:0 2px 10px rgba(16,24,40,.05)}
+.ops-shell .sj-sub .sj-filters{padding:18px 22px 22px}
+.ops-shell .sj-sub .sj-filters-title{font-size:16px}
+.ops-shell .sj-sub .sj-filters-title svg{width:19px;height:19px;stroke:#262626;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-field>label{font-size:13px;font-weight:600;color:#262626}
+.ops-shell .sj-sub .sj-clear{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
+.ops-shell .sj-sub .sj-clear svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-select select,.ops-shell .sj-sub .sj-input input,.ops-shell .sj-sub .sj-combo .ops-combo-btn{height:44px!important;min-height:44px;border-radius:9px}
+.ops-shell .sj-sub .sj-search input{height:40px!important;min-height:40px}
+
+/* Incoming Jobs card */
+.ops-shell .sj-sub .sj-jobs-head{padding:16px 20px}
+.ops-shell .sj-sub .sj-jobs-head h2{padding-left:14px;font-size:18px;font-weight:700}
+.ops-shell .sj-sub .sj-jobs-head h2::before{width:4px}
+.ops-shell .sj-sub .sj-jobs-head .sj-search{margin-left:auto}
+.sj-tune{flex:none;width:40px;height:40px;border:1px solid #DCDDE1;border-radius:9px;background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sj-tune:hover{border-color:#E53935;background:#FFF5F5}
+.sj-tune svg{width:19px;height:19px;fill:none;stroke:#262626;stroke-width:1.9;stroke-linecap:round}
+.ops-shell .sj-sub .sj-table th{font-size:13px;font-weight:700;color:#262626;background:#F7F8FA;padding-top:14px;padding-bottom:14px}
+.ops-shell .sj-sub .sj-table td{font-size:13.5px;padding-top:14px;padding-bottom:14px}
+.sj-date{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.sj-date svg{width:16px;height:16px;fill:none;stroke:#404040;stroke-width:1.8;stroke-linecap:round}
+.ops-shell .sj-sub .sj-view{gap:6px;height:34px;padding:0 14px}
+.ops-shell .sj-sub .sj-view svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-status{height:28px;padding:0 12px;font-size:12.5px}
+.ops-shell .sj-sub .sj-page.is-current{background:#E53935;border-color:#E53935;color:#fff}
+.ops-shell .sj-sub .sj-page-nav{border-color:#E7E8EB}
+
+@media(min-width:1200px) and (max-width:1439px){
+    .ops-shell .sj-sub .sj-table td{font-size:12.5px}
+    .ops-shell .sj-sub .sj-table th{font-size:12px}
+    .ops-shell .sj-sub .sj-view{padding:0 10px}
+    .sj-stat{gap:12px;padding:16px}
+    .sj-stat-icon{width:52px;height:52px}
+}
+@media(max-width:1100px){
+    .sj-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sj-hero-art{width:240px}
+}
+@media(max-width:760px){
+    .sj-hero-art{display:none}
+    .ops-shell .sj-sub .sj-hero{min-height:0}
+    .ops-shell .sj-sub .sj-head h1{font-size:24px}
+    .sj-stats{gap:10px}
+    .sj-stat{min-height:0;padding:14px;gap:10px}
+    .sj-stat-icon{width:42px;height:42px}
+    .sj-stat-icon svg{width:21px;height:21px}
+    .sj-stat-body b{font-size:22px}
+    .sj-stat-body small{font-size:12px}
+    .ops-shell .sj-sub .sj-jobs-head{flex-direction:row;flex-wrap:wrap}
+    .ops-shell .sj-sub .sj-jobs-head h2{width:100%}
+    .ops-shell .sj-sub .sj-jobs-head .sj-search{flex:1;width:auto;margin-left:0}
+}
+/* Keep all ten columns inside the card on laptop and desktop widths. */
+@media(min-width:1200px){
+    .ops-shell .sj-sub .sj-table th,.ops-shell .sj-sub .sj-table td{padding-left:8px;padding-right:8px}
+    .ops-shell .sj-sub .sj-table th:first-child,.ops-shell .sj-sub .sj-table td:first-child{padding-left:20px}
+    .ops-shell .sj-sub .sj-table th:last-child,.ops-shell .sj-sub .sj-table td:last-child{padding-right:16px}
+    .ops-shell .sj-sub .sj-view{padding:0 11px}
+    .ops-shell .sj-sub .sj-status{padding:0 10px}
+    .ops-shell .sj-sub .sj-date{gap:5px}
+}
+@media(min-width:1200px) and (max-width:1439px){
+    .ops-shell .sj-sub .sj-table th,.ops-shell .sj-sub .sj-table td{padding-left:6px;padding-right:6px}
+    .ops-shell .sj-sub .sj-table th:first-child,.ops-shell .sj-sub .sj-table td:first-child{padding-left:14px}
+    .ops-shell .sj-sub .sj-table th:last-child,.ops-shell .sj-sub .sj-table td:last-child{padding-right:12px}
+    .ops-shell .sj-sub .sj-date svg{display:none}
+    .ops-shell .sj-sub .sj-view{padding:0 9px}
+    .ops-shell .sj-sub .sj-status{padding:0 8px;font-size:12px}
+}
+/* Rework page: Rework Deadline under the round */
+.rw-due{display:block;margin-top:5px;font-size:11.5px;font-weight:600;color:#B45309;white-space:nowrap}
+.rw-due.is-late{color:#C62828}
+/* Rework: Rework Deadline column (calendar icon, date, time; red when late), with the date it was sent below. */
+.ops-shell .rw .rw-dl{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#262626;white-space:nowrap}
+.ops-shell .rw .rw-dl svg{width:14px;height:14px;flex:none;fill:none;stroke:#8A8A8A;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .rw .rw-dl.is-late{color:#C62828}
+.ops-shell .rw .rw-dl.is-late svg{stroke:#C62828}
+.ops-shell .rw .rw-sent{display:block;margin-top:3px;font-size:11.5px;color:#8A8A8A}

@@ -1,0 +1,34 @@
+/* Sidebar collapse button (every role). html.sb-collapsed is set before first paint from the choice
+   saved in this browser. Desktop only: up to 900px the sidebar stays a slide-over menu (the ☰ button). */
+.sb-toggle{display:none}
+@media(min-width:901px){
+    /* Round three-bar button attached to the sidebar's right edge, level with the header. It sits in the
+       sticky top bar, which starts at the sidebar edge, so it follows the sidebar when it opens or closes.
+       The top bar is lifted above the sidebar so the button's left half shows. */
+    .workspace-topbar:has(.sb-toggle){z-index:85;padding-left:40px}
+    .sb-toggle{position:absolute;left:-21px;top:calc(50% - 21px);z-index:2;width:42px;height:42px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+        border:1.5px solid #D4D4D4;border-radius:10px;background:#fff;color:#E53935;cursor:pointer;
+        box-shadow:0 2px 8px rgba(0,0,0,.16);transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease}
+    .sb-toggle:hover{background:#E53935;border-color:#E53935;color:#fff;box-shadow:0 4px 12px rgba(229,57,53,.35)}
+    .sb-toggle:active{transform:scale(.94)}
+    .sb-toggle:focus-visible{outline:2px solid #E53935;outline-offset:2px}
+    .sb-toggle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .sb-toggle .sb-bar{transition:transform .25s ease}
+    html.sb-collapsed .sb-toggle .sb-bar-2{transform:scaleX(.6);transform-origin:4px 12px}
+    .topbar-left:has(.sb-toggle){display:flex;align-items:center;gap:14px;min-width:0}
+
+    html.sb-collapsed .workspace-shell .workspace-sidebar{width:72px;overflow-x:hidden}
+    html.sb-collapsed .workspace-shell .workspace-main{margin-left:72px}
+    /* collapsed: the logo sits below the attached button */
+    html.sb-collapsed .workspace-shell .sidebar-brand{height:auto;min-height:72px;padding:68px 8px 12px;align-items:center;justify-content:center}
+    html.sb-collapsed .sidebar-logo-card{width:56px;padding:5px 4px;border-radius:8px}
+    html.sb-collapsed :is(.brand-system,.sidebar-workspace,.ops-nav-label,.sidebar-user-copy,.ops-workspace-card){display:none}
+    html.sb-collapsed .workspace-shell .sidebar-nav{padding:14px 12px}
+    html.sb-collapsed .workspace-shell .sidebar-nav a{position:relative;justify-content:center;gap:0;padding:10px 0;font-size:0}
+    html.sb-collapsed .sidebar-nav a>span{font-size:15px}
+    html.sb-collapsed .sidebar-nav .sidebar-count{position:absolute;top:3px;right:2px;min-width:17px;height:17px;padding:0 4px;font-size:9px}
+    html.sb-collapsed .workspace-shell .sidebar-footer{padding:12px}
+    html.sb-collapsed .sidebar-user{justify-content:center;padding-left:0;padding-right:0}
+    html.sb-collapsed .workspace-shell :is(.sidebar-logout,.ops-sidebar-logout){width:100%;min-height:40px;padding:0;gap:0;font-size:0}
+    html.sb-collapsed .sidebar-logout{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center;background-size:17px}
+}

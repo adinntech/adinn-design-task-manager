@@ -76,8 +76,8 @@ class MockDashboardDataSeeder extends Seeder
             ['waiting_confirmation', 'outdoor', 'new_creative_design', 'Bridge Banner Series', 'IndusInd Bank', 'high', 5, 7, 1, 2, ['done' => 5, 'reworks' => 1]],
             ['rework', 'outdoor', 'mockup_requirements', 'Bus Back Panels', 'Bata India', 'high', 4, 8, 1, 0, ['done' => 4, 'reworks' => 1]],
             ['rework', 'events_activations', 'element_design_with_creative', 'Expo Booth Elements', 'Dr Agarwal\'s Eye Hospital', 'medium', 7, 8, 2, 1, ['done' => 7, 'reworks' => 2]],
-            ['prepare_printing_file', 'fixtures', 'design_with_creative', 'Endcap Display Pack', 'Reliance Smart', 'medium', 4, 6, 3, 2, ['done' => 4, 'rating' => 4.5]],
-            ['prepare_printing_file', 'pop_offsets', 'creative_design', 'Floor Graphics Set', 'Cadbury Mondelez', 'low', 5, 7, 4, 0, ['done' => 5, 'rating' => 4.0]],
+            ['completed', 'fixtures', 'design_with_creative', 'Endcap Display Pack', 'Reliance Smart', 'medium', 4, 6, 3, 2, ['done' => 4, 'rating' => 4.5]],
+            ['completed', 'pop_offsets', 'creative_design', 'Floor Graphics Set', 'Cadbury Mondelez', 'low', 5, 7, 4, 0, ['done' => 5, 'rating' => 4.0]],
             ['completed', 'signage', 'new_creative', 'Wayfinding Sign Suite', 'Apollo Hospitals', 'high', 3, 8, 6, 1, ['done' => 3, 'rating' => 5.0]],
             ['completed', 'outdoor', 'creative_adaptation', 'Billboard Resize Pack', 'Dr Agarwal\'s Eye Hospital', 'medium', 5, 8, 3, 2, ['done' => 5, 'rating' => 4.5, 'reworks' => 1]],
             ['completed', 'roadshow', 'new_creative_design', 'Mobile Van Branding', 'Sundaram Finance', 'high', 4, 8, 2, 0, ['done' => 4, 'rating' => 3.5, 'late' => 2]],
@@ -252,10 +252,7 @@ class MockDashboardDataSeeder extends Seeder
                 }
             }
 
-            if ($status === 'prepare_printing_file') {
-                $finalAt = $cursor->copy()->addHours(5);
-                $push('prepare_printing_file', $bd->id, 'bd_prepare_printing_file', $finalAt, 'Approved; preparing print-ready files.');
-            } elseif ($status === 'completed') {
+            if ($status === 'completed') {
                 $finalAt = $cursor->copy()->addHours(4 + $i % 9);
                 $push('completed', $bd->id, 'bd_completion_rating', $finalAt, 'Approved and rated.');
             }
@@ -302,7 +299,7 @@ class MockDashboardDataSeeder extends Seeder
             ]);
         }
 
-        if (in_array($status, ['completed', 'prepare_printing_file'], true) && $finalAt) {
+        if ($status === 'completed' && $finalAt) {
             $rating = (float) ($opts['rating'] ?? 4.0);
             $jitter = fn (float $v) => max(3.0, min(5.0, $v + [-0.5, 0.0, 0.5][mt_rand(0, 2)]));
             $scores = [$jitter($rating), $jitter($rating), $jitter($rating), $late > 0 ? 3.0 : $jitter($rating), $jitter($rating)];

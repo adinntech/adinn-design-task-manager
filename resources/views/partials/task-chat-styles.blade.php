@@ -27,6 +27,7 @@
             .cb-msg.is-them .cb-bubble{background:#fff;color:#101828;border:1px solid #eceff4;border-bottom-left-radius:5px}
             .cb-time{font-size:9.5px;color:#98a2b3}
             .cb-files{display:flex;flex-direction:column;gap:5px;margin-top:2px;max-width:100%}
+            .cb-voice{display:block;width:260px;max-width:100%;height:36px}
             .cb-file{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:12px;font-size:10.5px;font-weight:700;background:#fff;border:1px solid #eceff4;color:#344054;max-width:100%}
             .cb-msg.is-me .cb-file{background:#fff4f5;border-color:#f6cdd1}
             .cb-file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}

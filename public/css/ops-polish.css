@@ -1,0 +1,60 @@
+/* One look for the Operational Team, Printing Team, Printer and Operations Head pages.
+   Loaded last (layouts/app.blade.php, same roles as operations-shell.css). Visual only: no layout
+   logic, no markup changes. */
+.ops-shell .workspace-content{--pl-ink:#171717;--pl-text:#262626;--pl-muted:#6B7280;--pl-line:#E7E8EB;--pl-row:#F0F1F3;--pl-head:#F8F9FA}
+
+/* Page title: one size everywhere, one quiet line under it */
+.ops-shell .sj-head h1,.ops-shell .jr-head h1,.ops-shell .rv-title,.ops-shell .rv-head h1{font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--pl-ink)}
+.ops-shell .jr-head h1{margin:0}
+.ops-shell .sj-head p,.ops-shell .jr-head p,.ops-shell .rv-sub{margin-top:4px;font-size:13px;color:var(--pl-muted);max-width:720px}
+.ops-shell .sj-head,.ops-shell .jr-head{margin-bottom:18px}
+
+/* Count cards: label on top, number below, a small colour dot; no coloured side bars */
+.ops-shell .jr-stats{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.ops-shell .jr-stat{flex-direction:column-reverse;justify-content:flex-end;gap:6px;padding:14px 16px;border:1px solid var(--pl-line);border-left:1px solid var(--pl-line);border-radius:12px;margin:0;transition:border-color .15s}
+.ops-shell .jr-stat:hover,.ops-shell .aj-card:hover{border-color:#D0D3D9}
+.ops-shell .jr-stat span{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--pl-muted)}
+.ops-shell .jr-stat span::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--dot,#9CA3AF);flex:none}
+.ops-shell .jr-stat b{font-size:24px;font-weight:700}
+.ops-shell .jr-stat-blue{--dot:#1A56DB}.ops-shell .jr-stat-orange{--dot:#F59E0B}.ops-shell .jr-stat-red{--dot:#E53935}.ops-shell .jr-stat-purple{--dot:#7C3AED}.ops-shell .jr-stat-green{--dot:#2E7D32}.ops-shell .jr-stat-grey{--dot:#667085}
+.ops-shell .aj-card,.ops-shell .aj-card:first-child{border:1px solid var(--pl-line);border-radius:12px;padding:14px 16px}
+.ops-shell .aj-card span{font-size:12.5px;color:var(--pl-muted)}
+.ops-shell .aj-card b{font-size:24px;font-weight:700;margin-top:6px}
+
+/* Cards */
+.ops-shell .ops-card,.ops-shell .sj-card,.ops-shell .rv-card{border-color:var(--pl-line);border-radius:12px;box-shadow:none}
+.ops-shell .jr-card > h2{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600}
+
+/* Tables: same header everywhere, IDs and short values stay on one line; a wide table scrolls
+   sideways inside its card instead of breaking IDs over two or three lines */
+.ops-shell .sj-table th,.ops-shell .jr-table th{padding:11px 12px;background:var(--pl-head);border-bottom:1px solid var(--pl-line);font-size:12px;font-weight:600;color:#4B5563;text-transform:none;letter-spacing:0;white-space:nowrap;vertical-align:middle;padding-left:10px;padding-right:10px}
+.ops-shell .sj-table td,.ops-shell .jr-table td{padding:12px 10px;border-bottom:1px solid var(--pl-row);font-size:13px;color:var(--pl-text);vertical-align:middle;line-height:1.4}
+.ops-shell .sj-table th:first-child,.ops-shell .sj-table td:first-child,.ops-shell .jr-table th:first-child,.ops-shell .jr-table td:first-child{padding-left:20px}
+.ops-shell .sj-table th:last-child,.ops-shell .sj-table td:last-child,.ops-shell .jr-table th:last-child,.ops-shell .jr-table td:last-child{padding-right:20px}
+.ops-shell .sj-table tbody tr:hover td,.ops-shell .jr-table tbody tr:hover td{background:#FAFAFB}
+.ops-shell .sj-table td small,.ops-shell .sj-table td .rw-time{font-size:12px;color:var(--pl-muted)}
+@media(min-width:761px){
+    .ops-shell .sj-table td:first-child,.ops-shell .sj-table td:first-child *,.ops-shell .sj-table .sj-strong,.ops-shell .sj-table .sj-mono,
+    .ops-shell .sj-table td[data-label*="ID"],.ops-shell .sj-table td[data-label*="Number"],.ops-shell .sj-table td[data-label*="Sq"],
+    .ops-shell .sj-table td[data-label="Action"],.ops-shell .jr-table td.ops-strong,.ops-shell .jr-table td:last-child{white-space:nowrap;overflow-wrap:normal}
+    .ops-shell .sj-table td[data-label*="Client"],.ops-shell .sj-table td[data-label*="Task Name"]{min-width:120px}
+    .ops-shell .sj-table th{white-space:normal}
+}
+
+/* Buttons in tables: one quiet outline button everywhere */
+.ops-shell .ops-view,.ops-shell .sj-view{height:30px;min-width:0;padding:0 14px;border:1px solid #D7DAE0;border-radius:8px;background:#fff;color:var(--pl-ink);font-size:12.5px;font-weight:600}
+.ops-shell .ops-view:hover,.ops-shell .sj-view:hover{border-color:#E53935;background:#FFF5F5;color:#C62828}
+
+/* Status badges: same height, weight and shape in every module */
+.ops-shell .sj-status,.ops-shell .ops-badge,.ops-shell .oh-status,.ops-shell .rv-status{height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:24px;white-space:nowrap}
+/* Long notes under a status (shift handover, ...) wrap inside a fixed width instead of stretching the row */
+.ops-shell .sj-table .pt-status-cell{min-width:150px;max-width:220px;white-space:normal}
+@media(min-width:761px) and (max-width:1439px){
+    .ops-shell .sj-table th,.ops-shell .sj-table td{padding-left:8px;padding-right:8px}
+    .ops-shell .sj-table th:first-child,.ops-shell .sj-table td:first-child{padding-left:16px}
+    .ops-shell .sj-table th:last-child,.ops-shell .sj-table td:last-child{padding-right:16px}
+}
+.ops-shell .jr-table td .jr-printid{display:block;font-size:12px;font-weight:400;color:var(--pl-muted)}
+.ops-shell .rw-corrections ol,.ops-shell .rw-note{min-width:170px;max-width:260px}
+@media(max-width:1439px){.ops-shell .oh-table td[data-label="Flex Ready Deadline"],.ops-shell .oh-table td[data-label="Last Updated"]{white-space:normal}}
+.ops-shell .rw-corrections .rw-note-line{white-space:normal}

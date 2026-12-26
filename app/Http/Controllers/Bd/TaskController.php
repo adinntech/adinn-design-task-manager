@@ -7,6 +7,7 @@ use App\Models\ClientDetail;
 use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
+use App\Services\InhouseProjectService;
 use App\Services\TaskNotificationService;
 use App\Services\ZohoAttendanceService;
 use Illuminate\Http\Request;
@@ -228,6 +229,7 @@ class TaskController extends Controller
                 'priority' => $task->priority,
                 'designer_id' => $task->designer_id,
                 'total_creatives' => $task->total_creatives,
+                'inhouse_sq_ft' => $task->inhouse_sq_ft,
             ],
             'requirements' => array_merge($flatRows, $textRequirements),
             'attachments' => collect($this->collectRequirementAttachments($requirements))
@@ -638,6 +640,15 @@ class TaskController extends Controller
             ->findOrFail($draftId);
     }
 
+    /**
+     * Total Sq. Ft. of an In-house task: required on the web form. The mobile app does not send it yet,
+     * so it stays optional for API requests (the Designer Head sees "—").
+     */
+    protected function inhouseSqFtRule(Request $request): array
+    {
+        return [$request->is('api/*') ? 'nullable' : 'required', 'numeric', 'min:0.01', 'max:9999999'];
+    }
+
     /** The nature to store: the typed text when "Others" was picked, otherwise the chosen key. */
     protected function resolveInhouseNature(array $data): string
     {
@@ -680,7 +691,8 @@ class TaskController extends Controller
             'attachments' => ['nullable', 'array', 'max:20'],
             'attachments.*' => $this->generalFileRule(),
             'draft_id' => ['nullable', 'integer'],
-        ]);
+            'inhouse_sq_ft' => $this->inhouseSqFtRule($request),
+        ], ['inhouse_sq_ft.required' => 'Enter the Total Sq. Ft.']);
 
         $nature = $this->resolveInhouseNature($data);
         $draft = $this->ownedInhouseDraft($request);
@@ -701,14 +713,15 @@ class TaskController extends Controller
             'due_at' => $this->maximumAllowedDueDate(),
             'designer_id' => $data['designer_id'],
             'total_creatives' => (int) $data['total_creatives'],
-            'status' => 'assigned_tasks',
-        ];
+            'inhouse_sq_ft' => isset($data['inhouse_sq_ft']) ? round((float) $data['inhouse_sq_ft'], 2) : null,
+            // In-house Projects: the Designer Head approves it before it reaches the designer's Kanban.
+        ] + InhouseProjectService::pendingColumns();
 
         $history = function (DesignTask $task, ?string $from, string $source, string $note): void {
             DesignTaskStatusHistory::create([
                 'design_task_id' => $task->id,
                 'from_status' => $from,
-                'to_status' => 'assigned_tasks',
+                'to_status' => DesignTask::STATUS_PENDING_HEAD_APPROVAL,
                 'changed_by' => auth()->id(),
                 'change_source' => $source,
                 'note' => $note,
@@ -737,8 +750,7 @@ class TaskController extends Controller
                 $draft->update($columns + ['task_id' => $finalTaskId, 'requirements' => $requirements]);
                 $task = $draft->fresh();
 
-                $history($task, 'draft', 'draft_created', 'Task assigned from draft.');
-                $history($task, 'assigned_tasks', 'task_assigned', 'Task Assigned');
+                $history($task, 'draft', 'draft_created', 'In-house task created from draft, sent to the Designer Head for approval.');
 
                 return $task;
             });
@@ -752,8 +764,7 @@ class TaskController extends Controller
 
                 $task->update(['task_id' => sprintf('DT-%s-%05d', now()->format('Y'), $task->id)]);
 
-                $history($task, null, 'task_created', 'Task Created');
-                $history($task, 'assigned_tasks', 'task_assigned', 'Task Assigned');
+                $history($task, null, 'task_created', 'In-house task created, sent to the Designer Head for approval.');
 
                 return $task->fresh();
             });
@@ -774,11 +785,12 @@ class TaskController extends Controller
             }
         }
 
-        app(TaskNotificationService::class)->taskAssigned($task, auth()->user(), $task->designer ?? User::find($task->designer_id));
+        // The designer is told when the Designer Head approves it (InhouseProjectService::approve).
+        app(InhouseProjectService::class)->submitted($task, auth()->user());
 
         return redirect()
             ->route('bd.tasks.show', $task)
-            ->with('success', 'In-house task created successfully.');
+            ->with('success', 'In-house task created and sent to the Designer Head for approval.');
     }
 
     /**
@@ -803,6 +815,7 @@ class TaskController extends Controller
             'attachments' => ['nullable', 'array', 'max:20'],
             'attachments.*' => $this->generalFileRule(),
             'draft_id' => ['nullable', 'integer'],
+            'inhouse_sq_ft' => ['nullable', 'numeric', 'min:0.01', 'max:9999999'],
         ]);
 
         $draft = $this->ownedInhouseDraft($request);
@@ -812,6 +825,7 @@ class TaskController extends Controller
             'vertical' => $data['vertical'] ?? '',
             'task_nature' => $data['task_nature'] ?? '',
             'total_creatives' => isset($data['total_creatives']) ? (int) $data['total_creatives'] : null,
+            'inhouse_sq_ft' => isset($data['inhouse_sq_ft']) ? round((float) $data['inhouse_sq_ft'], 2) : null,
         ];
 
         if (! $draft) {

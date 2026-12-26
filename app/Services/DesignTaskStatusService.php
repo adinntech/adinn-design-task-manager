@@ -20,13 +20,6 @@ class DesignTaskStatusService
         'in_progress' => 'In Progress',
         'waiting_confirmation' => 'Waiting for BD Review',
         'rework' => 'Rework',
-        // BD-initiated branch off completion — assigned back to the Designer to
-        // prepare final print files. Never entered via moveAsDesigner()/ORDER
-        // (see designerCanMove()); only Bd\AssignedTaskController::completeWithRating()
-        // sets it, the same hand-rolled lock/update/history pattern BD's other
-        // waiting_confirmation-only actions (rework/completed) already use.
-        // Kept immediately after 'rework' so it renders as the next Kanban column.
-        'prepare_printing_file' => 'Prepare Printing File',
         'completed' => 'Completed',
         'swap_tasks' => 'Transferred Tasks',
     ];
@@ -67,6 +60,13 @@ class DesignTaskStatusService
 
             $fromStatus = $lockedTask->status;
 
+            // Corrections sent by Operations (Screen 03) go back to Operations, not to BD review.
+            if ($lockedTask->awaitsOperationsRework()) {
+                throw ValidationException::withMessages([
+                    'status' => 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.',
+                ]);
+            }
+
             $hasPendingDecline = DesignTaskRequest::query()
                 ->where('design_task_id', $lockedTask->id)
                 ->where('request_type', 'decline')
@@ -76,14 +76,6 @@ class DesignTaskStatusService
             if ($hasPendingDecline) {
                 throw ValidationException::withMessages([
                     'status' => 'This task has a pending Decline request. Status cannot be changed until it is resolved.',
-                ]);
-            }
-
-            // prepare_printing_file may only be left by an actual Printing File
-            // mail send — never by kanban drag, detail button or mobile API.
-            if ($fromStatus === 'prepare_printing_file' && $source !== 'printing_file_mail') {
-                throw ValidationException::withMessages([
-                    'status' => 'Send the Printing File mail to complete this task.',
                 ]);
             }
 
@@ -141,15 +133,6 @@ class DesignTaskStatusService
 
         if ($fromStatus === 'swap_tasks' || $targetStatus === 'swap_tasks') {
             return false;
-        }
-
-        // Printing File mail send is the one sanctioned exit from
-        // prepare_printing_file (entered only via BD's completeWithRating(),
-        // per the STATUSES comment above) — straight to completed once the
-        // mail succeeds, never anywhere else. Not part of ORDER, so it must
-        // be special-cased before the ORDER-pipeline gate below.
-        if ($fromStatus === 'prepare_printing_file') {
-            return $targetStatus === 'completed';
         }
 
         // Anything not in the ordered pipeline (e.g. a Designer-created task still
