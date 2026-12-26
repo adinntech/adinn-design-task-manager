@@ -2,7 +2,7 @@
     x-data="{
         // Comments now live in the floating chat on Overview; ?tab=comments (notification links) opens it.
         // ?tab=printing-file (older links and notifications) is the Operations tab.
-        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE], true) ? 'operations' : 'overview' }}'),
+        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true) ? 'operations' : 'overview' }}'),
         chatOpen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         commentsSeen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         toast: '',
@@ -448,8 +448,9 @@
         @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
             <button class="detail-tab" :class="{ active: tab === 'ratings' }" @click="tab = 'ratings'">Ratings</button>
         @endif
-        @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
-            <button class="detail-tab" :class="{ active: tab === 'operations' }" @click="tab = 'operations'">Operations</button>
+        @if($task->operations_status || in_array($task->status, [\App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true))
+            {{-- In-house project: no Operations; the printing files are prepared in Print File and moved to BD. --}}
+            <button class="detail-tab" data-testid="designer-printfile-tab" :class="{ active: tab === 'operations' }" @click="tab = 'operations'">{{ $task->isManagedInhouse() ? 'Print File' : 'Operations' }}</button>
         @endif
     </div>
 
@@ -849,6 +850,9 @@
                         @if($item->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($item->attachments as $attachment)
+                                    @if(str_contains((string) $attachment->path, '__rework-voice-') || str_starts_with((string) $attachment->mime_type, 'audio/'))
+                                        <audio class="cb-voice" controls preload="metadata" src="{{ $attachment->url }}" data-testid="chat-voice-note"></audio>
+                                    @endif
                                     <div class="cb-file">
                                         <span class="cb-file-name" title="{{ $attachment->original_name }}">📎 {{ $attachment->original_name }}</span>
                                         <a href="#" @click.prevent="openAttachment('{{ $attachment->url }}', '{{ $attachment->original_name }}', '{{ route('designer.tasks.attachments.download', ['task' => $task->id, 'file' => base64_encode($attachment->path)]) }}')">Open</a>
@@ -893,7 +897,7 @@
                     @error('attachments')<div class="cb-err">{{ $message }}</div>@enderror
                     <div class="cb-note">Multiple files · up to 350 MB in total</div>
                 </div>
-                <script>
+                <div hidden x-data x-init="
                 (function () {
                     if (typeof AdinnMultiFileUpload === 'undefined') return;
                     AdinnMultiFileUpload.init({
@@ -917,7 +921,7 @@
                         },
                     });
                 })();
-                </script>
+                "></div>
             @else
                 <div class="cb-readonly">This chat is read-only for you.</div>
             @endunless
@@ -1006,10 +1010,16 @@
                                 </div>
                             </div>
 
-                            @if($latestReworkReview?->comment)
+                            @if($latestReworkReview?->comment || $latestReworkVoice)
                                 <div style="padding:10px 11px;border-radius:10px;background:#fff;border:1px solid #fee2e2;margin-bottom:10px">
                                     <div style="font-size:8px;font-weight:900;text-transform:uppercase;color:#991b1b">BD Rework Comment</div>
                                     <div style="margin-top:4px;font-size:10px;font-weight:500;line-height:1.5;color:#344054;white-space:pre-wrap">{{ $latestReworkReview->comment }}</div>
+                                    @if($latestReworkVoice)
+                                        <div style="margin-top:8px" data-testid="designer-rework-voice">
+                                            <div style="font-size:8px;font-weight:900;text-transform:uppercase;color:#991b1b;margin-bottom:4px">BD Voice Note</div>
+                                            <audio controls preload="metadata" src="{{ $latestReworkVoice->url }}" style="width:100%;max-width:420px;height:36px"></audio>
+                                        </div>
+                                    @endif
                                     @if($latestReworkReview->attachment_url)
                                         <div style="margin-top:6px">
                                             <a class="ptl-file" target="_blank" href="{{ $latestReworkReview->attachment_url }}" title="Download">⬇ {{ $latestReworkReview->attachment_original_name ?? 'Download ZIP' }}</a>
@@ -1057,7 +1067,7 @@
                                     <span wire:loading wire:target="submitReworkUpdate">Submitting...</span>
                                 </button>
 
-<script>
+<div hidden x-data x-init="
 (function () {
     if (typeof AdinnMultiFileUpload === 'undefined') return;
     AdinnMultiFileUpload.init({
@@ -1077,7 +1087,7 @@
         },
     });
 })();
-</script>
+"></div>
                             </div>
                             @endif
                         </div>
@@ -1141,7 +1151,7 @@
                                 <span wire:loading wire:target="submitEod">Submitting...</span>
                             </button>
 
-<script>
+<div hidden x-data x-init="
 (function () {
     if (typeof AdinnMultiFileUpload === 'undefined') return;
     AdinnMultiFileUpload.init({
@@ -1161,7 +1171,7 @@
         },
     });
 })();
-</script>
+"></div>
                         </div>
                     @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operations','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
@@ -1196,6 +1206,23 @@
             @else
                 @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
             @endif
+        </section>
+    @endif
+
+    @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)
+        <section x-show="tab === 'operations'" style="display:none">
+            @if($task->canBePreparedForPrintingBy(auth()->user()))
+                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
+            @else
+                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @endif
+        </section>
+    @endif
+
+    @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW)
+        <section x-show="tab === 'operations'" style="display:none">
+            <div class="rework-stage-note" data-testid="designer-with-bd-note">The printing files are with {{ $task->assigner?->name ?? 'BD' }} for review. BD moves the job to Print File, or returns it to BD Rework with remarks.</div>
+            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
         </section>
     @endif
 

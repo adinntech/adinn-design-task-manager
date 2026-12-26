@@ -1,0 +1,292 @@
+/* Operational Team -> Submission Job (.sjx). ADINN ERP style from the reference: count cards, a Filters card and the
+   Incoming Jobs card; brand colours from the login page; a light glass finish (frosted white cards on the soft grey
+   workspace) and short entrance motion. Loads before the shell styles, so every rule starts with
+   ".ops-shell.ops-team .sjx" to win over them. Reduced-motion users get no animation. */
+
+.sjx{--x-ink:#171717;--x-red:#E53935;--x-red-d:#C62828;--x-red-soft:#FDECEC;--x-text:#333333;--x-muted:#6B6B6B;--x-line:#E5E5E5;--x-line-2:#D4D4D4;--x-head:rgba(250,250,250,.9);
+    --x-ok:#2E7D32;--x-warn:#F59E0B;--x-glass:rgba(255,255,255,.82);--x-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 28px -18px rgba(23,23,23,.22);--x-ease:cubic-bezier(.2,.7,.2,1)}
+
+/* ---------- Header ---------- */
+.ops-shell.ops-team .sjx .sjx-head{margin:0 0 18px}
+.ops-shell.ops-team .sjx .sjx-head .sj-title{gap:10px}
+.ops-shell.ops-team .sjx .sjx-head h1{padding-left:14px;font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--x-ink)}
+.ops-shell.ops-team .sjx .sjx-head h1::before{top:3px;bottom:3px;width:4px;background:var(--x-red)}
+.ops-shell.ops-team .sjx .sjx-head p{margin-top:5px;padding-left:14px;font-size:13.5px;color:var(--x-muted)}
+.ops-shell.ops-team .sjx .sj-pill{height:24px;padding:0 10px;border:1px solid rgba(229,57,53,.18);background:var(--x-red-soft);color:var(--x-red-d);font-size:12px;font-weight:600}
+
+/* ---------- Glass cards ---------- */
+.ops-shell.ops-team .sjx :is(.sjx-stat,.sj-card){background:var(--x-glass);-webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);border:1px solid rgba(229,229,229,.95);border-radius:12px;box-shadow:var(--x-shadow)}
+
+/* ---------- Count cards ---------- */
+.ops-shell.ops-team .sjx .sjx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.ops-shell.ops-team .sjx .sjx-stat{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;min-width:0;padding:16px 18px;font:inherit;text-align:left;color:inherit;text-decoration:none;cursor:pointer;transition:transform .2s var(--x-ease),box-shadow .2s ease,border-color .2s ease}
+.ops-shell.ops-team .sjx .sjx-stat::after{content:'';position:absolute;right:-30px;bottom:-46px;width:170px;height:90px;border-radius:50%;background:var(--x-tint);opacity:.55;pointer-events:none}
+.ops-shell.ops-team .sjx .sjx-stat:hover{transform:translateY(-2px);border-color:var(--x-line-2);box-shadow:0 2px 4px rgba(0,0,0,.04),0 14px 30px -18px rgba(23,23,23,.3)}
+.ops-shell.ops-team .sjx .sjx-stat:focus-visible{outline:2px solid var(--x-red);outline-offset:2px}
+.ops-shell.ops-team .sjx .sjx-stat-ico{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--x-tint);color:var(--x-c)}
+.ops-shell.ops-team .sjx .sjx-stat-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .sjx .sjx-stat-body{position:relative;z-index:1;display:flex;flex-direction:column;min-width:0}
+.ops-shell.ops-team .sjx .sjx-stat-body b{font-size:26px;font-weight:700;line-height:1.1;color:var(--x-ink);font-variant-numeric:tabular-nums}
+.ops-shell.ops-team .sjx .sjx-stat-body small{margin-top:3px;font-size:13px;color:var(--x-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ops-shell.ops-team .sjx .sjx-stat.is-red{--x-c:#E53935;--x-tint:#FDECEC}
+.ops-shell.ops-team .sjx .sjx-stat.is-green{--x-c:#fff;--x-tint:#E8F5E9}
+.ops-shell.ops-team .sjx .sjx-stat.is-green .sjx-stat-ico{background:var(--x-ok)}
+.ops-shell.ops-team .sjx .sjx-stat.is-amber{--x-c:#D97706;--x-tint:#FEF3C7}
+.ops-shell.ops-team .sjx .sjx-stat.is-violet{--x-c:#5B5BD6;--x-tint:#ECECFD}
+
+/* ---------- Filters card ---------- */
+.ops-shell.ops-team .sjx .sjx-filter-card{position:relative;z-index:6;margin:0 0 16px;padding:16px 18px 18px}
+.ops-shell.ops-team .sjx .sjx-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.ops-shell.ops-team .sjx .sjx-filters-title{display:inline-flex;align-items:center;gap:9px;padding:0;border:0;background:none;font:inherit;font-size:15px;font-weight:700;color:var(--x-ink);cursor:default}
+.ops-shell.ops-team .sjx .sjx-filters-title svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .sjx .sj-filter-count{background:var(--x-red)}
+.ops-shell.ops-team .sjx .sj-clear{display:inline-flex;align-items:center;gap:6px;padding:4px 2px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--x-red);cursor:pointer;white-space:nowrap}
+.ops-shell.ops-team .sjx .sj-clear svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .sjx .sj-clear:hover:not(:disabled){color:var(--x-red-d);text-decoration:none}
+.ops-shell.ops-team .sjx .sj-clear:hover:not(:disabled) svg{transform:rotate(-120deg);transition:transform .35s var(--x-ease)}
+.ops-shell.ops-team .sjx .sj-clear:disabled{color:var(--x-red);opacity:.5;cursor:default}
+.ops-shell.ops-team .sjx .sjx-filters{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.05fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);gap:12px}
+.ops-shell.ops-team .sjx .sj-field{gap:6px}
+.ops-shell.ops-team .sjx .sj-field>label{font-size:12.5px;font-weight:600;color:#404040}
+.ops-shell.ops-team .sjx :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn){height:40px;min-height:40px;border:1px solid var(--x-line-2);border-radius:8px;background-color:#fff;font-size:13px;color:var(--x-text);box-shadow:none;transition:border-color .15s ease,box-shadow .15s ease}
+.ops-shell.ops-team .sjx :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn):hover{border-color:#A3A3A3}
+.ops-shell.ops-team .sjx :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn):focus,
+.ops-shell.ops-team .sjx .sj-combo .ops-combo-btn[aria-expanded="true"]{outline:0;border-color:var(--x-red);box-shadow:0 0 0 3px rgba(229,57,53,.14)}
+.ops-shell.ops-team .sjx .sj-input svg{width:15px;height:15px;margin-top:-7.5px;stroke:#8A8A8A}
+.ops-shell.ops-team .sjx .og-has-ico.is-picked select{border-color:var(--x-red);background-color:#FFF8F8;color:var(--x-red-d);font-weight:600}
+.ops-shell.ops-team .sjx .og-has-ico>.og-vico{width:24px;height:24px;border-radius:6px}
+.ops-shell.ops-team .sjx .og-has-ico>.og-vico svg{width:15px;height:15px}
+.ops-shell.ops-team .sjx .ops-combo-pop{animation:sjx-drop .16s var(--x-ease) backwards}
+
+/* ---------- Incoming Jobs card ---------- */
+.ops-shell.ops-team .sjx .sjx-panel{margin:0}
+.ops-shell.ops-team .sjx .sjx-bar{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--x-line)}
+.ops-shell.ops-team .sjx .sjx-bar h2{position:relative;margin:0 auto 0 0;padding-left:12px;font-size:16px;font-weight:700;color:var(--x-ink)}
+.ops-shell.ops-team .sjx .sjx-bar h2::before{content:'';position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;background:var(--x-red)}
+.ops-shell.ops-team .sjx .sjx-bar .sj-search{width:320px;max-width:100%;margin:0}
+
+/* Table */
+.ops-shell.ops-team .sjx .sj-table th{height:42px;padding:0 12px;border-bottom:1px solid var(--x-line);background:var(--x-head);font-size:12px;font-weight:600;color:#404040;white-space:nowrap}
+.ops-shell.ops-team .sjx .sj-table td{padding:11px 12px;border-bottom:1px solid #EFEFEF;background:transparent;font-size:13px;color:var(--x-text);vertical-align:middle;transition:background-color .15s ease}
+.ops-shell.ops-team .sjx .sj-table :is(th,td):first-child{padding-left:18px}
+.ops-shell.ops-team .sjx .sj-table :is(th,td):last-child{padding-right:18px}
+.ops-shell.ops-team .sjx .sj-table tbody tr:hover td{background:rgba(229,57,53,.035)}
+.ops-shell.ops-team .sjx .sj-table td.sj-strong{font-weight:600;color:var(--x-ink);white-space:nowrap}
+.ops-shell.ops-team .sjx .sj-table td.sj-mono{color:#525252;white-space:nowrap}
+.ops-shell.ops-team .sjx .og-vpill{gap:6px;padding:2px 10px 2px 2px;font-size:12.5px;font-weight:600}
+.ops-shell.ops-team .sjx .og-vpill .og-vico{width:22px;height:22px}
+.ops-shell.ops-team .sjx .og-vpill .og-vico svg{width:13px;height:13px}
+.ops-shell.ops-team .sjx .sj-date{gap:6px;color:var(--x-text)}
+.ops-shell.ops-team .sjx .sj-date svg{width:14px;height:14px;stroke:#8A8A8A;stroke-width:2}
+.ops-shell.ops-team .sjx .sj-view{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--x-line-2);border-radius:8px;background:#fff;color:var(--x-ink);font-size:12.5px;font-weight:600;transition:border-color .15s ease,color .15s ease,background-color .15s ease}
+.ops-shell.ops-team .sjx .sj-view svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .sjx .sj-view:hover{border-color:var(--x-red);background:#FFF5F5;color:var(--x-red-d)}
+.ops-shell.ops-team .sjx .sj-status{height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:600}
+.ops-shell.ops-team .sjx .sj-st-new{background:#F0F0F0;color:#404040}
+.ops-shell.ops-team .sjx .sj-st-review{background:#FEF3C7;color:#92400E}
+.ops-shell.ops-team .sjx .sj-st-review::before{background:var(--x-warn)}
+.ops-shell.ops-team .sjx .sj-st-resub{background:#E3ECFB;color:#1D4ED8}
+.ops-shell.ops-team .sjx .sj-st-hold{background:#EDEDED;color:#3F3F46}
+.ops-shell.ops-team .sjx .sj-st-ok{background:#E8F5E9;color:var(--x-ok)}
+.ops-shell.ops-team .sjx .sj-st-rework{background:var(--x-red-soft);color:var(--x-red-d)}
+.ops-shell.ops-team .sjx .sj-empty svg{stroke:#A3A3A3}
+.ops-shell.ops-team .sjx .sj-pager{padding:12px 18px;border-top:1px solid var(--x-line)}
+.ops-shell.ops-team .sjx .sj-page.is-current{background:var(--x-red);border-color:var(--x-red);color:#fff}
+
+/* ---------- Motion: cards rise in turn, rows fade in, numbers count up (ops-ui.js) ---------- */
+.ops-shell.ops-team .sjx>.sjx-head{animation:sjx-in .4s var(--x-ease) backwards}
+.ops-shell.ops-team .sjx .sjx-stat{animation:sjx-in .45s var(--x-ease) backwards}
+.ops-shell.ops-team .sjx .sjx-stat:nth-child(1){animation-delay:.05s}
+.ops-shell.ops-team .sjx .sjx-stat:nth-child(2){animation-delay:.1s}
+.ops-shell.ops-team .sjx .sjx-stat:nth-child(3){animation-delay:.15s}
+.ops-shell.ops-team .sjx .sjx-stat:nth-child(4){animation-delay:.2s}
+.ops-shell.ops-team .sjx>.sjx-filter-card{animation:sjx-in .45s .22s var(--x-ease) backwards}
+.ops-shell.ops-team .sjx>.sjx-panel{animation:sjx-in .45s .3s var(--x-ease) backwards}
+.ops-shell.ops-team .sjx .sj-table tbody tr{animation:sjx-row .35s ease backwards}
+.ops-shell.ops-team .sjx .sj-table tbody tr:nth-child(1){animation-delay:.36s}
+.ops-shell.ops-team .sjx .sj-table tbody tr:nth-child(2){animation-delay:.4s}
+.ops-shell.ops-team .sjx .sj-table tbody tr:nth-child(3){animation-delay:.44s}
+.ops-shell.ops-team .sjx .sj-table tbody tr:nth-child(4){animation-delay:.48s}
+.ops-shell.ops-team .sjx .sj-table tbody tr:nth-child(n+5){animation-delay:.52s}
+@keyframes sjx-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes sjx-row{from{opacity:0}to{opacity:1}}
+@keyframes sjx-drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+    .ops-shell.ops-team .sjx *,.ops-shell.ops-team .sjx>*{animation:none!important;transition:none!important}
+}
+
+/* ---------- Laptop: all ten columns fit without sideways scrolling ---------- */
+@media (max-width:1440px){
+    .ops-shell.ops-team .sjx .sj-table :is(th,td){padding-left:8px;padding-right:8px}
+    .ops-shell.ops-team .sjx .sj-table :is(th,td):first-child{padding-left:14px}
+    .ops-shell.ops-team .sjx .sj-table :is(th,td):last-child{padding-right:14px}
+    .ops-shell.ops-team .sjx .sj-table th{white-space:normal}
+    .ops-shell.ops-team .sjx .sjx-filters{gap:10px}
+}
+
+/* ---------- Tablet ---------- */
+@media (max-width:1200px){
+    .ops-shell.ops-team .sjx .sjx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ops-shell.ops-team .sjx .sjx-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* ---------- Phone: filters fold behind the Filters title; rows become cards ---------- */
+@media (max-width:760px){
+    .ops-shell.ops-team .sjx .sjx-head h1{font-size:21px}
+    .ops-shell.ops-team .sjx .sjx-stats{gap:10px}
+    .ops-shell.ops-team .sjx .sjx-stat{gap:10px;padding:12px}
+    .ops-shell.ops-team .sjx .sjx-stat-ico{width:38px;height:38px}
+    .ops-shell.ops-team .sjx .sjx-stat-ico svg{width:18px;height:18px}
+    .ops-shell.ops-team .sjx .sjx-stat-body b{font-size:21px}
+    .ops-shell.ops-team .sjx .sjx-stat-body small{font-size:12px;white-space:normal}
+    .ops-shell.ops-team .sjx .sjx-filter-card{padding:12px 14px}
+    .ops-shell.ops-team .sjx .sjx-card-head{margin-bottom:0}
+    .ops-shell.ops-team .sjx .sjx-filters-title{cursor:pointer}
+    .ops-shell.ops-team .sjx .sjx-filters{display:none;grid-template-columns:1fr;margin-top:12px}
+    .ops-shell.ops-team .sjx .sjx-filters.is-open{display:grid}
+    .ops-shell.ops-team .sjx .sjx-bar{flex-wrap:wrap;padding:12px 14px}
+    .ops-shell.ops-team .sjx .sjx-bar h2{width:100%}
+    .ops-shell.ops-team .sjx .sjx-bar .sj-search{flex:1;width:auto}
+    .ops-shell.ops-team .sjx .sj-table td{padding:5px 0}
+    .ops-shell.ops-team .sjx .sj-table :is(th,td):first-child,.ops-shell.ops-team .sjx .sj-table :is(th,td):last-child{padding-left:0;padding-right:0}
+    .ops-shell.ops-team .sjx .sj-table tr{padding:12px 14px}
+    .ops-shell.ops-team .sjx .sj-pager{padding:12px 14px}
+}
+
+/* ---------- Count cards: Total / Yet to Review / Hold / Resubmitted ----------
+   Each card has its own shade and icon; the card that matches the Status filter stays marked. The small bar shows the
+   card's share of Total and grows in once on load. */
+.ops-shell.ops-team .sjx .sjx-stat.is-slate{--x-c:#475569;--x-tint:#EEF1F5}
+.ops-shell.ops-team .sjx .sjx-stat{border-top:3px solid transparent}
+.ops-shell.ops-team .sjx .sjx-stat::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--x-tint) 0%,rgba(255,255,255,0) 58%);opacity:.55;pointer-events:none;transition:opacity .25s ease}
+.ops-shell.ops-team .sjx .sjx-stat:hover::before{opacity:.95}
+.ops-shell.ops-team .sjx .sjx-stat .sjx-stat-ico{transition:transform .25s var(--x-ease),background-color .2s ease,color .2s ease}
+.ops-shell.ops-team .sjx .sjx-stat:hover .sjx-stat-ico{transform:scale(1.06)}
+.ops-shell.ops-team .sjx .sjx-stat.is-active{border-top-color:var(--x-c);border-color:var(--x-line-2);border-top-color:var(--x-c)}
+.ops-shell.ops-team .sjx .sjx-stat.is-active .sjx-stat-ico{background:var(--x-c);color:#fff}
+.ops-shell.ops-team .sjx .sjx-stat.is-active::before{opacity:1}
+.ops-shell.ops-team .sjx .sjx-stat-body{flex:1}
+.ops-shell.ops-team .sjx .sjx-stat-bar{display:block;height:4px;margin-top:8px;border-radius:4px;background:rgba(23,23,23,.07);overflow:hidden}
+.ops-shell.ops-team .sjx .sjx-stat-bar i{display:block;width:var(--x-share,0%);height:100%;border-radius:4px;background:var(--x-c);transform-origin:left center;animation:sjx-bar .9s var(--x-ease) .25s backwards;transition:width .4s var(--x-ease)}
+@keyframes sjx-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){
+    .ops-shell.ops-team .sjx .sjx-stat-bar i{animation:none}
+    .ops-shell.ops-team .sjx .sjx-stat:hover .sjx-stat-ico{transform:none}
+}
+
+/* ---------- Count cards: colour shades (reference) ----------
+   Each card carries a soft wash of its own colour from the left and a curved band at the bottom right
+   (two layers: a lighter wide curve and a deeper narrow one). Flat colours only, no glow. Hold is green. */
+.ops-shell.ops-team .sjx .sjx-stat.is-red{--x-c:#E53935;--x-tint:#FDE4E4;--x-wash:rgba(229,57,53,.07);--x-wave:rgba(229,57,53,.09);--x-wave-2:rgba(229,57,53,.13)}
+.ops-shell.ops-team .sjx .sjx-stat.is-amber{--x-c:#D97706;--x-tint:#FDF0CF;--x-wash:rgba(245,158,11,.08);--x-wave:rgba(245,158,11,.10);--x-wave-2:rgba(245,158,11,.15)}
+.ops-shell.ops-team .sjx .sjx-stat.is-hold{--x-c:#2E7D32;--x-tint:#E3F2E4;--x-wash:rgba(46,125,50,.06);--x-wave:rgba(46,125,50,.08);--x-wave-2:rgba(46,125,50,.12)}
+.ops-shell.ops-team .sjx .sjx-stat.is-violet{--x-c:#5B5BD6;--x-tint:#E9E9FC;--x-wash:rgba(91,91,214,.05);--x-wave:rgba(91,91,214,.08);--x-wave-2:rgba(91,91,214,.12)}
+.ops-shell.ops-team .sjx .sjx-stat{background:linear-gradient(100deg,var(--x-wash) 0%,rgba(255,255,255,.92) 62%);border-color:rgba(229,229,229,.9);border-top-width:1px;min-height:96px}
+.ops-shell.ops-team .sjx .sjx-stat::before{content:'';position:absolute;inset:auto -6% -42% 38%;height:120%;border-radius:100% 0 0 0;background:linear-gradient(105deg,transparent 0%,var(--x-wave) 55%);opacity:1;pointer-events:none;transition:transform .35s var(--x-ease)}
+.ops-shell.ops-team .sjx .sjx-stat::after{content:'';position:absolute;right:-4%;bottom:-55%;left:auto;width:46%;height:110%;border-radius:100% 0 0 0;background:var(--x-wave-2);opacity:1;pointer-events:none;transition:transform .35s var(--x-ease)}
+.ops-shell.ops-team .sjx .sjx-stat:hover::before{opacity:1;transform:translateX(-6px)}
+.ops-shell.ops-team .sjx .sjx-stat:hover::after{transform:translateX(-4px)}
+.ops-shell.ops-team .sjx .sjx-stat .sjx-stat-ico{width:50px;height:50px;background:var(--x-tint);color:var(--x-c)}
+.ops-shell.ops-team .sjx .sjx-stat .sjx-stat-ico svg{width:24px;height:24px}
+.ops-shell.ops-team .sjx .sjx-stat.is-active{border-color:var(--x-c);box-shadow:0 10px 24px -18px rgba(23,23,23,.3)}
+.ops-shell.ops-team .sjx .sjx-stat.is-active::before{opacity:1}
+.ops-shell.ops-team .sjx .sjx-stat.is-active .sjx-stat-ico{background:var(--x-c);color:#fff}
+.ops-shell.ops-team .sjx .sjx-stat-bar{background:rgba(255,255,255,.7)}
+@media (prefers-reduced-motion:reduce){.ops-shell.ops-team .sjx .sjx-stat:hover::before,.ops-shell.ops-team .sjx .sjx-stat:hover::after{transform:none}}
+
+/* ---------- Count cards: full colour tint (reference 3) ----------
+   The whole card is tinted in its colour with a matching light border; the wave layers stay soft; the
+   share bar runs on a track of the same colour. */
+.ops-shell.ops-team .sjx .sjx-stat.is-red{--x-bg-1:#FFF1F1;--x-bg-2:#FFF8F8;--x-bd:rgba(229,57,53,.22);--x-track:rgba(229,57,53,.14)}
+.ops-shell.ops-team .sjx .sjx-stat.is-amber{--x-bg-1:#FFF6DD;--x-bg-2:#FFFBEF;--x-bd:rgba(245,158,11,.38);--x-track:rgba(245,158,11,.18)}
+.ops-shell.ops-team .sjx .sjx-stat.is-hold{--x-bg-1:#EDF8EE;--x-bg-2:#F6FCF6;--x-bd:rgba(46,125,50,.24);--x-track:rgba(46,125,50,.16)}
+.ops-shell.ops-team .sjx .sjx-stat.is-violet{--x-bg-1:#F0F0FD;--x-bg-2:#F7F7FE;--x-bd:rgba(91,91,214,.24);--x-track:rgba(91,91,214,.16)}
+.ops-shell.ops-team .sjx .sjx-stat{background:linear-gradient(100deg,var(--x-bg-1) 0%,var(--x-bg-2) 100%);border:1.5px solid var(--x-bd);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.ops-shell.ops-team .sjx .sjx-stat:hover{border-color:var(--x-bd);box-shadow:0 10px 24px -16px rgba(23,23,23,.25)}
+.ops-shell.ops-team .sjx .sjx-stat.is-active{border-color:var(--x-bd);box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.ops-shell.ops-team .sjx .sjx-stat .sjx-stat-ico{background:var(--x-track)}
+.ops-shell.ops-team .sjx .sjx-stat.is-active .sjx-stat-ico{background:var(--x-c);color:#fff;box-shadow:0 6px 14px -8px var(--x-c)}
+.ops-shell.ops-team .sjx .sjx-stat-bar{height:5px;background:var(--x-track)}
+
+/* ---------- Count cards: lighter shades ---------- */
+.ops-shell.ops-team .sjx .sjx-stat.is-red{--x-bg-1:#FFF6F6;--x-bg-2:#FFFCFC;--x-bd:rgba(229,57,53,.14);--x-wave:rgba(229,57,53,.045);--x-wave-2:rgba(229,57,53,.07)}
+.ops-shell.ops-team .sjx .sjx-stat.is-amber{--x-bg-1:#FFFAEB;--x-bg-2:#FFFDF7;--x-bd:rgba(245,158,11,.24);--x-wave:rgba(245,158,11,.06);--x-wave-2:rgba(245,158,11,.09)}
+.ops-shell.ops-team .sjx .sjx-stat.is-hold{--x-bg-1:#F4FBF4;--x-bg-2:#FBFEFB;--x-bd:rgba(46,125,50,.15);--x-wave:rgba(46,125,50,.045);--x-wave-2:rgba(46,125,50,.07)}
+.ops-shell.ops-team .sjx .sjx-stat.is-violet{--x-bg-1:#F6F6FE;--x-bg-2:#FCFCFF;--x-bd:rgba(91,91,214,.15);--x-wave:rgba(91,91,214,.045);--x-wave-2:rgba(91,91,214,.07)}
+
+/* ---------- Count cards: plain white (no card colour); icons and bars keep their colour ---------- */
+.ops-shell.ops-team .sjx .sjx-stat{background:#fff;border:1px solid #E5E5E5}
+.ops-shell.ops-team .sjx .sjx-stat::before,.ops-shell.ops-team .sjx .sjx-stat::after{display:none}
+.ops-shell.ops-team .sjx .sjx-stat:hover{border-color:#D4D4D4}
+.ops-shell.ops-team .sjx .sjx-stat.is-active{border-color:#D4D4D4;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+
+/* ---------- Rework page (.sjx.rw): same look as Submission Job, plus its own cells ---------- */
+.ops-shell.ops-team .sjx.rw .sj-filter-grid{gap:12px}
+.ops-shell.ops-team .sjx.rw>.sj-filters{animation:sjx-in .45s .08s var(--x-ease) backwards}
+.ops-shell.ops-team .sjx.rw>.sjx-panel{animation-delay:.16s}
+.ops-shell.ops-team .sjx.rw .sj-table tbody tr:nth-child(1){animation-delay:.22s}
+.ops-shell.ops-team .sjx.rw .sj-table tbody tr:nth-child(2){animation-delay:.25s}
+.ops-shell.ops-team .sjx.rw .sj-table tbody tr:nth-child(3){animation-delay:.28s}
+.ops-shell.ops-team .sjx.rw .sj-table tbody tr:nth-child(4){animation-delay:.31s}
+.ops-shell.ops-team .sjx.rw .sj-table tbody tr:nth-child(n+5){animation-delay:.34s}
+.ops-shell.ops-team .sjx.rw .sj-table td{vertical-align:top;padding-top:13px;padding-bottom:13px}
+.ops-shell.ops-team .sjx.rw .sj-table td .sj-strong{font-weight:700;color:var(--x-ink);white-space:nowrap}
+.ops-shell.ops-team .sjx.rw .rw-time{margin-top:2px;color:var(--x-muted)}
+.ops-shell.ops-team .sjx.rw .rw-method{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.ops-shell.ops-team .sjx.rw .rw-method svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .sjx.rw .rw-method.is-in{background:#FDECEC;color:var(--x-red-d)}
+.ops-shell.ops-team .sjx.rw .rw-method.is-out{background:#ECECFD;color:#4747B8}
+.ops-shell.ops-team .sjx.rw .rw-round{padding:3px 10px;border:1px solid rgba(229,57,53,.18);background:var(--x-red-soft);color:var(--x-red-d)}
+.ops-shell.ops-team .sjx.rw .rw-note{gap:5px}
+.ops-shell.ops-team .sjx.rw .rw-note strong{color:var(--x-red-d)}
+.ops-shell.ops-team .sjx.rw .rw-stage{background:#F3F3F3;border:1px solid #E5E5E5;color:#404040}
+.ops-shell.ops-team .sjx.rw .rw-dl svg{stroke:#8A8A8A}
+.ops-shell.ops-team .sjx.rw .rw-sent{color:#9A9A9A}
+@media (max-width:1440px){.ops-shell.ops-team .sjx.rw .rw-note{min-width:180px}}
+
+/* ---------- Filters: one joined filter bar ----------
+   The five filters sit in a single rounded strip split by thin dividers. Each label is a small caption
+   inside its cell; the control has no own border. A cell with a chosen value turns red-tinted with a
+   red caption, the cell being edited gets a red underline. */
+.ops-shell.ops-team .sjx .sjx-filter-card{padding:14px 16px 16px}
+.ops-shell.ops-team .sjx .sjx-card-head{margin-bottom:10px}
+.ops-shell.ops-team .sjx .sjx-filters{gap:0;border:1px solid var(--x-line-2,#D4D4D4);border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field{position:relative;gap:0;min-width:0;padding:8px 6px 2px;transition:background-color .15s ease}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field+.sj-field{border-left:1px solid #EAEAEA}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:first-child{border-radius:11px 0 0 11px}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:last-child{border-radius:0 11px 11px 0}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field>label{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#8A8A8A}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:hover{background:#FAFAFA}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field::after{content:'';position:absolute;left:12px;right:12px;bottom:0;height:2px;border-radius:2px;background:var(--x-red,#E53935);transform:scaleX(0);transition:transform .2s ease}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:focus-within::after,.ops-shell.ops-team .sjx .sjx-filters>.sj-field:has(.ops-combo-btn[aria-expanded="true"])::after{transform:scaleX(1)}
+/* controls: borderless inside the cell */
+.ops-shell.ops-team .sjx .sjx-filters :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn){height:36px!important;min-height:36px;border:0;border-radius:8px;background-color:transparent;box-shadow:none;font-size:13.5px;font-weight:500;color:#171717}
+.ops-shell.ops-team .sjx .sjx-filters :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn):hover{border:0}
+.ops-shell.ops-team .sjx .sjx-filters :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn):focus,
+.ops-shell.ops-team .sjx .sjx-filters .sj-combo .ops-combo-btn[aria-expanded="true"]{border:0;box-shadow:none;outline:0}
+.ops-shell.ops-team .sjx .sjx-filters .sj-select:not(.og-has-ico):not(.og-ico-layers) select{padding-left:8px}
+.ops-shell.ops-team .sjx .sjx-filters .sj-input input{padding-left:32px}
+.ops-shell.ops-team .sjx .sjx-filters .sj-input svg{left:9px}
+.ops-shell.ops-team .sjx .sjx-filters .og-has-ico>.og-vico{left:6px}
+.ops-shell.ops-team .sjx .sjx-filters .og-has-ico select{padding-left:38px}
+.ops-shell.ops-team .sjx .sjx-filters .og-ico-user .ops-combo-btn{padding-left:34px;background-position:9px 50%;background-color:transparent}
+.ops-shell.ops-team .sjx .sjx-filters .og-ico-layers select{padding-left:34px;background-position:9px 50%;background-color:transparent}
+.ops-shell.ops-team .sjx .sjx-filters .og-has-ico.is-picked select{background-color:transparent;border:0}
+/* a cell with a chosen value */
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:is(:has(select):not(:has(option[value=""]:checked)),:has(.sj-input input:not(:placeholder-shown)),:has(.ops-combo-btn.has-value)){background:#FFF6F6}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:is(:has(select):not(:has(option[value=""]:checked)),:has(.sj-input input:not(:placeholder-shown)),:has(.ops-combo-btn.has-value))>label{color:#C62828}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:is(:has(select):not(:has(option[value=""]:checked)),:has(.sj-input input:not(:placeholder-shown)),:has(.ops-combo-btn.has-value))>label::after{content:'';width:6px;height:6px;border-radius:50%;background:#E53935}
+.ops-shell.ops-team .sjx .sjx-filters>.sj-field:is(:has(select):not(:has(option[value=""]:checked)),:has(.sj-input input:not(:placeholder-shown)),:has(.ops-combo-btn.has-value)) :is(select,input,.ops-combo-btn){color:#B71C1C;font-weight:600}
+/* Clear Filters as an outline button */
+.ops-shell.ops-team .sjx .sjx-card-head .sj-clear{height:32px;padding:0 12px;border:1px solid rgba(229,57,53,.35);border-radius:8px;background:#fff}
+.ops-shell.ops-team .sjx .sjx-card-head .sj-clear:hover:not(:disabled){background:#FFF5F5;border-color:#E53935}
+.ops-shell.ops-team .sjx .sjx-card-head .sj-clear:disabled{border-color:#E5E5E5;color:#A3A3A3;opacity:1}
+@media (max-width:1200px){
+    .ops-shell.ops-team .sjx .sjx-filters>.sj-field{border-radius:0!important}
+    .ops-shell.ops-team .sjx .sjx-filters>.sj-field:nth-child(3n+1){border-left:0}
+    .ops-shell.ops-team .sjx .sjx-filters>.sj-field:nth-child(n+4){border-top:1px solid #EAEAEA}
+}
+@media (max-width:760px){
+    .ops-shell.ops-team .sjx .sjx-filters>.sj-field{border-left:0!important}
+    .ops-shell.ops-team .sjx .sjx-filters>.sj-field+.sj-field{border-top:1px solid #EAEAEA}
+}

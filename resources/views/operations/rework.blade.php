@@ -9,6 +9,7 @@
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/operations.css') }}?v={{ @filemtime(public_path('css/operations.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/operations-submission-job.css') }}?v={{ @filemtime(public_path('css/operations-submission-job.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/operations-submission-page.css') }}?v={{ @filemtime(public_path('css/operations-submission-page.css')) }}">
 @endpush
 
 @section('content')

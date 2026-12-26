@@ -89,6 +89,11 @@ class IncomingSubmissionService
                 : $query->whereRaw('1 = 0');
         }
 
+        // In-house Projects jobs go from BD straight to Printing: never in the Operations Team's or Head's lists.
+        if (! $user->isPrintingTeam()) {
+            $query->notManagedInhouse();
+        }
+
         // The Head, and the Printing Manager (read only), see every vertical.
         if ($user->isOperationsHead() || $user->isPrintingTeam()) {
             return $query;
@@ -252,6 +257,37 @@ class IncomingSubmissionService
     public function incomingCount(User $user): int
     {
         return $this->scopeFor($user)->whereIn('operations_status', ['received', DesignTask::OPERATIONS_SUBMITTED, 'under_review', 'resubmitted'])->count();
+    }
+
+    /**
+     * Count cards on Submission Job, limited to the user's own verticals: incoming (same as the pill),
+     * verified (Approved Jobs), yet to review and sent for correction (Rework).
+     *
+     * total, yet_to_review, hold and resubmitted are the four cards: total is every job this page lists
+     * (the same jobs as the unfiltered table); the others count one listed status each.
+     *
+     * @return array{total:int, yet_to_review:int, hold:int, resubmitted:int, incoming:int, approved:int, under_review:int, correction_required:int}
+     */
+    public function statusCounts(User $user): array
+    {
+        $counts = $this->scopeFor($user)
+            ->selectRaw('operations_status, COUNT(*) as aggregate')
+            ->groupBy('operations_status')
+            ->pluck('aggregate', 'operations_status')
+            ->map(fn ($n) => (int) $n);
+
+        $sum = fn (array $keys) => (int) $counts->only($keys)->sum();
+
+        return [
+            'total' => (int) $counts->except(self::NOT_LISTED_STATUSES)->sum(),
+            'yet_to_review' => $sum(['under_review']),
+            'hold' => $sum(['hold']),
+            'resubmitted' => $sum(['resubmitted']),
+            'incoming' => $sum(['received', DesignTask::OPERATIONS_SUBMITTED, 'under_review', 'resubmitted']),
+            'approved' => $sum(self::VERIFIED_STATUSES),
+            'under_review' => $sum(['under_review']),
+            'correction_required' => $sum(['correction_required']),
+        ];
     }
 
     /**

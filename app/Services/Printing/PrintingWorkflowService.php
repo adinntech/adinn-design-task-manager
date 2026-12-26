@@ -51,23 +51,24 @@ class PrintingWorkflowService
     // ------------------------------------------------------------------ Printing Manager
 
     /** Confirms the In-house route and allocates the machine. $note is required when the machine does not fit. */
-    public function allocate(DesignTask $task, User $user, ?string $machine, ?string $note = null): PrintingAllocation
+    public function allocate(DesignTask $task, User $user, ?string $machine, ?string $note = null, int|string|null $passes = null): PrintingAllocation
     {
         $this->role($user, 'printing_manager');
         $option = $this->machine($task, $machine, $note);
+        $passes = $passes === null ? null : $this->passes($passes);
 
-        $allocation = DB::transaction(function () use ($task, $user, $option, $note) {
+        $allocation = DB::transaction(function () use ($task, $user, $option, $note, $passes) {
             $locked = $this->lock($task, 'in_house');
             if (PrintingAllocation::query()->where('design_task_id', $locked->id)->live()->lockForUpdate()->exists()) {
                 $this->fail('machine', 'A machine is already allocated to this job.');
             }
 
             $allocation = PrintingAllocation::query()->create([
-                'design_task_id' => $locked->id, 'machine' => $option['key'], 'status' => 'ready', 'planned_sq_ft' => $locked->print_sq_ft,
+                'design_task_id' => $locked->id, 'machine' => $option['key'], 'print_passes' => $passes, 'status' => 'ready', 'planned_sq_ft' => $locked->print_sq_ft,
                 'allocated_by' => $user->id, 'allocated_at' => now(),
             ]);
             $this->event($locked, $user, 'route_confirmed', ['previous_value' => 'In-house', 'new_value' => 'In-house']);
-            $this->event($locked, $user, 'machine_allocated', ['machine' => $option['key'], 'new_value' => $option['name'], 'reason' => $this->text($note)]);
+            $this->event($locked, $user, 'machine_allocated', ['machine' => $option['key'], 'new_value' => $option['name'].($passes ? ' · '.$passes.' Pass' : ''), 'reason' => $this->text($note)]);
 
             return $allocation;
         });
@@ -77,13 +78,14 @@ class PrintingWorkflowService
     }
 
     /** Another machine for a job that is not printing now (ready or stopped). The reason is required. */
-    public function reallocate(DesignTask $task, User $user, ?string $machine, ?string $reason): PrintingAllocation
+    public function reallocate(DesignTask $task, User $user, ?string $machine, ?string $reason, int|string|null $passes = null): PrintingAllocation
     {
         $this->role($user, 'printing_manager');
         $reason = $this->text($reason) ?? $this->fail('note', 'Enter the reason for changing the machine.');
         $option = $this->machine($task, $machine, $reason);
+        $passes = $passes === null ? null : $this->passes($passes);
 
-        $allocation = DB::transaction(function () use ($task, $user, $option, $reason) {
+        $allocation = DB::transaction(function () use ($task, $user, $option, $reason, $passes) {
             $locked = $this->lock($task, 'in_house');
             $allocation = $this->allocation($locked);
             if (! in_array($allocation->status, ['ready', 'stopped'], true)) {
@@ -93,8 +95,8 @@ class PrintingWorkflowService
                 $this->fail('machine', 'This job is already on '.$option['name'].'.');
             }
             $before = $allocation->machineName();
-            $allocation->update(['machine' => $option['key']]);
-            $this->event($locked, $user, 'machine_reallocated', ['machine' => $option['key'], 'previous_value' => $before, 'new_value' => $option['name'], 'reason' => $reason]);
+            $allocation->update(['machine' => $option['key'], 'print_passes' => $passes ?? $allocation->print_passes]);
+            $this->event($locked, $user, 'machine_reallocated', ['machine' => $option['key'], 'previous_value' => $before, 'new_value' => $option['name'].($allocation->print_passes ? ' · '.$allocation->print_passes.' Pass' : ''), 'reason' => $reason]);
 
             return $allocation;
         });
@@ -222,6 +224,10 @@ class PrintingWorkflowService
             $this->fail('reason', 'Enter the reason for pausing.');
         }
         $handOver = null;
+        if ($key === 'shift_over' && ! ($shift = app(ShiftScheduleService::class)->shiftOver($user))['available']) {
+            // Only after the operator's own shift has ended (Shift Timings), checked here so no client can skip it.
+            $this->fail('reason_key', 'Shift time over can be selected only after your shift ends ('.$shift['shift'].'). It is available from '.$shift['from']->format('g:i A').'.');
+        }
         if ($key === 'shift_over') {
             $handOver = is_numeric($data['hand_over_to'] ?? null) ? (int) $data['hand_over_to'] : $this->fail('hand_over_to', 'Select the printer who continues this job.');
         }
@@ -267,6 +273,9 @@ class PrintingWorkflowService
     {
         $this->role($user, 'printer');
         $plan = self::plan($task->fresh());
+        if ($plan['rows'] !== []) {
+            return $this->completeByRows($task, $user, $data, $plan['rows']);
+        }
         $valid = validator($data, [
             'printed_quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             // Calculated from the overview; typed only when the overview has no Sq. Ft.
@@ -292,10 +301,71 @@ class PrintingWorkflowService
     }
 
     /**
-     * Total Sq. Ft. and Quantity of the job overview. The Sq. Ft. printed is this total for the full
-     * quantity, and in proportion for any other quantity.
+     * A job with Print Details rows (extracted by the Designer): the Printer ticks the artworks that were
+     * printed. The quantity is the number of ticked rows and the Sq. Ft. is their total, both worked out
+     * here from the stored rows (never typed). No tick list sent means every row was printed.
      *
-     * @return array{sq_ft: ?float, quantity: ?int}
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function completeByRows(DesignTask $task, User $user, array $data, array $rows): PrintingAllocation
+    {
+        $valid = validator($data, [
+            'printed_rows' => ['sometimes', 'array', 'min:1', 'max:300'],
+            'printed_rows.*' => ['integer', 'distinct', 'in:'.implode(',', array_keys($rows))],
+            'completion_remarks' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'printed_rows.min' => 'Tick at least one printed artwork.',
+            'printed_rows.array' => 'Tick at least one printed artwork.',
+            'printed_rows.*.in' => 'A ticked artwork is not part of this job. Reload the page and try again.',
+            'printed_rows.*.integer' => 'A ticked artwork is not part of this job. Reload the page and try again.',
+            'printed_rows.*.distinct' => 'An artwork was ticked twice. Reload the page and try again.',
+        ])->validate();
+        $picked = array_key_exists('printed_rows', $valid) ? array_map('intval', $valid['printed_rows']) : array_keys($rows);
+        sort($picked);
+        $quantity = count($picked);
+        $sqFt = round(array_sum(array_map(fn ($i) => $rows[$i]['sq_ft'], $picked)), 2);
+        $remarks = $this->text($valid['completion_remarks'] ?? null);
+        $names = implode(', ', array_map(fn ($i) => $rows[$i]['sno'] !== '' ? $rows[$i]['sno'] : (string) ($i + 1), $picked));
+
+        return $this->transition($task, $user, 'completed', 'printing', fn () => [
+            'status' => 'completed', 'completed_by' => $user->id, 'completed_at' => now(), 'printed_quantity' => $quantity,
+            'printed_sq_ft' => $sqFt, 'completion_remarks' => $remarks,
+        ], 'Only a job that is printing can be completed.', $remarks,
+            'Artworks '.$names.' ('.$quantity.' of '.count($rows).'), '.Duration::number($sqFt).' sq. ft.');
+    }
+
+    /**
+     * The Print Details rows that can be printed: every stored row with a Sq. Ft., keyed like
+     * CollectionService::rowsOf() (array_values of the stored rows), so row numbers match everywhere.
+     *
+     * @return array<int, array{sno: string, file_name: string, print_type: string, section: string, width: ?float, height: ?float, sq_ft: float}>
+     */
+    public static function printRows(DesignTask $task): array
+    {
+        $out = [];
+        foreach (array_values(array_filter((array) ($task->print_detail_rows ?? []), 'is_array')) as $i => $r) {
+            $sq = $r['sq_ft'] ?? null;
+            if (! is_numeric($sq) || (float) $sq <= 0) {
+                continue;
+            }
+            $out[$i] = [
+                'sno' => trim((string) ($r['sno'] ?? '')), 'file_name' => trim((string) ($r['file_name'] ?? '')),
+                'print_type' => trim((string) ($r['print_type'] ?? '')), 'section' => trim((string) ($r['section'] ?? '')),
+                'width' => is_numeric($r['width'] ?? null) ? (float) $r['width'] : null,
+                'height' => is_numeric($r['height'] ?? null) ? (float) $r['height'] : null,
+                'sq_ft' => round((float) $sq, 2),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Total Sq. Ft. and Quantity of the job overview. The Sq. Ft. printed is this total for the full
+     * quantity, and in proportion for any other quantity. A job with Print Details rows is completed
+     * by ticking rows instead (see completeByRows).
+     *
+     * @return array{sq_ft: ?float, quantity: ?int, rows: array<int, array<string, mixed>>}
      */
     public static function plan(DesignTask $task): array
     {
@@ -304,6 +374,7 @@ class PrintingWorkflowService
         return [
             'sq_ft' => (float) $task->print_sq_ft > 0 ? (float) $task->print_sq_ft : null,
             'quantity' => is_numeric($quantity) && (int) $quantity > 0 ? (int) $quantity : null,
+            'rows' => self::printRows($task),
         ];
     }
 
@@ -360,6 +431,14 @@ class PrintingWorkflowService
     {
         return PrintingAllocation::query()->where('design_task_id', $task->id)->live()->lockForUpdate()->first()
             ?? $this->fail('machine', 'No machine is allocated to this job yet.');
+    }
+
+    /** Number of passes chosen with the machine: 3 or 4. */
+    private function passes(int|string $value): int
+    {
+        $passes = filter_var($value, FILTER_VALIDATE_INT);
+
+        return in_array($passes, PrintingAllocation::PASSES, true) ? $passes : $this->fail('passes', 'Select 3 Pass or 4 Pass.');
     }
 
     private function machine(DesignTask $task, ?string $key, ?string $note): array

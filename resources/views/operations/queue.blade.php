@@ -8,20 +8,31 @@
 @include('operations.partials.head')
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/operations-submission-job.css') }}?v={{ @filemtime(public_path('css/operations-submission-job.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/operations-approved-page.css') }}?v={{ @filemtime(public_path('css/operations-approved-page.css')) }}">
 @endpush
 
 @section('content')
 @php $dash = html_entity_decode('&mdash;', ENT_QUOTES, 'UTF-8'); @endphp
-<div class="ops sj aj">
+<div class="ops sj aj ajx">
     <header class="sj-head">
         <div class="sj-title"><h1>Approved Jobs</h1></div>
         <p>Jobs you approved for printing.</p>
     </header>
 
-    <div class="aj-cards" data-testid="aj-cards">
-        <div class="aj-card"><span>Total Approved Printing</span><b data-testid="aj-total">{{ $counts['total'] }}</b></div>
-        <div class="aj-card"><span>In-house Printing</span><b data-testid="aj-in-house">{{ $counts['in_house'] }}</b></div>
-        <div class="aj-card"><span>Outsource Printing</span><b data-testid="aj-outsource">{{ $counts['outsource'] }}</b></div>
+    {{-- Count cards: each has its own colour and a glass icon. In-house / Outsource open their tab. --}}
+    <div class="aj-cards ajx-cards" data-testid="aj-cards">
+        <div class="aj-card ajx-card is-red">
+            <span class="ajx-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span>
+            <span class="ajx-card-body"><span>Total Approved Printing</span><b data-testid="aj-total" data-count="{{ $counts['total'] }}">{{ $counts['total'] }}</b></span>
+        </div>
+        <a class="aj-card ajx-card is-amber {{ $tab === 'in_house' ? 'is-active' : '' }}" href="{{ route('operations.queue', ['tab' => 'in_house']) }}">
+            <span class="ajx-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+            <span class="ajx-card-body"><span>In-house Printing</span><b data-testid="aj-in-house" data-count="{{ $counts['in_house'] }}">{{ $counts['in_house'] }}</b></span>
+        </a>
+        <a class="aj-card ajx-card is-violet {{ $tab === 'outsource' ? 'is-active' : '' }}" href="{{ route('operations.queue', ['tab' => 'outsource']) }}">
+            <span class="ajx-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span>
+            <span class="ajx-card-body"><span>Outsource Printing</span><b data-testid="aj-outsource" data-count="{{ $counts['outsource'] }}">{{ $counts['outsource'] }}</b></span>
+        </a>
     </div>
 
     <section class="sj-card sj-jobs">
@@ -54,10 +65,10 @@
                         <tr>
                             <td data-label="Task ID / Print ID"><b class="sj-strong">{{ $row['task_id'] }}</b><small class="rw-time">{{ $row['print_id'] }}</small></td>
                             <td class="sj-mono" data-label="Zoho Project Number">{{ $row['project_number'] ?: $dash }}</td>
-                            <td data-label="Client Name">{{ $row['client'] ?: $dash }}</td>
+                            <td data-label="Client Name" class="ajx-clip" title="{{ $row['client'] }}">{{ $row['client'] ?: $dash }}</td>
                             <td data-label="Media Type">{{ $row['media_type_label'] ?? $dash }}</td>
                             <td data-label="Sq/Ft">{{ $row['sq_ft'] ?? $dash }}</td>
-                            <td data-label="Production Method">{{ $tab === 'in_house' ? 'In-house' : 'Outsource' }}</td>
+                            <td data-label="Production Method"><span class="ajx-method {{ $tab === 'in_house' ? 'is-in' : 'is-out' }}">@if($tab === 'in_house')<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>{{ 'In-house' }}@else<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>{{ 'Outsource' }}@endif</span></td>
                             @if($tab === 'in_house')
                                 <td data-label="Flex Ready Deadline">{{ $row['deadline_date'] ?? $dash }}<small class="rw-time">{{ $row['deadline_time'] }}</small></td>
                             @else
@@ -66,10 +77,17 @@
                                     @forelse($row['vendor_files'] as $f)<a class="aj-link" href="{{ $f['url'] }}">{{ $f['name'] }}</a>@empty @unless($row['vendor']){{ $dash }}@endunless @endforelse
                                 </td>
                             @endif
-                            <td data-label="Approved Date">{{ $row['approved_at'] ?? $dash }}</td>
-                            <td data-label="Approved By">{{ $row['approved_by'] ?? $dash }}</td>
-                            <td data-label="Current Printing Status"><span class="sj-status {{ ($row['needs_details'] ?? false) ? 'sj-st-out' : 'sj-st-ok' }}">{{ $row['printing_status'] }}</span></td>
-                            <td data-label="Action"><a class="sj-view" href="{{ $tab === 'in_house' ? $row['view_url'] : $row['details_url'] }}">{{ ($row['needs_details'] ?? false) ? 'Fill Details' : 'View' }}</a></td>
+                            @php [$apDate, $apTime] = array_pad(explode(' · ', (string) ($row['approved_at'] ?? '')), 2, null); @endphp
+                            <td data-label="Approved Date">{{ $apDate ?: $dash }}@if($apTime)<small class="rw-time">{{ $apTime }}</small>@endif</td>
+                            <td data-label="Approved By" class="ajx-clip" title="{{ $row['approved_by'] }}">{{ $row['approved_by'] ?? $dash }}</td>
+                            @php
+                                $st = strtolower((string) $row['printing_status']);
+                                $stClass = ($row['needs_details'] ?? false) ? 'sj-st-out'
+                                    : (preg_match('/printed|collected|completed|delivered|done/', $st) ? 'sj-st-ok'
+                                    : (preg_match('/ready|verified|pending/', $st) ? 'ajx-st-wait' : 'ajx-st-run'));
+                            @endphp
+                            <td data-label="Current Printing Status"><span class="sj-status {{ $stClass }}">{{ $row['printing_status'] }}</span></td>
+                            <td data-label="Action"><a class="sj-view" href="{{ $tab === 'in_house' ? $row['view_url'] : $row['details_url'] }}">@unless($row['needs_details'] ?? false)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>@endunless{{ ($row['needs_details'] ?? false) ? 'Fill Details' : 'View' }}</a></td>
                         </tr>
                     @empty
                         <tr class="sj-empty-row"><td colspan="11"><div class="sj-empty">

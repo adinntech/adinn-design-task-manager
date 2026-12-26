@@ -24,6 +24,7 @@
     <div data-live="{{ md5(json_encode([$counts, array_map(fn ($r) => [$r['task_id'], $r['allocation']->status, $r['allocation']->machine, $r['deadline_label']], $rows)])) }}">
         <div class="aj-cards pt-cards" data-testid="pt-counts">
             @foreach($statuses as $key => $status)
+                @continue(! $operator && $key === 'collected') {{-- Printing Manager: no Collected card (see Collection Monitoring) --}}
                 <a class="aj-card {{ $filters['status'] === $key ? 'is-on' : '' }}" href="{{ route('printing.jobs.index', array_filter(['status' => $filters['status'] === $key ? null : $key, 'machine' => $filters['machine']])) }}"><span>{{ $status['label'] }}</span><b data-testid="pt-count-{{ $key }}">{{ $counts[$key] }}</b></a>
             @endforeach
         </div>
@@ -44,8 +45,9 @@
                             <tr data-row="{{ $row['task_id'] }}">
                                 @include('printing.partials.job-cells', ['planned' => 'Planned Sq. Ft.'])
                                 @include('printing.partials.deadline-cell')
-                                <td data-label="Assigned Machine">{{ $row['allocation']->machineName() }}</td>
+                                <td data-label="Assigned Machine">{{ $row['allocation']->machineName() }}@if($row['allocation']->passesLabel())<small class="rw-time" data-testid="pt-row-passes">{{ $row['allocation']->passesLabel() }}</small>@endif</td>
                                 <td data-label="Current Status"><span class="pt-status-cell"><span class="sj-status sj-st-{{ $row['allocation']->tone() }}">{{ $row['allocation']->statusLabel() }}</span>
+                                    @if($row['partial'] ?? null)<small class="pt-partial" data-testid="pt-partial">Partially printed &middot; {{ $row['partial']['printed'] }} of {{ $row['partial']['total'] }} artworks</small>@endif
                                     @if($row['handover'] ?? null)<small class="pt-handover {{ $row['handover']['to_id'] === $me ? 'is-mine' : '' }}" data-testid="pt-handover" title="{{ $row['handover']['reason'] }}">{{ $row['handover']['to_id'] === $me ? 'Handed over to you' : 'Handed over to '.($row['handover']['to'] ?? 'another printer') }} by {{ $row['handover']['by'] }}</small>@endif</span></td>
                                 <td data-label="Action"><a class="sj-view" href="{{ route('printing.job.show', $row['task_id']) }}" aria-label="Open {{ $row['print_id'] }}">Open</a></td>
                             </tr>

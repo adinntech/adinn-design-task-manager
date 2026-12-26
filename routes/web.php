@@ -4,6 +4,7 @@ use App\Http\Controllers\ActivityFlagController;
 use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\Bd\AssignedTaskController;
 use App\Http\Controllers\Bd\HowToController;
+use App\Http\Controllers\Bd\InhouseProjectController as BdInhouseProjectController;
 use App\Http\Controllers\Bd\TaskController;
 use App\Http\Controllers\Bd\TaskExportController;
 use App\Http\Controllers\FileUploadController;
@@ -32,6 +33,13 @@ Route::middleware(['auth', 'role:bd'])
         Route::get('/how-to', [HowToController::class, 'index'])->name('how-to');
 
         Route::get('/tasks/create', [TaskController::class, 'create'])->name('tasks.create');
+
+        // In-house Projects: Kanban of Designer-Head-approved In-house jobs, Review and Move to Print File.
+        Route::get('/inhouse-projects', [BdInhouseProjectController::class, 'index'])->name('inhouse.index');
+        Route::get('/inhouse-projects/{task}/review', [BdInhouseProjectController::class, 'review'])->name('inhouse.review');
+        Route::get('/inhouse-projects/{task}/files/{index}', [BdInhouseProjectController::class, 'file'])->whereNumber('index')->middleware('throttle:120,1')->name('inhouse.file');
+        Route::post('/inhouse-projects/{task}/move-to-print', [BdInhouseProjectController::class, 'moveToPrint'])->name('inhouse.print');
+        Route::post('/inhouse-projects/{task}/rework', [BdInhouseProjectController::class, 'sendBack'])->name('inhouse.rework');
         Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::post('/tasks/in-house', [TaskController::class, 'storeInhouse'])->name('tasks.storeInhouse');
 

@@ -92,6 +92,19 @@ class TaskNotificationUrlResolver
             return null;
         }
 
+        // In-house Projects: the Designer Head opens the project's Overview to approve, reject or abort it.
+        if (($data['category'] ?? null) === 'inhouse_project' && $user->role === 'designer_head' && Route::has('designer-head.inhouse.show')) {
+            return route('designer-head.inhouse.show', $taskId);
+        }
+        // Designer: BD returned an In-house job's printing files: open the Print File tab.
+        if (($data['category'] ?? null) === 'inhouse_project' && ($data['event'] ?? null) === 'print_rework' && $user->role === 'designer' && Route::has('designer.tasks.show')) {
+            return route('designer.tasks.show', ['task' => $taskId, 'tab' => 'operations']);
+        }
+        // BD: the Designer sent an In-house job's printing files: open its Review.
+        if (($data['category'] ?? null) === 'inhouse_project' && ($data['event'] ?? null) === 'sent_to_bd' && $user->role === 'bd' && Route::has('bd.inhouse.review')) {
+            return route('bd.inhouse.review', $taskId);
+        }
+
         $category = (string) ($data['category'] ?? '');
 
         $key = match (true) {

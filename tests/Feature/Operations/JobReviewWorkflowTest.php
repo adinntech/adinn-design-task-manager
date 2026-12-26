@@ -106,7 +106,7 @@ class JobReviewWorkflowTest extends TestCase
 
     private function startOutsource(DesignTask $task): DesignTask
     {
-        $this->review->startReview($task, $this->ops, 'outsource', null, $this->outsourceDetails(), $this->outsourceFiles());
+        $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', $this->outsourceDetails(), $this->outsourceFiles());
 
         return $task->fresh();
     }
@@ -150,7 +150,7 @@ class JobReviewWorkflowTest extends TestCase
     {
         $task = $this->job();
 
-        $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null, [], []));
+        $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', [], []));
         foreach (['outsource_reason', 'media_type', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address', 'printing_file'] as $key) {
             $this->assertArrayHasKey($key, $errors, $key);
         }
@@ -159,7 +159,7 @@ class JobReviewWorkflowTest extends TestCase
             $this->assertArrayNotHasKey($key, $errors, $key);
         }
 
-        $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null,
+        $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00',
             $this->outsourceDetails(['outsource_reason' => 'bogus', 'media_type' => 'no_such_media', 'square_feet' => '0', 'zoho_url' => 'javascript:alert(1)', 'vendor_contact' => 'call me']), $this->outsourceFiles()));
         foreach (['outsource_reason', 'media_type', 'zoho_url', 'vendor_contact'] as $key) {
             $this->assertArrayHasKey($key, $errors, $key);
@@ -167,7 +167,10 @@ class JobReviewWorkflowTest extends TestCase
 
         $bad = $this->outsourceFiles();
         $bad['printing_file'] = UploadedFile::fake()->create('run.exe', 5);
-        $this->assertArrayHasKey('printing_file', $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null, $this->outsourceDetails(), $bad)));
+        $this->assertArrayHasKey('printing_file', $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', $this->outsourceDetails(), $bad)));
+        // Outsource also needs the Flex Ready Deadline, in the future.
+        $this->assertSame(['Select the Flex Ready Deadline date and time.'], $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null, $this->outsourceDetails(), $this->outsourceFiles()))['flexDeadline'] ?? null);
+        $this->assertArrayHasKey('flexDeadline', $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2020-01-10T17:00', $this->outsourceDetails(), $this->outsourceFiles())));
 
         $task->refresh();
         $this->assertNull($task->printing_method);
@@ -318,7 +321,7 @@ class JobReviewWorkflowTest extends TestCase
             ->assertSee('Spelling or text error')->assertSee('Incorrect file name')->assertSee('With Designer')
             // Short note: count and one line per stage.
             ->assertSee('3 issues &middot; 2 stages', false)->assertSeeInOrder(['Stage 1', 'Stage 6'])
-            ->assertSeeInOrder(['Task ID', 'Print ID', 'Zoho', 'Client', 'Production Method', 'Rework Round', 'Correction Details', 'Stage', 'Assigned Designer', 'Date', 'Rework Status', 'Action'])
+            ->assertSeeInOrder(['Task ID', 'Print ID', 'Zoho', 'Client', 'Production Method', 'Rework Round', 'Correction Details', 'Stage', 'Assigned Designer', 'Rework Deadline', 'Rework Status', 'Action'])
             ->assertDontSee($outdoor->task_id);
 
         // Filters from Submission Job, but not Status.
@@ -339,7 +342,8 @@ class JobReviewWorkflowTest extends TestCase
         $task->refresh()->update(['printing_attachments' => array_merge($task->printing_attachments, [['disk' => 'spaces', 'path' => 'print/v2/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 10, 'version' => 2]])]);
         app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
         $this->review->startReview($task->fresh(), $this->ops, null, null);
-        $this->completeAll($task, ['artwork_quality_check' => ['colours']]);
+        // Only the item marked ✗ last round is checked again; it is still wrong, so a second round is sent.
+        $this->completeAll($task, ['content_verification' => ['text_spelling']]);
         $this->review->sendCorrectionRequest($task->fresh(), $this->ops);
 
         $rows = collect(app(ReworkQueueService::class)->paginate($this->ops, [], 50, 1)->items())
@@ -352,7 +356,7 @@ class JobReviewWorkflowTest extends TestCase
         // Rework Details tab: both rounds, oldest first, read-only, with flagged item, reason and remark.
         $this->actingAs($this->ops)->get(route('operations.submissions.show', [$task->task_id, 'tab' => 'rework']))->assertOk()
             ->assertSeeHtml('data-testid="opsr-tab-rework"')->assertSeeHtml('data-testid="opsr-rework-details"')
-            ->assertSeeInOrder(['Rework 1', 'All text and spelling are correct', 'Spelling or text error', 'Rework 2', 'Colours are correct', 'Incorrect colours'])
+            ->assertSeeInOrder(['Rework 1', 'All text and spelling are correct', 'Spelling or text error', 'Rework 2', 'All text and spelling are correct', 'Spelling or text error'])
             ->assertSee('Read-only')->assertSee('Submitted files')->assertSee('board-v2.pdf')
             ->assertDontSeeHtml('wire:click="deleteRemark');
     }
@@ -460,7 +464,7 @@ class JobReviewWorkflowTest extends TestCase
         \App\Support\Operations\OperationsTaskWriter::update($overdue, ['flex_ready_deadline_at' => now()->subHours(3)]);
         $out = $this->startOutsource($this->job());
         $this->completeAll($out);
-        $this->review->completeVerification($out->fresh(), $this->ops, null, $this->outsourceDetails());
+        $this->review->completeVerification($out->fresh(), $this->ops, '2040-01-10T17:00', $this->outsourceDetails());
         $open = $this->startInHouse($this->job());               // under review: not on the page
         $other = $this->job('roadshow', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => now()->addDay()]);
 
@@ -477,7 +481,9 @@ class JobReviewWorkflowTest extends TestCase
             ->assertSee('Collection Monitoring')->assertDontSee($due->task_id)->assertDontSee($out->task_id)
             ->assertSeeHtml('aria-current="page">Collection Monitoring</span>');
         $html = $this->actingAs($this->ops)->get(route('operations.collection.index'))->getContent();
-        $this->assertSame(substr_count($html, 'method="POST"'), substr_count($html, 'method="POST" action="'.route('logout').'"'), 'Display only: the only forms that post are Logout (sidebar and user menu).');
+        $collectorForms = substr_count($html, 'method="POST" action="'.url('/operations/collection-monitoring/collector/'));
+        $this->assertSame(count($this->ops->assignedOperationVerticals()), $collectorForms, 'One Collection Person form per own vertical.');
+        $this->assertSame(substr_count($html, 'method="POST"'), $collectorForms + substr_count($html, 'method="POST" action="'.route('logout').'"'), 'Display only apart from the Collection Person: the other forms that post are Logout (sidebar and user menu).');
 
         foreach (['designer' => $this->designer, 'bd' => $this->bd] as $who) {
             $this->actingAs($who)->get(route('operations.collection.index'))->assertForbidden();
@@ -513,7 +519,7 @@ class JobReviewWorkflowTest extends TestCase
 
         $outsource = $this->startOutsource($this->job());
         $this->completeAll($outsource);
-        $this->review->completeVerification($outsource->fresh(), $this->ops, null, $this->outsourceDetails());
+        $this->review->completeVerification($outsource->fresh(), $this->ops, '2040-01-10T17:00', $this->outsourceDetails());
 
         $this->actingAs($this->ops)->get(route('operations.queue'))->assertOk()
             ->assertSee('Total Approved Printing')->assertSee('In-house Printing')->assertSee('Outsource Printing')

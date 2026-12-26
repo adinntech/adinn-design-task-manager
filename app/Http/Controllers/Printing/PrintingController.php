@@ -48,30 +48,59 @@ class PrintingController extends Controller
     {
         $rows = $this->rows($request->user(), $this->text($request, 'search'))->filter(fn ($r) => $r['allocation'] !== null);
         $statuses = array_keys(PrintingAllocation::STATUSES);
-        if ($request->user()->role === 'printer') {
+        $operator = $request->user()->role === 'printer';
+        if ($operator) {
             $statuses = PrintingAllocation::OPEN;
         }
-        $status = $this->pick($request, 'status', $statuses);
+        // Printer Operators: also the jobs completed with some Print Details artworks not printed.
+        $partial = $operator ? $this->partiallyPrinted($rows) : collect();
+        $choices = $operator ? [...$statuses, 'partial'] : $statuses;
+        $status = $this->pick($request, 'status', $choices);
         $machine = $this->pick($request, 'machine', array_keys(MachineCatalog::names()));
-        $counts = $rows->countBy(fn ($r) => $r['allocation']->stage());
+        $counts = $rows->countBy(fn ($r) => $r['allocation']->stage())->put('partial', $partial->count());
 
         // Without a status filter: every status of the role (operators: still to print), the one printing now first.
         $order = ['printing' => 0, 'stopped' => 1, 'ready' => 2, 'completed' => 3, 'collected' => 4];
         // A paused job handed over at the end of a shift: the printer it went to sees it first.
         $handovers = $this->handovers($rows);
         $me = $request->user()->id;
-        $rows = $rows->map(fn ($r) => $r + ['handover' => $handovers->get($r['id'])]);
+        $rows = $rows->map(fn ($r) => $r + ['handover' => $handovers->get($r['id']), 'partial' => $partial->get($r['id'])]);
 
         return view('printing.jobs', [
-            'rows' => $rows->filter(fn ($r) => $status ? $r['allocation']->stage() === $status : in_array($r['allocation']->stage(), $statuses, true))
+            'rows' => $rows->filter(fn ($r) => match ($status) {
+                'partial' => $r['partial'] !== null,
+                '' => in_array($r['allocation']->stage(), $statuses, true),
+                default => $r['allocation']->stage() === $status,
+            })
                 ->when($machine, fn ($c) => $c->filter(fn ($r) => $r['allocation']->machine === $machine))
                 ->sortBy(fn ($r) => [($r['handover']['to_id'] ?? null) === $me ? 0 : 1, $order[$r['allocation']->status] ?? 9, $r['deadline_at']?->getTimestamp() ?? PHP_INT_MAX])->values()->all(),
             'me' => $me,
-            'counts' => collect($statuses)->mapWithKeys(fn ($s) => [$s => $counts->get($s, 0)])->all(),
-            'statuses' => array_intersect_key(PrintingAllocation::STATUSES, array_flip($statuses)),
+            'counts' => collect($choices)->mapWithKeys(fn ($s) => [$s => $counts->get($s, 0)])->all(),
+            'statuses' => array_intersect_key(PrintingAllocation::STATUSES, array_flip($statuses))
+                + ($operator ? ['partial' => ['label' => 'Partially Printed', 'tone' => 'rework']] : []),
             'machines' => MachineCatalog::names(),
             'filters' => ['search' => $this->text($request, 'search'), 'status' => $status, 'machine' => $machine],
         ]);
+    }
+
+    /**
+     * Completed jobs where the Printer ticked fewer Print Details artworks than the job has, by task id.
+     * Read from the completion event that ticking writes ("Artworks 01, 02 (2 of 4), ..."), so jobs
+     * completed by quantity, before the tick list, are never counted.
+     *
+     * @return Collection<int, array{printed: int, total: int}>
+     */
+    private function partiallyPrinted(Collection $rows): Collection
+    {
+        $done = $rows->filter(fn ($r) => $r['allocation']->status === 'completed')->pluck('id');
+        if ($done->isEmpty()) {
+            return collect();
+        }
+
+        return PrintingEvent::query()->whereIn('design_task_id', $done)->where('action', 'completed')->where('new_value', 'like', 'Artworks %')
+            ->orderBy('id')->get(['design_task_id', 'new_value'])->keyBy('design_task_id') // the latest completion of each job
+            ->map(fn ($e) => preg_match('/\((\d+) of (\d+)\)/', (string) $e->new_value, $m) ? ['printed' => (int) $m[1], 'total' => (int) $m[2]] : null)
+            ->filter(fn ($p) => $p !== null && $p['printed'] < $p['total']);
     }
 
     /**

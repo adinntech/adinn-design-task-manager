@@ -285,7 +285,11 @@ class SubmissionOverview
      * Overview > Designer Resubmitted Files / Previous Submission Files. Null until the Designer has
      * resubmitted. `latest` are the active files of the next review; `previous` is grouped by round.
      *
-     * @return array{label: string, latest: array<int, array>, previous: array<string, array<int, array>>}|null
+     * Links: `links` are the current WeTransfer links (each marked new or unchanged against earlier
+     * rounds); `previous_links` are the links Operations reviewed in earlier rounds, grouped by round,
+     * shown as plain text only.
+     *
+     * @return array{label: string, latest: array<int, array>, previous: array<string, array<int, array>>, links: array<int, array{url: string, new: bool}>, previous_links: array<string, array<int, string>>}|null
      */
     public function resubmission(DesignTask $task): ?array
     {
@@ -297,10 +301,20 @@ class SubmissionOverview
 
         [$latest, $previous] = collect($this->creativeFiles($task))->partition(fn ($f) => $f['version'] === OperationsReworkService::submittedVersion($task));
 
+        $previousLinks = OperationsReviewCycle::query()->where('design_task_id', $task->id)->whereNotNull('reviewed_links')
+            ->orderBy('cycle_no')->get(['rework_no', 'reviewed_links'])
+            ->mapWithKeys(fn (OperationsReviewCycle $c) => [OperationsReviewCycle::labelFor((int) $c->rework_no) => collect($c->reviewed_links)
+                ->map(fn ($l) => is_array($l) ? ($l['url'] ?? null) : $l)->filter(fn ($l) => is_string($l) && trim($l) !== '')->values()->all()])
+            ->filter()
+            ->all();
+        $seen = collect($previousLinks)->flatten()->map(fn ($l) => strtolower(trim($l)))->all();
+
         return [
             'label' => OperationsReviewCycle::labelFor($rework),
             'latest' => $latest->values()->all(),
             'previous' => $previous->groupBy(fn ($f) => OperationsReviewCycle::labelFor($f['version'] - 1))->map->all()->all(),
+            'links' => collect($this->externalLinks($task))->map(fn ($url) => ['url' => $url, 'new' => ! in_array(strtolower(trim($url)), $seen, true)])->all(),
+            'previous_links' => $previousLinks,
         ];
     }
 
@@ -330,6 +344,22 @@ class SubmissionOverview
             ->filter(fn (array $file) => $file['version'] <= OperationsReworkService::submittedVersion($task))
             ->sortByDesc('version')
             ->values()
+            ->all();
+    }
+
+    /**
+     * BD Attachments grouped by the ticket field they were uploaded to (Creative, Material Specifications, ...),
+     * the same groups as the BD task page. $urls may replace download_url / preview_url (the Printing pages
+     * serve the files through their own route).
+     *
+     * @return array<string, array<int, array>>
+     */
+    public function referenceGroups(DesignTask $task, ?callable $urls = null): array
+    {
+        return collect($this->referenceFiles($task))
+            ->map(fn (array $f) => $urls ? array_merge($f, $urls($f)) : $f)
+            ->groupBy('group')
+            ->map(fn ($files) => $files->values()->all())
             ->all();
     }
 

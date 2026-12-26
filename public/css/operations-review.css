@@ -1,5 +1,5 @@
 /* Operational Team - Screen 03: Submission Details & Creative Review. Builds on operations.css (.ops variables). */
-.opsr{max-width:1400px}
+.opsr{max-width:none} /* full width: grows when the sidebar collapses */
 .opsr-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#737373;margin-bottom:10px}
 .opsr-crumbs a{color:#737373;text-decoration:none}
 .opsr-crumbs a:hover{color:var(--ops-red);text-decoration:underline}

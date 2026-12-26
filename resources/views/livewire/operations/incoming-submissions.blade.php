@@ -7,13 +7,9 @@
         'correction_required' => 'sj-st-rework', 'hold' => 'sj-st-hold', 'approved' => 'sj-st-ok',
         'outsource_details_pending' => 'sj-st-out', 'outsource_pending' => 'sj-st-ok',
     ];
-    $verticalIcon = [
-        'fixtures' => '🛠️', 'outdoor' => '🌳', 'roadshow' => '🚌', 'signage' => '🪧',
-        'pop_offsets' => '🖨️', 'media' => '📺', 'events_activations' => '🎉',
-    ];
 @endphp
-<div class="ops sj" x-data="{ filtersOpen: false }">
-    <header class="sj-head">
+<div class="ops sj sjx" x-data="{ filtersOpen: false }">
+    <header class="sj-head sjx-head">
         <div class="sj-title">
             <h1>Submission Job</h1>
             <span class="sj-pill" data-testid="sj-incoming">{{ $incomingCount }} incoming</span>
@@ -21,17 +17,50 @@
         <p>Manage and review incoming printing jobs submitted by the Designer Team.</p>
     </header>
 
-    <section class="sj-card sj-filters" aria-label="Filters">
-        <div class="sj-filters-head">
-            <button type="button" class="sj-filters-title" @click="filtersOpen = !filtersOpen" :aria-expanded="filtersOpen" aria-controls="sjFilterGrid">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    {{-- Count cards (own verticals only). Total = every job listed here; each card filters the list to its status. --}}
+    @php
+        $statCards = [
+            ['key' => 'total', 'status' => null, 'label' => 'Total', 'tone' => 'is-red', 'testid' => 'sj-card-total', 'title' => 'Show all jobs',
+             'ico' => '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>'],
+            ['key' => 'yet_to_review', 'status' => 'under_review', 'label' => 'Yet to Review', 'tone' => 'is-amber', 'testid' => 'sj-card-yet', 'title' => 'Show jobs yet to review',
+             'ico' => '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>'],
+            ['key' => 'hold', 'status' => 'hold', 'label' => 'Hold', 'tone' => 'is-hold', 'testid' => 'sj-card-hold', 'title' => 'Show jobs on hold',
+             'ico' => '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>'],
+            ['key' => 'resubmitted', 'status' => 'resubmitted', 'label' => 'Resubmitted', 'tone' => 'is-violet', 'testid' => 'sj-card-resubmitted', 'title' => 'Show resubmitted jobs',
+             'ico' => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/>'],
+        ];
+    @endphp
+    <section class="sjx-stats" aria-label="Job counts">
+        @foreach($statCards as $c)
+            @php
+                $n = $cards[$c['key']];
+                $on = $c['status'] === null ? ($status ?? '') === '' : ($status ?? '') === $c['status'];
+                $share = $cards['total'] > 0 ? (int) round($n / $cards['total'] * 100) : 0;
+            @endphp
+            <button type="button" class="sjx-stat {{ $c['tone'] }} {{ $on ? 'is-active' : '' }}" aria-pressed="{{ $on ? 'true' : 'false' }}" title="{{ $c['title'] }}"
+                    @if($c['status'] === null) wire:click="clearFilters" @else wire:click="$set('status', '{{ $c['status'] }}')" @endif>
+                <span class="sjx-stat-ico"><svg viewBox="0 0 24 24" aria-hidden="true">{!! $c['ico'] !!}</svg></span>
+                <span class="sjx-stat-body">
+                    <b data-count="{{ $n }}" data-testid="{{ $c['testid'] }}">{{ $n }}</b><small>{{ $c['label'] }}</small>
+                    @if($c['status'] !== null)
+                        <span class="sjx-stat-bar" aria-hidden="true"><i style="--x-share: {{ $share }}%"></i></span>
+                    @endif
+                </span>
+            </button>
+        @endforeach
+    </section>
+
+    {{-- Filters --}}
+    <section class="sj-card sjx-filter-card" aria-label="Filters">
+        <div class="sjx-card-head">
+            <button type="button" class="sjx-filters-title" @click="filtersOpen = !filtersOpen" :aria-expanded="filtersOpen" aria-controls="sjFilterGrid">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/></svg>
                 <span>Filters</span>
                 @if($activeFilters)<span class="sj-filter-count">{{ $activeFilters }}</span>@endif
             </button>
-            <button type="button" class="sj-clear" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" @disabled(! $hasFilters)>Clear filters</button>
+            <button type="button" class="sj-clear" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" @disabled(! $hasFilters)><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Clear Filters</button>
         </div>
-
-        <div class="sj-filter-grid" id="sjFilterGrid" :class="filtersOpen && 'is-open'">
+        <div class="sjx-filters" id="sjFilterGrid" role="group" aria-label="Filters" :class="filtersOpen && 'is-open'">
             <div class="sj-field">
                 <label for="sjStatus">Status</label>
                 <div class="sj-select">
@@ -47,14 +76,15 @@
             <div class="sj-field">
                 <label for="sjZoho">Zoho Project Number</label>
                 <div class="sj-input">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input id="sjZoho" type="search" wire:model.live.debounce.350ms="zoho" placeholder="Search Zoho Project Number" maxlength="100" autocomplete="off">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input id="sjZoho" type="search" wire:model.live.debounce.350ms="zoho" placeholder="Search Project No" maxlength="100" autocomplete="off">
                 </div>
             </div>
 
             <div class="sj-field">
                 <label for="sjVertical">Vertical</label>
-                <div class="sj-select">
+                <div class="sj-select og-has-ico {{ $vertical !== '' ? 'is-picked' : '' }}">
+                    @include('operations.partials.vertical-icon', ['v' => $vertical])
                     <select id="sjVertical" wire:model.live="vertical">
                         <option value="">All verticals</option>
                         @foreach($options['verticals'] as $key => $label)
@@ -66,14 +96,14 @@
 
             <div class="sj-field">
                 <label id="sjDesignerLabel">Designer</label>
-                <div class="sj-combo" wire:ignore x-data="opsCombo({ value: $wire.$entangle('designer', true), options: @js(collect($options['designers'])->map(fn ($d) => [(string) $d['id'], $d['name']])->values()), allLabel: 'All designers', labelledby: 'sjDesignerLabel' })" x-bind="root">
+                <div class="sj-combo og-ico-user" wire:ignore x-data="opsCombo({ value: $wire.$entangle('designer', true), options: @js(collect($options['designers'])->map(fn ($d) => [(string) $d['id'], $d['name']])->values()), allLabel: 'All designers', labelledby: 'sjDesignerLabel' })" x-bind="root">
                     @include('livewire.operations.partials.combo')
                 </div>
             </div>
 
             <div class="sj-field">
                 <label for="sjMedia">Media Type</label>
-                <div class="sj-select">
+                <div class="sj-select og-ico-layers">
                     <select id="sjMedia" wire:model.live="mediaType">
                         <option value="">All media types</option>
                         @foreach($options['media_types'] as $key => $label)
@@ -89,11 +119,11 @@
         <div class="sj-alert" role="alert">{{ $filterError }} The filter was cleared.</div>
     @endif
 
-    <section class="sj-card sj-jobs" wire:loading.class="is-loading" wire:target="status,zoho,vertical,mediaType,designer,search,setSearch,clearFilters,perPage,gotoPage,nextPage,previousPage">
-        <div class="sj-jobs-head">
+    <section class="sj-card sj-jobs sjx-panel" wire:loading.class="is-loading" wire:target="status,zoho,vertical,mediaType,designer,search,setSearch,clearFilters,perPage,gotoPage,nextPage,previousPage">
+        <div class="sjx-bar">
             <h2>Incoming Jobs</h2>
             <div class="sj-input sj-search">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="search" wire:model.live.debounce.400ms="search" placeholder="Search Task ID, Print ID or client" aria-label="Search by Task ID, Print ID, Zoho Project Number or client" maxlength="100" autocomplete="off">
             </div>
         </div>
@@ -121,18 +151,18 @@
                             <td class="sj-mono" data-label="Print ID">{{ $row['print_id'] }}</td>
                             <td class="sj-mono" data-label="Zoho Project Number">{{ $row['zoho_project_number'] ?: $dash }}</td>
                             <td data-label="Client">{{ $row['client'] ?: $dash }}</td>
-                            <td data-label="Vertical"><span class="sj-vertical"><span aria-hidden="true">{{ $verticalIcon[$row['vertical']] ?? '▫️' }}</span>{{ $row['vertical_label'] }}</span></td>
+                            <td data-label="Vertical"><span class="sj-vertical og-vpill og-v-{{ $row['vertical'] }}">@include('operations.partials.vertical-icon', ['v' => $row['vertical']]){{ $row['vertical_label'] }}</span></td>
                             <td data-label="Designer Name">{{ $row['designer']['name'] ?? $dash }}</td>
                             <td data-label="Media Type">{{ $row['media_type_label'] ?? $dash }}</td>
-                            <td data-label="Campaign Date">{{ $row['requested_delivery_at'] ? \Illuminate\Support\Carbon::parse($row['requested_delivery_at'])->format('d M Y') : $dash }}</td>
-                            <td data-label="Action"><a class="sj-view" href="{{ route('operations.submissions.show', $row['print_job_id']) }}" aria-label="View {{ $row['print_job_id'] }}">View</a></td>
+                            <td data-label="Campaign Date">@if($row['requested_delivery_at'])<span class="sj-date"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>{{ \Illuminate\Support\Carbon::parse($row['requested_delivery_at'])->format('d M Y') }}</span>@else{{ $dash }}@endif</td>
+                            <td data-label="Action"><a class="sj-view" href="{{ route('operations.submissions.show', $row['print_job_id']) }}" aria-label="View {{ $row['print_job_id'] }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>View</a></td>
                             <td data-label="Current Status"><span class="sj-status {{ $statusClass[$row['status']] ?? 'sj-st-new' }}">{{ $row['status_label'] }}</span></td>
                         </tr>
                     @empty
                         <tr class="sj-empty-row">
                             <td colspan="10">
                                 <div class="sj-empty">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
                                     @if($hasFilters)
                                         <strong>No jobs match these filters.</strong>
                                         <span>Try another status, vertical, designer or media type, or <button type="button" wire:click="clearFilters">clear all filters</button>.</span>

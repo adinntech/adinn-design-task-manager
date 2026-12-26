@@ -34,7 +34,7 @@ class DesignerPerformanceService
 
     private const OVERDUE_PENALTY_MAX = 25; // … capped
 
-    private const OPEN_EXCLUDED = ['draft', 'completed', 'swap_tasks', 'pending_bd_approval', 'bd_rejected'];
+    private const OPEN_EXCLUDED = ['draft', 'completed', 'swap_tasks', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted'];
 
     public function __construct(private ProgressSubmissionReportService $submissions) {}
 

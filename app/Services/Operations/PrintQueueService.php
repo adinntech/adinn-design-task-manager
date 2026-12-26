@@ -265,6 +265,8 @@ class PrintQueueService
         return collect($files)
             ->map(fn ($f, $i) => ['index' => $i, 'name' => (string) ($f['name'] ?? basename((string) ($f['path'] ?? ''))), 'version' => OperationsReworkService::fileVersion((array) $f), 'url' => route('operations.submissions.files.creative', [$task->task_id, $i, 'download'])])
             ->filter(fn ($f) => $f['version'] === (int) $version)
+            // Taken out of the active set (kept as history): never a printing file.
+            ->reject(fn ($f) => ! empty($files[$f['index']]['removed_at']))
             ->values()
             ->all();
     }

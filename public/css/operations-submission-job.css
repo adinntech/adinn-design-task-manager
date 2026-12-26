@@ -213,3 +213,114 @@
     .pt-table th,.pt-table td{padding-left:7px;padding-right:7px}
     .pt-table .pt-file{max-width:120px}
 }
+
+/* ---- Submission Job: header with printer art, count cards, icons (page root .sj-sub only) ---- */
+.ops-shell .sj.sj-sub{position:relative}
+.ops-shell .sj-sub .sj-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:120px;margin:-6px 0 14px;padding:4px 0 0;overflow:hidden}
+.ops-shell .sj-sub .sj-hero::before{content:'';position:absolute;right:-60px;top:-140px;width:520px;height:340px;border-radius:50%;background:radial-gradient(closest-side,rgba(229,57,53,.10),rgba(229,57,53,0));pointer-events:none}
+.ops-shell .sj-sub .sj-hero-text{position:relative;z-index:1;min-width:0}
+.ops-shell .sj-sub .sj-head h1{position:relative;padding-left:16px;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.ops-shell .sj-sub .sj-head h1::before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:5px;border-radius:3px;background:#E53935}
+.ops-shell .sj-sub .sj-head p{margin-top:10px;padding-left:16px;font-size:14px}
+.ops-shell .sj-sub .sj-pill{height:32px;padding:0 14px;gap:7px;font-size:13px;font-weight:500;text-transform:capitalize}
+.ops-shell .sj-sub .sj-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.sj-hero-art{position:relative;z-index:1;flex:none;width:320px;margin-right:-4px}
+.sj-hero-art svg{display:block;width:100%;height:auto}
+
+/* Count cards */
+.sj-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.sj-stat{position:relative;display:flex;align-items:center;gap:16px;min-height:96px;padding:18px 20px;border:1px solid #ECEDF0;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(16,24,40,.05);font:inherit;text-align:left;color:inherit;text-decoration:none;cursor:pointer;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.sj-stat::after{content:'';position:absolute;right:-30px;bottom:-40px;width:200px;height:90px;border-radius:50%;background:var(--sj-wash);opacity:.55;pointer-events:none}
+.sj-stat:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(16,24,40,.09)}
+.sj-stat:focus-visible{outline:2px solid #171717;outline-offset:2px}
+.sj-stat-icon{position:relative;z-index:1;flex:none;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sj-soft)}
+.sj-stat-icon svg{width:28px;height:28px;fill:none;stroke:var(--sj-ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sj-stat-body{position:relative;z-index:1;display:flex;flex-direction:column;min-width:0}
+.sj-stat-body b{font-size:30px;font-weight:700;line-height:1.05;color:#171717}
+.sj-stat-body small{margin-top:4px;font-size:13.5px;color:#404040}
+.sj-stat-red{--sj-soft:#FDE3E2;--sj-ink:#E53935;--sj-wash:#FDECEC}
+.sj-stat-green{--sj-soft:#DDF3E3;--sj-ink:#1E8E3E;--sj-wash:#E6F4EA}
+.sj-stat-amber{--sj-soft:#FEF0C7;--sj-ink:#C77700;--sj-wash:#FEF6DD}
+.sj-stat-violet{--sj-soft:#E6E8FD;--sj-ink:#4F46E5;--sj-wash:#EEF0FE}
+.sj-stat-green .sj-stat-icon{background:#1E8E3E}.sj-stat-green .sj-stat-icon svg{stroke:#fff}
+
+/* Filters card */
+.ops-shell .sj-sub .sj-card{border-radius:14px;box-shadow:0 2px 10px rgba(16,24,40,.05)}
+.ops-shell .sj-sub .sj-filters{padding:18px 22px 22px}
+.ops-shell .sj-sub .sj-filters-title{font-size:16px}
+.ops-shell .sj-sub .sj-filters-title svg{width:19px;height:19px;stroke:#262626;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-field>label{font-size:13px;font-weight:600;color:#262626}
+.ops-shell .sj-sub .sj-clear{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
+.ops-shell .sj-sub .sj-clear svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-select select,.ops-shell .sj-sub .sj-input input,.ops-shell .sj-sub .sj-combo .ops-combo-btn{height:44px!important;min-height:44px;border-radius:9px}
+.ops-shell .sj-sub .sj-search input{height:40px!important;min-height:40px}
+
+/* Incoming Jobs card */
+.ops-shell .sj-sub .sj-jobs-head{padding:16px 20px}
+.ops-shell .sj-sub .sj-jobs-head h2{padding-left:14px;font-size:18px;font-weight:700}
+.ops-shell .sj-sub .sj-jobs-head h2::before{width:4px}
+.ops-shell .sj-sub .sj-jobs-head .sj-search{margin-left:auto}
+.sj-tune{flex:none;width:40px;height:40px;border:1px solid #DCDDE1;border-radius:9px;background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sj-tune:hover{border-color:#E53935;background:#FFF5F5}
+.sj-tune svg{width:19px;height:19px;fill:none;stroke:#262626;stroke-width:1.9;stroke-linecap:round}
+.ops-shell .sj-sub .sj-table th{font-size:13px;font-weight:700;color:#262626;background:#F7F8FA;padding-top:14px;padding-bottom:14px}
+.ops-shell .sj-sub .sj-table td{font-size:13.5px;padding-top:14px;padding-bottom:14px}
+.sj-date{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.sj-date svg{width:16px;height:16px;fill:none;stroke:#404040;stroke-width:1.8;stroke-linecap:round}
+.ops-shell .sj-sub .sj-view{gap:6px;height:34px;padding:0 14px}
+.ops-shell .sj-sub .sj-view svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .sj-sub .sj-status{height:28px;padding:0 12px;font-size:12.5px}
+.ops-shell .sj-sub .sj-page.is-current{background:#E53935;border-color:#E53935;color:#fff}
+.ops-shell .sj-sub .sj-page-nav{border-color:#E7E8EB}
+
+@media(min-width:1200px) and (max-width:1439px){
+    .ops-shell .sj-sub .sj-table td{font-size:12.5px}
+    .ops-shell .sj-sub .sj-table th{font-size:12px}
+    .ops-shell .sj-sub .sj-view{padding:0 10px}
+    .sj-stat{gap:12px;padding:16px}
+    .sj-stat-icon{width:52px;height:52px}
+}
+@media(max-width:1100px){
+    .sj-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sj-hero-art{width:240px}
+}
+@media(max-width:760px){
+    .sj-hero-art{display:none}
+    .ops-shell .sj-sub .sj-hero{min-height:0}
+    .ops-shell .sj-sub .sj-head h1{font-size:24px}
+    .sj-stats{gap:10px}
+    .sj-stat{min-height:0;padding:14px;gap:10px}
+    .sj-stat-icon{width:42px;height:42px}
+    .sj-stat-icon svg{width:21px;height:21px}
+    .sj-stat-body b{font-size:22px}
+    .sj-stat-body small{font-size:12px}
+    .ops-shell .sj-sub .sj-jobs-head{flex-direction:row;flex-wrap:wrap}
+    .ops-shell .sj-sub .sj-jobs-head h2{width:100%}
+    .ops-shell .sj-sub .sj-jobs-head .sj-search{flex:1;width:auto;margin-left:0}
+}
+/* Keep all ten columns inside the card on laptop and desktop widths. */
+@media(min-width:1200px){
+    .ops-shell .sj-sub .sj-table th,.ops-shell .sj-sub .sj-table td{padding-left:8px;padding-right:8px}
+    .ops-shell .sj-sub .sj-table th:first-child,.ops-shell .sj-sub .sj-table td:first-child{padding-left:20px}
+    .ops-shell .sj-sub .sj-table th:last-child,.ops-shell .sj-sub .sj-table td:last-child{padding-right:16px}
+    .ops-shell .sj-sub .sj-view{padding:0 11px}
+    .ops-shell .sj-sub .sj-status{padding:0 10px}
+    .ops-shell .sj-sub .sj-date{gap:5px}
+}
+@media(min-width:1200px) and (max-width:1439px){
+    .ops-shell .sj-sub .sj-table th,.ops-shell .sj-sub .sj-table td{padding-left:6px;padding-right:6px}
+    .ops-shell .sj-sub .sj-table th:first-child,.ops-shell .sj-sub .sj-table td:first-child{padding-left:14px}
+    .ops-shell .sj-sub .sj-table th:last-child,.ops-shell .sj-sub .sj-table td:last-child{padding-right:12px}
+    .ops-shell .sj-sub .sj-date svg{display:none}
+    .ops-shell .sj-sub .sj-view{padding:0 9px}
+    .ops-shell .sj-sub .sj-status{padding:0 8px;font-size:12px}
+}
+/* Rework page: Rework Deadline under the round */
+.rw-due{display:block;margin-top:5px;font-size:11.5px;font-weight:600;color:#B45309;white-space:nowrap}
+.rw-due.is-late{color:#C62828}
+/* Rework: Rework Deadline column (calendar icon, date, time; red when late), with the date it was sent below. */
+.ops-shell .rw .rw-dl{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#262626;white-space:nowrap}
+.ops-shell .rw .rw-dl svg{width:14px;height:14px;flex:none;fill:none;stroke:#8A8A8A;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell .rw .rw-dl.is-late{color:#C62828}
+.ops-shell .rw .rw-dl.is-late svg{stroke:#C62828}
+.ops-shell .rw .rw-sent{display:block;margin-top:3px;font-size:11.5px;color:#8A8A8A}

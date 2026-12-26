@@ -68,6 +68,7 @@ class InhouseAndChatTest extends TestCase
             'designer_id' => $this->designer->id,
             'total_creatives' => 4,
             'description' => 'Needs a poster',
+            'inhouse_sq_ft' => '120.5',
         ], $overrides);
     }
 
@@ -126,7 +127,10 @@ class InhouseAndChatTest extends TestCase
         $task = DesignTask::latest('id')->first();
 
         $this->assertSame('in_house', $task->task_category);
-        $this->assertSame('assigned_tasks', $task->status);
+        // In-house Projects: it waits for the Designer Head before it reaches the designer.
+        $this->assertSame('pending_head_approval', $task->status);
+        $this->assertSame('pending', $task->dh_approval_status);
+        $this->assertSame('120.50', (string) $task->inhouse_sq_ft);
         $this->assertSame('vehicle_permit_document', $task->task_nature);
         $this->assertSame('medium', $task->priority);
         $this->assertSame(4, (int) $task->total_creatives);
@@ -134,7 +138,7 @@ class InhouseAndChatTest extends TestCase
         $this->assertSame($this->designer->id, (int) $task->designer_id);
         $this->assertSame($this->bd->id, (int) $task->assigned_by);
         $this->assertSame('Needs a poster', $task->requirements['description']);
-        $this->assertSame(2, DesignTaskStatusHistory::where('design_task_id', $task->id)->count());
+        $this->assertSame(1, DesignTaskStatusHistory::where('design_task_id', $task->id)->count());
         $this->assertMatchesRegularExpression('/^DT-\d{4}-\d{5}$/', $task->task_id);
     }
 
@@ -201,11 +205,11 @@ class InhouseAndChatTest extends TestCase
             ->assertRedirect();
 
         $draft->refresh();
-        $this->assertSame('assigned_tasks', $draft->status);
+        $this->assertSame('pending_head_approval', $draft->status);
         $this->assertSame($this->designer->id, (int) $draft->designer_id);
         $this->assertSame(4, (int) $draft->total_creatives);
         $this->assertSame(0, DesignTask::where('task_category', 'in_house')->where('status', 'draft')->count());
-        $this->assertSame(['draft_created', 'task_assigned'], DesignTaskStatusHistory::where('design_task_id', $draft->id)->orderBy('id')->pluck('change_source')->all());
+        $this->assertSame(['draft_created'], DesignTaskStatusHistory::where('design_task_id', $draft->id)->orderBy('id')->pluck('change_source')->all());
     }
 
     public function test_another_bd_cannot_touch_my_draft(): void
@@ -246,7 +250,7 @@ class InhouseAndChatTest extends TestCase
     public function test_designer_in_house_task_waits_for_bd_approval(): void
     {
         $this->actingAs($this->designer)
-            ->post(route('designer.tasks.storeInhouse'), ['task_name' => 'Self raised', 'vertical' => 'media', 'task_nature' => 'others', 'task_nature_other' => 'Reel cover', 'bd_id' => $this->bd->id, 'total_creatives' => 6, 'description' => 'please approve'])
+            ->post(route('designer.tasks.storeInhouse'), ['task_name' => 'Self raised', 'vertical' => 'media', 'task_nature' => 'others', 'task_nature_other' => 'Reel cover', 'bd_id' => $this->bd->id, 'total_creatives' => 6, 'description' => 'please approve', 'inhouse_sq_ft' => '64'])
             ->assertRedirect();
 
         $task = DesignTask::latest('id')->first();
@@ -257,6 +261,8 @@ class InhouseAndChatTest extends TestCase
         $this->assertSame($this->bd->id, (int) $task->assigned_by);
         $this->assertSame('Reel cover', $task->task_nature);
         $this->assertSame(6, (int) $task->total_creatives);
+        $this->assertSame('64.00', (string) $task->inhouse_sq_ft);
+        $this->assertNull($task->dh_approval_status); // the Designer Head sees it only after BD confirms
     }
 
     public function test_bd_cannot_use_the_designer_in_house_route_and_vice_versa(): void

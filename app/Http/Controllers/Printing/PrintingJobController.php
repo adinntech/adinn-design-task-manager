@@ -42,10 +42,17 @@ class PrintingJobController extends Controller
             'design' => $overview->designDetails($task, $outsource->verifiedCycle($task)),
             'delivery' => $overview->campaignDelivery($task),
             'links' => $overview->externalLinks($task),
+            // BD Attachments grouped by field (as on the BD task page), served through the Printing file route.
+            'bdGroups' => $overview->referenceGroups($task, fn (array $f) => [
+                'download_url' => route('printing.job.file', [$task->task_id, 'reference', $f['index']]),
+                'preview_url' => route('printing.job.file', [$task->task_id, 'reference', $f['index'], 'mode' => 'preview']),
+            ]),
             'allocation' => $allocation,
             'durations' => $allocation?->started_at ? $reports->durations($allocation) : null,
             'pauses' => $allocation ? $reports->pauses($allocation) : [],
             'pauseReasons' => PrintingWorkflowService::PAUSE_REASONS,
+            // "Shift time over" only after this operator's shift has ended (the server checks it again on Pause).
+            'shiftOver' => $manager ? null : app(\App\Services\Printing\ShiftScheduleService::class)->shiftOver($request->user()),
             'printers' => $manager ? [] : PrintingWorkflowService::otherPrinters($request->user()),
             'timeline' => $timeline,
             'routeConfirmed' => $timeline->whereIn('action', ['route_confirmed', 'route_changed'])->isNotEmpty(),
@@ -58,7 +65,7 @@ class PrintingJobController extends Controller
         ]);
     }
 
-    /** kind: creative (approved version only), design (Outsource design file), po (document the Printing Manager attached). */
+    /** kind: creative (approved version only), reference (a BD attachment; ?mode=preview plays audio), design (Outsource design file), po (document the Printing Manager attached). */
     public function file(Request $request, string $printJobId, string $kind, int $index, SubmissionFileController $files): Response
     {
         $task = $this->approved($request, $printJobId);
@@ -67,6 +74,9 @@ class PrintingJobController extends Controller
             abort_unless(collect($this->queue->approvedFilesOf($task))->contains('index', $index), 404);
 
             return $files->creative($request, $task->task_id, $index, 'download');
+        }
+        if ($kind === 'reference') {
+            return $files->reference($request, $task->task_id, $index, $request->query('mode') === 'preview' ? 'preview' : 'download', app(\App\Services\TaskAttachmentCatalog::class));
         }
         abort_unless($request->user()->role === 'printing_manager', 404);
         abort_if($kind === 'po' && ! PrintingEvent::query()->where('design_task_id', $task->id)->where('action', 'route_changed')->exists(), 404);
@@ -77,15 +87,16 @@ class PrintingJobController extends Controller
     public function allocate(Request $request, string $printJobId): RedirectResponse
     {
         $task = $this->approved($request, $printJobId);
-        $allocation = $this->workflow->allocate($task, $request->user(), $this->input($request, 'machine'), $this->input($request, 'note'));
+        // The number of passes is required with the machine (3 or 4).
+        $allocation = $this->workflow->allocate($task, $request->user(), $this->input($request, 'machine'), $this->input($request, 'note'), $this->input($request, 'passes') ?? '');
 
-        return redirect()->route('printing.jobs.index')->with('printing_status', $this->ref($task).' is allocated to '.$allocation->machineName().'. Both operators can see it now.');
+        return redirect()->route('printing.jobs.index')->with('printing_status', $this->ref($task).' is allocated to '.$allocation->machineName().' ('.$allocation->passesLabel().'). Both operators can see it now.');
     }
 
     public function reallocate(Request $request, string $printJobId): RedirectResponse
     {
         $task = $this->approved($request, $printJobId);
-        $allocation = $this->workflow->reallocate($task, $request->user(), $this->input($request, 'machine'), $this->input($request, 'note'));
+        $allocation = $this->workflow->reallocate($task, $request->user(), $this->input($request, 'machine'), $this->input($request, 'note'), $this->input($request, 'passes'));
 
         return $this->back($task, 'The job is now on '.$allocation->machineName().'.');
     }
@@ -130,7 +141,7 @@ class PrintingJobController extends Controller
             'start' => $this->workflow->start($task, $user),
             'stop' => $this->workflow->pause($task, $user, $request->only(['reason_key', 'reason', 'hand_over_to'])),
             'resume' => $this->workflow->resume($task, $user),
-            'complete' => $this->workflow->complete($task, $user, $request->only(['printed_quantity', 'printed_sq_ft', 'completion_remarks'])),
+            'complete' => $this->workflow->complete($task, $user, $request->only(['printed_quantity', 'printed_sq_ft', 'printed_rows', 'completion_remarks'])),
         };
 
         return $this->back($task, ['start' => 'Printing started.', 'stop' => 'Printing paused.', 'resume' => 'Printing resumed.', 'complete' => 'Printing completed. The job is in Printing History.'][$action]);

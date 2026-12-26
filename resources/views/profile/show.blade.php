@@ -3,10 +3,29 @@
 @section('workspace-title','My Profile')
 @section('workspace-subtitle','Your account details and password')
 @section('content')
+@if(in_array($user->role, ['operations', 'operations_head'], true))
+@push('styles')<link rel="stylesheet" href="{{ asset('css/operations-pages.css') }}?v={{ @filemtime(public_path('css/operations-pages.css')) }}">@endpush
+@endif
 <div class="page-head"><div><h1>My Profile</h1><p>Update your profile details below. Email Address is fixed and cannot be changed here.</p></div></div>
 
 @if(in_array($user->role, ['operations', 'operations_head'], true))
-    <div class="panel" style="max-width:640px;margin-bottom:18px" data-testid="operation-account"><div class="panel-body">
+    <div class="panel pfx-account" style="max-width:640px;margin-bottom:18px" data-testid="operation-account"><div class="panel-body">
+        {{-- Operations profile header: initials, name, email, role and verticals (display only). --}}
+        @php $pfxInitials = collect(preg_split('/\s+/', trim((string) $user->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join(''); @endphp
+        <div class="pfx-hero">
+            <span class="pfx-avatar" aria-hidden="true">{{ $pfxInitials ?: 'U' }}</span>
+            <div class="pfx-hero-main">
+                <strong class="pfx-name">{{ $user->name }}</strong>
+                <span class="pfx-email">{{ $user->email }}</span>
+                <span class="pfx-chips">
+                    <span class="pfx-chip is-role">{{ $user->role === 'operations_head' ? 'Operations Head' : 'Operational Team' }}</span>
+                    <span class="pfx-chip {{ $user->is_active ? 'is-ok' : 'is-off' }}">{{ $user->is_active ? 'Active' : 'Inactive' }}</span>
+                    @if($user->role !== 'operations_head')
+                        @foreach($user->assignedOperationVerticals() as $pfxV)<span class="pfx-chip is-vertical">{{ \App\Services\Operations\IncomingSubmissionService::verticalLabel($pfxV) }}</span>@endforeach
+                    @endif
+                </span>
+            </div>
+        </div>
         <h2 style="font-size:14px;font-weight:900;margin:0 0 12px">Account Details</h2>
         <div class="info-grid">
             <div class="info-item"><span>Name</span><strong>{{ $user->name }}</strong></div>

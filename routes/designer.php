@@ -33,6 +33,7 @@ Route::middleware(['auth', 'role:designer'])
         Route::get('/designers/{designer}/availability', DesignerAvailabilityController::class)->name('designers.availability');
 
         Route::get('/tasks', [TaskPageController::class, 'index'])->name('tasks.index');
+        Route::view('/inhouse-projects', 'designer.inhouse.index')->name('inhouse.index');
 
         Route::get('/tasks/export', [TaskExportController::class, 'export'])->name('tasks.export');
 

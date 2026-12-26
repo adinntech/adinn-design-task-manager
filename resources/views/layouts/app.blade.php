@@ -20,6 +20,8 @@
         <link rel="stylesheet" href="{{ asset('css/operations-shell.css') }}?v={{ @filemtime(public_path('css/operations-shell.css')) }}">
         <link rel="stylesheet" href="{{ asset('css/ops-polish.css') }}?v={{ @filemtime(public_path('css/ops-polish.css')) }}">
         @if((auth()->user()->role ?? null) === 'operations_head' || request()->routeIs('operations.calendar', 'printing.calendar'))<link rel="stylesheet" href="{{ asset('css/ops-head-calendar.css') }}?v={{ @filemtime(public_path('css/ops-head-calendar.css')) }}">@endif
+        {{-- Operational Team only: one look for every page of the module (cards, filters, tables, motion). --}}
+        @if(in_array(auth()->user()->role ?? null, ['operations', 'printing_manager', 'printer'], true))<link rel="stylesheet" href="{{ asset('css/ops-ui.css') }}?v={{ @filemtime(public_path('css/ops-ui.css')) }}">@endif
     @endif
 
 <style>
@@ -105,6 +107,10 @@
     <link rel="stylesheet" href="{{ asset('css/sidebar-collapse.css') }}?v={{ @filemtime(public_path('css/sidebar-collapse.css')) }}">
     <script>
         try { if (localStorage.getItem('adinn.sidebar') === 'collapsed') document.documentElement.classList.add('sb-collapsed'); } catch (e) {}
+        @if(in_array(auth()->user()->role ?? null, ['operations', 'printing_manager', 'printer'], true)){{-- Operational and Printing modules: no animation on page load / refresh --}}document.documentElement.classList.add('ou-first'); setTimeout(function () { document.documentElement.classList.remove('ou-first'); }, 2600);@endif
+        @if((auth()->user()->role ?? null) === 'operations'){{-- Operational module only: the bell rings when a new notification arrives --}}
+        window.addEventListener('notification-toast', function () { var b = document.querySelector('.ops-team .notif-bell-btn'); if (!b) return; b.classList.remove('is-ringing'); void b.offsetWidth; b.classList.add('is-ringing'); setTimeout(function () { b.classList.remove('is-ringing'); }, 1700); });
+        @endif
     </script>
 </head>
 <body>
@@ -133,7 +139,7 @@
     $opsInitials = $opsShell ? collect(preg_split('/\s+/', trim((string) auth()->user()->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') : '';
 @endphp
 
-<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $headOnly ? 'ops-head-shell' : '' }} {{ $calFab ? 'has-cal-fab' : '' }}" x-data="{ mobileNav: false }">
+<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $headOnly ? 'ops-head-shell' : '' }} {{ $calFab ? 'has-cal-fab' : '' }} {{ $role === 'operations' ? 'ops-team' : '' }} {{ $printModule ? 'print-team' : '' }}" x-data="{ mobileNav: false }">
     @unless($headOnly)
     <aside class="workspace-sidebar" id="workspaceSidebar" :class="{ 'is-open': mobileNav }">
         <div class="sidebar-brand">
@@ -209,10 +215,23 @@
             @elseif($role === 'designer_head')
                 <a href="{{ route('designer-head.dashboard') }}" class="{{ request()->routeIs('designer-head.dashboard') ? 'active' : '' }}"><span>▦</span>Dashboard</a>
                 <a href="{{ route('designer-head.assigned-tasks') }}" class="{{ request()->routeIs('designer-head.assigned-tasks','designer-head.tasks.*') ? 'active' : '' }}"><span>▤</span>Assigned Tasks</a>
+                <a href="{{ route('designer-head.inhouse.index') }}" class="{{ request()->routeIs('designer-head.inhouse.*') ? 'active' : '' }}" data-testid="nav-inhouse-projects"><span>⌂</span>In-house Projects</a>
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span>◉</span>My Profile</a>
             @endif
         </nav>
 
+        @if($role === 'operations' || $printModule)
+        {{-- Operational Team: the clicked menu link shows a glass "opening" state until the next page loads. --}}
+        <script>
+            document.addEventListener('click', function (e) {
+                var a = e.target.closest && e.target.closest(':is(.ops-team,.print-team) .sidebar-nav a[href]');
+                if (!a || a.classList.contains('active') || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+                document.querySelectorAll(':is(.ops-team,.print-team) .sidebar-nav a.is-going').forEach(function (x) { x.classList.remove('is-going'); });
+                a.classList.add('is-going');
+            });
+            window.addEventListener('pageshow', function () { document.querySelectorAll('.sidebar-nav a.is-going').forEach(function (x) { x.classList.remove('is-going'); }); });
+        </script>
+        @endif
         @if($opsShell)
         <div class="sidebar-footer ops-sidebar-footer">
             <div class="ops-workspace-card">
@@ -254,9 +273,10 @@
                                 document.querySelectorAll('#workspaceSidebar .sidebar-nav a, #workspaceSidebar form button').forEach(el => this.collapsed ? el.title = el.textContent.replace(el.querySelector('span')?.textContent || '', '').replace(/\s+/g, ' ').trim() : el.removeAttribute('title'));
                             } }"
                         x-init="apply()"
-                        @click="collapsed = !collapsed; apply(); try { localStorage.setItem('adinn.sidebar', collapsed ? 'collapsed' : 'open') } catch (e) {} setTimeout(() => window.dispatchEvent(new Event('resize')), 0)"
+                        @click="collapsed = !collapsed; apply(); document.documentElement.classList.add('sb-anim'); clearTimeout(window.__sbAnimT); window.__sbAnimT = setTimeout(() => document.documentElement.classList.remove('sb-anim'), 1100); try { localStorage.setItem('adinn.sidebar', collapsed ? 'collapsed' : 'open') } catch (e) {} setTimeout(() => window.dispatchEvent(new Event('resize')), 0)"
                         aria-expanded="true" :aria-expanded="(!collapsed).toString()" aria-label="Collapse sidebar" :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'" :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sb-arrow" d="m16.5 9.5-3 2.5 3 2.5"/></svg>
+                    {{-- Every role: a large three-bar (menu) button attached to the sidebar edge --}}
+                    <svg class="sb-ico-bars" viewBox="0 0 24 24" aria-hidden="true"><path class="sb-bar sb-bar-1" d="M4 6h16"/><path class="sb-bar sb-bar-2" d="M4 12h16"/><path class="sb-bar sb-bar-3" d="M4 18h16"/></svg>
                 </button>
                 @endunless
                 @if($opsShell)
@@ -301,7 +321,23 @@
                         <button type="button" class="ops-user-chip" @click="open = !open" :aria-expanded="open" aria-haspopup="true" title="{{ auth()->user()->name }}">
                             <span class="ops-user-avatar">{{ $opsInitials }}</span>
                             <span class="ops-user-copy"><strong>{{ auth()->user()->name }}</strong><small>{{ \App\Models\User::ROLE_LABELS[$role] ?? 'Operations' }}</small></span>
+                            @if($role === 'operations')<svg class="ops-user-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>@endif
                         </button>
+                        @if($role === 'operations')
+                        {{-- Operational Team: profile card menu (avatar, name, email, verticals, Profile / Logout). --}}
+                        <div class="ops-profile-menu is-card" x-show="open" x-cloak role="menu" data-testid="ops-profile-menu">
+                            <div class="opm-head">
+                                <span class="opm-avatar">{{ $opsInitials }}</span>
+                                <span class="opm-id"><strong>{{ auth()->user()->name }}</strong><span>{{ auth()->user()->email }}</span></span>
+                            </div>
+                            <div class="opm-rows">
+                                <div class="opm-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><small>Role</small>{{ \App\Models\User::ROLE_LABELS[$role] ?? 'Operations' }}</span></div>
+                                <div class="opm-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg><span><small>Verticals</small>{{ auth()->user()->operationVerticalLabels() ?? 'No verticals assigned' }}</span></div>
+                            </div>
+                            <a href="{{ route('profile.show') }}" class="opm-item is-profile" role="menuitem">Profile</a>
+                            <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" role="menuitem" class="opm-item is-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Logout</button></form>
+                        </div>
+                        @else
                         <div class="ops-profile-menu" x-show="open" x-transition.origin.top.right x-cloak role="menu">
                             <strong>{{ auth()->user()->name }}</strong>
                             <span>{{ auth()->user()->email }}</span>
@@ -309,6 +345,7 @@
                             <a href="{{ route('profile.show') }}" role="menuitem">Profile</a>
                             <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" role="menuitem">Logout</button></form>
                         </div>
+                        @endif
                     </div>
                     @if($calPage)
                         <a class="ops-cal-close" data-cal-go href="{{ route($printModule ? 'printing.dashboard' : 'operations.dashboard') }}" aria-label="Close calendar" title="Close calendar" data-testid="cal-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
@@ -623,5 +660,6 @@
     });
     window.addEventListener('pageshow', function () { document.body.classList.remove('cal-leaving'); });
 </script>
+@if($role === 'operations')<script src="{{ asset('js/ops-ui.js') }}?v={{ @filemtime(public_path('js/ops-ui.js')) }}" defer></script>@endif
 </body>
 </html>

@@ -165,6 +165,8 @@ class SubmissionReviewTest extends TestCase
             ->assertSee('9898989898')->assertSee('Signage')->assertSee('10 feet')->assertSee('40 sq. ft.')
             ->assertSee('Anna Nagar Store')->assertSee('20 Jan 2027, 11:00 AM')
             ->assertSee('brand-ref.png')->assertSee('board-v1.pdf')->assertSee('board-v1.zip')
+            // BD Attachments grouped by field (as on the BD task page), then the Designer files.
+            ->assertSeeInOrder(['BD Attachments', 'data-testid="opsr-bd-attachments"', 'Reference Image', 'brand-ref.png', 'Designer files &amp; links', 'board-v1.pdf'], false)
             ->assertSee('https://we.tl/t-abc123', false)
             ->assertSee('data-testid="opsr-start"', false)
             // In-house or Outsource is asked at final approval, not at Start Review.
@@ -284,17 +286,17 @@ class SubmissionReviewTest extends TestCase
         $page = fn () => Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check']);
 
         // Sq/Ft is filled from the Overview (40) and shown read-only; the PO document is optional; vendor name, phone and address are required text.
-        $page()->assertSet('outSqFt', '40')->set('printingMethod', 'outsource')
+        $page()->assertSet('outSqFt', '40')->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')
             ->assertSeeHtml('data-testid="opsr-out-sqft"')->assertSee('from job Overview')->assertSee('Printing Vendor Details')
             ->assertSeeHtml('data-testid="opsr-out-vphone"')->assertSeeHtml('data-testid="opsr-out-vaddr"')->assertDontSeeHtml('wire:model="outVendorFiles"')
             ->call('completeVerification')->assertHasErrors(['outsource_reason', 'media_type', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address'])
             ->assertHasNoErrors(['square_feet', 'zoho_po_document', 'vendor_attachments']);
-        $page()->set('printingMethod', 'outsource')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '-4')->set('outZohoUrl', 'not a url')
+        $page()->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '-4')->set('outZohoUrl', 'not a url')
             ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', 'call me')->set('outVendorAddress', 'Anna Nagar, Chennai')
             ->call('completeVerification')->assertHasErrors(['zoho_url', 'vendor_contact'])->assertHasNoErrors(['square_feet']);
         $this->assertSame(['under_review', null], [$task->fresh()->operations_status, $task->fresh()->printing_method]);
 
-        $page()->set('printingMethod', 'outsource')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')
+        $page()->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')
             ->set('outSqFt', '120.5')->set('outZohoUrl', 'https://books.zoho.in/po/77')
             ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '+91 98765 43210')->set('outVendorAddress', '12 Anna Salai, Chennai 600002')
             ->set('outPrintingFile', UploadedFile::fake()->create('print.pdf', 10))
@@ -302,8 +304,8 @@ class SubmissionReviewTest extends TestCase
 
         $task->refresh();
         $this->assertSame(['approved', 'outsource'], [$task->operations_status, $task->printing_method]);
-        $this->assertNull($task->flex_ready_deadline_at);
-        $this->assertSame(0, OperationsDeadlineHistory::where('design_task_id', $task->id)->count());
+        $this->assertSame('2040-01-10 17:00', $task->flex_ready_deadline_at?->format('Y-m-d H:i')); // Outsource also has a Flex Ready Deadline
+        $this->assertSame(1, OperationsDeadlineHistory::where('design_task_id', $task->id)->count()); // the Flex Ready Deadline set at approval is recorded
         $this->assertTrue(OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'printing_method_selected')->where('description', 'like', '%Outsource%')->exists());
         $job = OperationsOutsourceJob::where('design_task_id', $task->id)->sole();
         $this->assertSame(OperationsOutsourceJob::STATUS_PENDING, $job->status);
@@ -316,49 +318,45 @@ class SubmissionReviewTest extends TestCase
         $this->actingAs($this->ops)->get(route('operations.queue', ['tab' => 'outsource']))->assertOk()->assertSee($task->task_id);
     }
 
-    public function test_return_to_correction_asks_in_house_with_the_deadline_and_the_designer_sees_it(): void
+    public function test_return_to_correction_asks_only_the_rework_deadline_and_the_designer_sees_it(): void
     {
         Notification::fake();
         $task = $this->submission();
         $this->review->startReview($task, $this->ops, null, null);
         $this->completeAllStages($task, ['content_verification' => ['text_spelling']]);
-        $date = now()->addDays(5)->format('Y-m-d');
+        $date = now()->addDays(2)->format('Y-m-d');
 
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
             ->assertSee('Return to Correction')->assertDontSee('Mark as Correction')
-            ->assertSeeHtml('data-testid="opsr-return-method-in_house"')->assertSeeHtml('data-testid="opsr-return-at"')
+            ->assertSeeHtml('data-testid="opsr-rework-deadline"')
+            ->assertDontSeeHtml('data-testid="opsr-return-method-in_house"')->assertDontSeeHtml('data-testid="opsr-return-at"')
             ->call('finalAction', 'approve')->assertHasErrors(['verification'])->assertNotDispatched('ops-open-modal')
             ->call('finalAction', 'correction')->assertHasNoErrors()->assertDispatched('ops-open-modal', modal: 'return')
-            ->call('sendCorrectionRequest')->assertHasErrors(['printingMethod'])
-            ->set('printingMethod', 'in_house')->set('confirmAt', '')->call('sendCorrectionRequest')->assertHasErrors(['flexDeadline'])
-            ->set('confirmAt', now()->subDay()->format('Y-m-d\TH:i'))->call('sendCorrectionRequest')->assertHasErrors(['flexDeadline'])
-            ->set('confirmAt', $date.'T17:45')->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
+            ->call('sendCorrectionRequest')->assertHasErrors(['reworkDeadline'])
+            ->set('reworkDeadline', 'tomorrow')->call('sendCorrectionRequest')->assertHasErrors(['reworkDeadline'])
+            ->set('reworkDeadline', now()->subHour()->format('Y-m-d\TH:i'))->call('sendCorrectionRequest')->assertHasErrors(['reworkDeadline'])
+            ->set('printingMethod', 'in_house') // ignored: In-house or Outsource is chosen at approval
+            ->set('reworkDeadline', $date.'T17:45')->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
 
         $task->refresh();
-        $this->assertSame(['correction_required', 'rework', 'in_house', $date.' 17:45'], [$task->operations_status, $task->status, $task->printing_method, $task->flex_ready_deadline_at->format('Y-m-d H:i')]);
-        $this->assertSame(1, OperationsDeadlineHistory::where('design_task_id', $task->id)->where('kind', 'initial')->count());
-        $this->assertTrue(OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'printing_method_selected')->where('description', 'like', '%Return to Correction: In-house%')->exists());
-        $this->assertSame(1, OperationsCorrectionRemark::where('design_task_id', $task->id)->count());
+        $cycle = OperationsReviewCycle::where('design_task_id', $task->id)->orderByDesc('cycle_no')->first();
+        $this->assertSame(['correction_required', 'rework', null, null], [$task->operations_status, $task->status, $task->printing_method, $task->flex_ready_deadline_at]);
+        $this->assertSame($date.' 17:45', $cycle->rework_deadline_at->format('Y-m-d H:i'));
+        $this->assertSame(0, OperationsDeadlineHistory::where('design_task_id', $task->id)->count());
+        $this->assertFalse(OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'printing_method_selected')->exists());
+        $this->assertTrue(OperationsActivityLog::where('design_task_id', $task->id)->where('event', 'correction_requested')->where('description', 'like', '%Rework Deadline:%')->exists());
 
-        // The Designer's correction details show the deadline, highlighted.
+        // The Designer sees the Rework Deadline with the corrections; the Rework page and Rework Details show it too.
+        $shown = \Illuminate\Support\Carbon::parse($date.' 17:45');
         Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task])
-            ->assertSee('Operations Correction Request')->assertSeeHtml('data-testid="ppf-flex-deadline"')
-            ->assertSee('Flex Ready Deadline')->assertSee(\Illuminate\Support\Carbon::parse($date.' 17:45')->format('d M Y, g:i A'));
-
-        // The next review does not ask again; the popups show what was chosen.
-        $task->update(['printing_attachments' => array_merge($task->printing_attachments, [[
-            'disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000,
-            'version' => 2, 'uploaded_by' => $this->designer->id, 'uploaded_by_name' => $this->designer->name, 'uploaded_at' => now()->toIso8601String(),
-        ]])]);
-        Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task->fresh()])
-            ->set('resubmitNote', 'Fixed.')->call('resubmitToOperations')->assertHasNoErrors()->assertRedirect();
-        $this->review->startReview($task->fresh(), $this->ops, null, null);
-        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
-            ->assertDontSeeHtml('data-testid="opsr-return-method-in_house"')->assertDontSeeHtml('data-testid="opsr-method-in_house"')
-            ->assertSeeHtml('data-testid="opsr-approve-method">In-house<');
+            ->assertSee('Operations Correction Request')->assertSeeHtml('data-testid="ppf-rework-deadline"')
+            ->assertSee('Rework Deadline')->assertSee($shown->format('d M Y, g:i A'))->assertDontSeeHtml('data-testid="ppf-flex-deadline"');
+        $this->actingAs($this->ops)->get(route('operations.rework.index'))->assertOk()->assertSee('Rework Deadline')
+            ->assertSeeHtml('data-testid="rw-deadline" title="Rework Deadline">')->assertSee($shown->format('d M Y'))->assertSee($shown->format('h:i A'));
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('Rework Deadline: '.$shown->format('d M Y, g:i a'));
     }
 
-    public function test_return_to_correction_with_outsource_then_the_details_are_entered_at_approval(): void
+    public function test_after_a_correction_the_production_method_is_chosen_at_approval(): void
     {
         Notification::fake();
         Storage::fake('local');
@@ -368,12 +366,12 @@ class SubmissionReviewTest extends TestCase
         $this->completeAllStages($task, ['content_verification' => ['text_spelling']]);
 
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
-            ->set('printingMethod', 'outsource')->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
+            ->set('reworkDeadline', now()->addDay()->format('Y-m-d\TH:i'))->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
         $task->refresh();
-        $this->assertSame(['correction_required', 'outsource', null], [$task->operations_status, $task->printing_method, $task->flex_ready_deadline_at]);
+        $this->assertSame(['correction_required', null, null], [$task->operations_status, $task->printing_method, $task->flex_ready_deadline_at]);
         $this->assertSame(0, OperationsOutsourceJob::where('design_task_id', $task->id)->count());
 
-        // Resubmitted and reviewed again: the approval popup opens straight on the outsource details.
+        // Resubmitted and reviewed again: the approval popup asks In-house or Outsource now.
         $task->update(['printing_attachments' => array_merge($task->printing_attachments, [[
             'disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000,
             'version' => 2, 'uploaded_by' => $this->designer->id, 'uploaded_by_name' => $this->designer->name, 'uploaded_at' => now()->toIso8601String(),
@@ -383,14 +381,16 @@ class SubmissionReviewTest extends TestCase
         $this->review->startReview($task->fresh(), $this->ops, null, null);
         $this->completeAllStages($task);
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
-            ->assertSeeHtml('data-testid="opsr-approve-method">Outsource<')
-            ->call('completeVerification')->assertHasErrors(['outsource_reason', 'zoho_url'])
+            ->assertSeeHtml('data-testid="opsr-method-outsource"')
+            ->call('completeVerification')->assertHasErrors(['printingMethod'])
+            ->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')
             ->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '60')->set('outZohoUrl', 'https://books.zoho.in/po/9')
             ->set('outPoDocument', UploadedFile::fake()->create('po.pdf', 10))
             ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '9876543210')->set('outVendorAddress', 'Anna Nagar, Chennai')
             ->set('outPrintingFile', UploadedFile::fake()->create('print.pdf', 10))
             ->call('completeVerification')->assertHasNoErrors()->assertRedirect();
-        $this->assertSame('approved', $task->fresh()->operations_status);
+        $task->refresh();
+        $this->assertSame(['approved', 'outsource'], [$task->operations_status, $task->printing_method]);
         $this->assertSame(OperationsOutsourceJob::STATUS_PENDING, OperationsOutsourceJob::where('design_task_id', $task->id)->sole()->status);
     }
 
@@ -462,7 +462,7 @@ class SubmissionReviewTest extends TestCase
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
             ->assertSee('Return to Correction &middot; Rework 1', false)->assertSee('Send for rework')
             ->assertSee('Client Details &amp; Content Verification', false)->assertSee('Design &amp; Artwork Quality Verification', false)
-            ->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
+            ->set('reworkDeadline', now()->addDay()->format('Y-m-d\TH:i'))->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
 
         $task->refresh();
         $remarks = OperationsCorrectionRemark::where('design_task_id', $task->id)->orderBy('sequence')->get();
@@ -526,12 +526,31 @@ class SubmissionReviewTest extends TestCase
 
         $cycle = $this->review->currentCycle($task);
         $this->assertSame(2, $cycle->cycle_no);
-        $carried = OperationsReviewStage::where('review_cycle_id', $cycle->id)->pluck('stage_key')->sort()->values()->all();
-        $this->assertSame(['media_material_check', 'reference_matching_check', 'size_dimension_check'], $carried);
+        // Every item that passed is kept: fully passed stages stay complete (the final stage too), and in the
+        // two stages with ✗ items only those items are left to check.
+        $rows = OperationsReviewStage::with('items')->where('review_cycle_id', $cycle->id)->get()->keyBy('stage_key');
+        $complete = $rows->filter(fn ($r) => $r->result === OperationsReviewStage::RESULT_VERIFIED)->keys()->sort()->values()->all();
+        $this->assertSame(['final_file_check', 'media_material_check', 'reference_matching_check', 'size_dimension_check'], $complete);
+        foreach (['content_verification' => 'text_spelling', 'artwork_quality_check' => 'colours'] as $stage => $failedItem) {
+            $this->assertSame(OperationsReviewStage::RESULT_INCOMPLETE, $rows[$stage]->result);
+            $this->assertEqualsCanonicalizing(array_values(array_diff(array_keys(ReviewChecklist::items($stage)), [$failedItem])), $rows[$stage]->items->pluck('item_key')->all());
+            $this->assertNotContains($failedItem, $this->review->carriedItems($cycle)[$stage]);
+        }
+
+        // A kept item cannot be changed (web and API go through the same service); the ✗ item can.
+        $keptItem = $this->review->carriedItems($cycle)['content_verification'][0];
+        try {
+            $this->review->setItemStatus($task->fresh(), $this->ops, 'content_verification', $keptItem, 'failed');
+            $this->fail('A kept item was changed.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('verified in the previous round', $e->errors()['item'][0]);
+        }
+        $this->review->setItemStatus($task->fresh(), $this->ops, 'content_verification', 'text_spelling', 'passed');
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'content_verification'])
+            ->assertSeeHtml('data-testid="opsr-carried-note"')->assertSee('Passed last round');
 
         $this->saveStage($task, 'content_verification');
         $this->saveStage($task, 'artwork_quality_check');
-        $this->saveStage($task, 'final_file_check');
         $this->review->completeVerification($task->fresh(), $this->ops, $this->deadline(5));
 
         $task->refresh();
@@ -610,7 +629,7 @@ class SubmissionReviewTest extends TestCase
     {
         Storage::fake('local');
         $task = $this->submission();
-        $this->review->startReview($task, $this->ops, 'outsource', null,
+        $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00',
             ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'vinyl', 'square_feet' => '40', 'zoho_url' => 'https://books.zoho.in/po/1', 'vendor_name' => 'PrintHub '.$this->tag, 'vendor_contact' => '9876543210', 'vendor_address' => 'Plot 4, Guindy, Chennai'],
             ['zoho_po_document' => UploadedFile::fake()->create('po.pdf', 10), 'vendor_attachments' => [UploadedFile::fake()->create('vendor.pdf', 10)], 'printing_file' => UploadedFile::fake()->create('print.pdf', 10)]);
         $this->completeAllStages($task);
@@ -623,7 +642,7 @@ class SubmissionReviewTest extends TestCase
         $task->refresh();
         $job = OperationsOutsourceJob::where('design_task_id', $task->id)->sole();
         $this->assertSame('approved', $task->operations_status);
-        $this->assertNull($task->flex_ready_deadline_at);
+        $this->assertSame('2040-01-10 17:00', $task->flex_ready_deadline_at?->format('Y-m-d H:i'));
         $this->assertSame(OperationsOutsourceJob::STATUS_PENDING, $job->status);
         $this->assertSame(['deadline_was_short', '40.00'], [$job->outsource_reason, (string) $job->square_feet]); // Sq/Ft stays the Overview value
         $this->assertSame((int) $this->ops->id, (int) $job->approved_by);

@@ -88,6 +88,9 @@ class SubmissionReview extends Component
     /** A new voice recording for this stage (Livewire temporary upload), stored as soon as it arrives. */
     public $stageVoice = null;
 
+    /** Return to Correction popup: by when the Designer must resubmit ("2026-12-25T18:00"). */
+    public string $reworkDeadline = '';
+
     // Final approval popup (In-house): the Flex Ready Deadline, entered or edited.
     public string $confirmAt = '';
 
@@ -296,15 +299,11 @@ class SubmissionReview extends Component
         $this->resetErrorBag();
         $task = $this->task();
         $reworkNo = (int) $task->operations_rework_count + 1;
-        // In-house or Outsource is asked here when it was not chosen yet (In-house: with the Flex Ready Deadline).
-        $method = null;
-        if ($task->printing_method === null) {
-            $method = in_array($this->printingMethod, array_keys(DesignTask::PRINTING_METHODS), true) ? $this->printingMethod : null;
-            if ($method === null) {
-                throw ValidationException::withMessages(['printingMethod' => 'Select In-house or Outsource.']);
-            }
+        // Return to Correction asks only the Rework Deadline. In-house or Outsource is chosen at final approval.
+        if (trim($this->reworkDeadline) === '') {
+            throw ValidationException::withMessages(['reworkDeadline' => 'Select the Rework Deadline date and time.']);
         }
-        $remarks = $review->sendCorrectionRequest($task, Auth::user(), $method, $method === 'in_house' ? $this->deadline($this->confirmAt) : null);
+        $remarks = $review->sendCorrectionRequest($task, Auth::user(), null, null, preg_replace('/^(.*T\d{2}:\d{2}):\d{2}$/', '$1', trim($this->reworkDeadline)));
 
         session()->flash('popup', [
             'title' => 'Job marked for correction',
@@ -327,7 +326,7 @@ class SubmissionReview extends Component
         }
         $outsource = $method === 'outsource';
         $review->completeVerification($task, Auth::user(),
-            $method === 'in_house' ? $this->deadline($this->confirmAt) : null,
+            $this->deadline($this->confirmAt), // Flex Ready Deadline: In-house and Outsource
             $outsource ? $this->outsourceData() : [], $outsource ? $this->outsourceFiles() : [],
             $task->printing_method === null ? $method : null);
 
@@ -516,7 +515,7 @@ class SubmissionReview extends Component
         // Stage 6 buttons: the other five stages as saved; Stage 6 itself is judged in the browser.
         $others = array_diff_key($progress, [ReviewChecklist::FINAL_STAGE => true]);
         $outsourceJob = app(OutsourceDetailsService::class)->forTask($task);
-        $corrections = OperationsCorrectionRemark::query()->with(['cycle:id,cycle_no,rework_no,correction_requested_at', 'creator:id,name'])
+        $corrections = OperationsCorrectionRemark::query()->with(['cycle:id,cycle_no,rework_no,correction_requested_at,rework_deadline_at', 'creator:id,name'])
             ->where('design_task_id', $task->id)->orderBy('sequence')->get()
             ->groupBy('review_cycle_id')->sortKeys();
 
@@ -531,6 +530,7 @@ class SubmissionReview extends Component
             'design' => $overview->designDetails($task, $cycle),
             'delivery' => $overview->campaignDelivery($task),
             'files' => $overview->downloadFiles($task),
+            'bdGroups' => $overview->referenceGroups($task),
             'resubmission' => $overview->resubmission($task),
             'voiceMessages' => $overview->voiceMessages($task),
             'cycle' => $cycle,
@@ -552,6 +552,8 @@ class SubmissionReview extends Component
             'allVerified' => $approval['ok'],
             'anyFailed' => $stages->contains(fn ($s) => $s->result === 'correction_required' && ReviewChecklist::hasStage($s->stage_key)),
             'summary' => $cycle ? $review->correctionSummary($cycle, $stages) : [],
+            // Rework: items that passed last round stay ✓ and locked; only the items marked ✗ are checked again.
+            'carried' => $review->carriedItems($cycle),
             // Rework Details: every correction record, oldest round first (read-only, never overwritten).
             'previousCorrections' => $corrections,
             'correctionVoices' => $this->correctionVoices($corrections->flatten(1)),

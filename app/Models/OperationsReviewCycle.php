@@ -24,7 +24,7 @@ class OperationsReviewCycle extends Model
         'design_task_id', 'cycle_no', 'rework_no', 'status', 'printing_method',
         'resubmitted_by', 'resubmitted_at', 'resubmission_note',
         'started_by', 'started_at', 'completed_at', 'outcome',
-        'correction_requested_by', 'correction_requested_at', 'verified_by', 'verified_at', 'approved_version',
+        'correction_requested_by', 'correction_requested_at', 'rework_deadline_at', 'reviewed_links', 'verified_by', 'verified_at', 'approved_version',
     ];
 
     protected function casts(): array
@@ -36,6 +36,8 @@ class OperationsReviewCycle extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'correction_requested_at' => 'datetime',
+            'rework_deadline_at' => 'datetime',
+            'reviewed_links' => 'array',
             'verified_at' => 'datetime',
             'approved_version' => 'integer',
         ];

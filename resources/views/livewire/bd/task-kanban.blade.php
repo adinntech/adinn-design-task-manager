@@ -42,6 +42,11 @@
         .kanban-column.status-rework .kanban-column-header{border-top-color:#ea580c;background:#fff7ed}
         .kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
         .kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
+        .kanban-column.status-inhouse_print_review .kanban-column-header{border-top-color:#E53935;background:#fff5f5}
+        .kanban-column.status-inhouse_print_review .kanban-count{background:#fde2e1;color:#b42318}
+        .inhouse-rework-label{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;background:#FDECEC;color:#B42318;font-size:11px;font-weight:700}
+        .inhouse-label{display:inline-flex;align-items:center;height:17px;padding:0 7px;border-radius:999px;background:#171717;color:#fff;font-size:9px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+        .inhouse-review-cta{margin-top:8px;padding:7px 9px;border-radius:8px;background:#E53935;color:#fff;font-size:10.5px;font-weight:800;text-align:center}
         .kanban-column.status-completed .kanban-column-header{border-top-color:#16a34a;background:#f0fdf4}
         .kanban-column.status-swap_tasks .kanban-column-header{border-top-color:#0f766e;background:#f0fdfa}
         .kanban-column.status-decline_tasks .kanban-column-header{border-top-color:#b42318;background:#fff5f5}
@@ -306,8 +311,13 @@
 
     <div class="page-head">
         <div>
-            <h1>BD Task Kanban</h1>
-            <p>Monitor every design task created by you across the complete production pipeline.</p>
+            @if($inhouse)
+                <h1>In-house Projects</h1>
+                <p>In-house jobs approved by the Designer Head. Check the printing files in Review, then move them to Print File.</p>
+            @else
+                <h1>BD Task Kanban</h1>
+                <p>Monitor every design task created by you across the complete production pipeline.</p>
+            @endif
         </div>
 
         <div class="page-actions">
@@ -420,7 +430,13 @@
         <div class="kanban-board">
             @foreach($statuses as $statusKey => $statusLabel)
                 @php
-                    $columnTasks = $tasks->where('status', $statusKey);
+                    $columnTasks = match ($statusKey) {
+                        // BD Rework and Operational Rework are two columns of one status; In-house print files BD
+                        // sent back from its Review are in BD Rework.
+                        'rework' => $tasks->whereIn('status', ['rework', \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK])->reject(fn ($t) => $t->awaitsOperationsRework()),
+                        \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
+                        default => $tasks->where('status', $statusKey),
+                    };
                     if ($statusKey === 'assigned_tasks') {
                         $columnTasks = $columnTasks->sortByDesc('created_at');
                     }
@@ -526,8 +542,10 @@
                                 </article>
                             @else
 
+                            @php $inReview = $task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW; @endphp
                             <article class="task-card {{ $dueClass }}" data-task-id="{{ $task->id }}" data-task-status="{{ $task->status }}" wire:key="bd-task-{{ $task->id }}">
-                                <a class="task-card-link" href="{{ route('bd.tasks.show', $task) }}" draggable="false">
+                                {{-- Review: the Designer sent the printing files; BD checks them and moves the job to Print File. --}}
+                                <a class="task-card-link" href="{{ $inReview ? route('bd.inhouse.review', $task) : route('bd.tasks.show', $task) }}" draggable="false" @if($inReview) data-testid="bd-inhouse-review-link" @endif>
                                     <div class="task-card-head-row">
                                         <span class="task-card-id">{{ $task->task_id }}</span>
 
@@ -552,7 +570,9 @@
                                             </span>
                                         @endif
                                     </div>
-                                    <div class="task-card-client">{{ ucfirst($task->party_type) }} · {{ $task->party_name }}</div>
+                                    <div class="task-card-client">@if($task->task_category === 'in_house')<span class="inhouse-label">In-house</span>@if($task->inhouse_sq_ft !== null) · {{ rtrim(rtrim(number_format((float) $task->inhouse_sq_ft, 2), '0'), '.') }} Sq. Ft.@endif @else{{ ucfirst($task->party_type) }} · {{ $task->party_name }}@endif</div>
+                                    @if($inReview)<div class="inhouse-review-cta">Review &amp; Move to Print File &rarr;</div>@endif
+                                    @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)<div class="inhouse-rework-label" data-testid="bd-inhouse-print-rework">Print File Rework · with Designer</div>@endif
                                     @if($task->continuation_label ?? null)
                                         <div class="continuation-badge">{{ $task->continuation_label }}@if($task->continuation_event_label ?? null) · {{ $task->continuation_event_label }}@endif</div>
                                     @endif

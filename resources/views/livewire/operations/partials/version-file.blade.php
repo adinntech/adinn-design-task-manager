@@ -5,8 +5,9 @@
         <small>{{ $file['error'] ?? collect([$file['size'], 'Uploaded '.($file['uploaded_at'] ?? $dash), $file['uploaded_by'] ? 'by '.$file['uploaded_by'] : null])->filter()->join(' · ') }}</small>
     </span>
     <span class="rv-file-type">{{ $fileType($file) }}</span>
-    @if($file['error'])
-        <span class="rv-file-act" aria-hidden="true"></span>
+    @if($file['error'] || ! empty($readonly))
+        {{-- Earlier submission: name only, no download from the review page. --}}
+        <span class="rv-file-act {{ ! empty($readonly) ? 'is-off' : '' }}" aria-hidden="true"></span>
     @else
         <a class="rv-file-act" href="{{ $file['download_url'] }}" data-review-safe aria-label="Download {{ $file['name'] }}" title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
     @endif

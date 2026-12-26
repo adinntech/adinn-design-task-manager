@@ -2,17 +2,25 @@
    saved in this browser. Desktop only: up to 900px the sidebar stays a slide-over menu (the ☰ button). */
 .sb-toggle{display:none}
 @media(min-width:901px){
-    .sb-toggle{flex:0 0 38px;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;cursor:pointer}
-    .sb-toggle:hover{background:#f5f6f8;color:#171717}
+    /* Round three-bar button attached to the sidebar's right edge, level with the header. It sits in the
+       sticky top bar, which starts at the sidebar edge, so it follows the sidebar when it opens or closes.
+       The top bar is lifted above the sidebar so the button's left half shows. */
+    .workspace-topbar:has(.sb-toggle){z-index:85;padding-left:40px}
+    .sb-toggle{position:absolute;left:-21px;top:calc(50% - 21px);z-index:2;width:42px;height:42px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+        border:1.5px solid #D4D4D4;border-radius:10px;background:#fff;color:#E53935;cursor:pointer;
+        box-shadow:0 2px 8px rgba(0,0,0,.16);transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease}
+    .sb-toggle:hover{background:#E53935;border-color:#E53935;color:#fff;box-shadow:0 4px 12px rgba(229,57,53,.35)}
+    .sb-toggle:active{transform:scale(.94)}
     .sb-toggle:focus-visible{outline:2px solid #E53935;outline-offset:2px}
-    .sb-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    .sb-toggle .sb-arrow{transform-origin:15px 12px}
+    .sb-toggle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .sb-toggle .sb-bar{transition:transform .25s ease}
+    html.sb-collapsed .sb-toggle .sb-bar-2{transform:scaleX(.6);transform-origin:4px 12px}
     .topbar-left:has(.sb-toggle){display:flex;align-items:center;gap:14px;min-width:0}
 
     html.sb-collapsed .workspace-shell .workspace-sidebar{width:72px;overflow-x:hidden}
     html.sb-collapsed .workspace-shell .workspace-main{margin-left:72px}
-    html.sb-collapsed .sb-toggle .sb-arrow{transform:rotate(180deg)}
-    html.sb-collapsed .workspace-shell .sidebar-brand{height:72px;padding:0 8px;align-items:center;justify-content:center}
+    /* collapsed: the logo sits below the attached button */
+    html.sb-collapsed .workspace-shell .sidebar-brand{height:auto;min-height:72px;padding:68px 8px 12px;align-items:center;justify-content:center}
     html.sb-collapsed .sidebar-logo-card{width:56px;padding:5px 4px;border-radius:8px}
     html.sb-collapsed :is(.brand-system,.sidebar-workspace,.ops-nav-label,.sidebar-user-copy,.ops-workspace-card){display:none}
     html.sb-collapsed .workspace-shell .sidebar-nav{padding:14px 12px}

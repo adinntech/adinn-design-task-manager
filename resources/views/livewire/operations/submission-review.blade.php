@@ -15,6 +15,7 @@
     $hasOutsourceError = collect($outsourceKeys)->contains(fn ($k) => $errors->has($k) || $errors->has($k.'.*'));
     $initialModal = match (true) {
         $errors->has('holdReason') => 'hold',
+        $errors->has('reworkDeadline') => $editable ? 'return' : null,
         $hasOutsourceError, $errors->has('flexDeadline'), $errors->has('printingMethod') => $isOpen ? 'approve' : null,
         default => null,
     };
@@ -38,8 +39,8 @@
     $historyItems = $timeline->map(fn ($e) => [$e['group'] ?? 'review', $whoOf($e), (int) $e['cycle_no']])->values();
     $historyGroups = collect(\App\Models\OperationsActivityLog::GROUPS)->filter(fn ($label, $key) => $historyItems->contains(fn ($i) => $i[0] === $key));
 @endphp
-<div class="opsr-root jr rv"
-     x-data="opsReview(@js($tab), @js($initialModal))"
+<div class="opsr-root jr rv ops-glass"
+     x-data="opsReview(@js($tab), @js($initialModal), @js($showWorkspace ? 'review' : 'details'))"
      @ops-open-tab.window="showTab($event.detail.tab)"
      @ops-open-modal.window="modal = $event.detail.modal"
      @ops-close-modal.window="modal = null"
@@ -56,6 +57,7 @@
 
     {{-- Job information: identification, then the production setup once the review has started --}}
     <section class="rv-card rv-info" aria-label="Job information">
+        <div class="rv-info-top">
         <dl class="rv-info-row" aria-label="Job identification">
             <div><dt>Task ID</dt><dd data-testid="opsr-job-id">{{ $task->task_id }}</dd></div>
             <div><dt>Print ID</dt><dd data-testid="opsr-print-id">{{ $printId }}</dd></div>
@@ -63,6 +65,10 @@
             <div><dt>Client Name</dt><dd>{{ $task->party_name ?: $dash }}</dd></div>
             <div><dt>Current Job Status</dt><dd><span class="rv-status rv-status-{{ $badge['tone'] }}" data-testid="opsr-status">{{ $badge['label'] }}</span></dd></div>
         </dl>
+        @if($canHold && ! $onHold && ! $task->head_control)
+            <button type="button" class="rv-btn rv-btn-red rv-hold-btn" @click="modal = 'hold'" data-testid="opsr-hold"><svg class="og-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>Put on Hold</button>
+        @endif
+        </div>
         @if($task->printing_method)
             <dl class="rv-info-row rv-info-setup" aria-label="Production details">
                 <div><dt>Production Method</dt><dd data-testid="opsr-method">{{ $task->printingMethodLabel() }}</dd></div>
@@ -133,8 +139,8 @@
         <div class="rv-banner is-info" data-testid="opsr-resubmitted">
             <span class="rv-banner-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg></span>
             <div class="rv-banner-text"><b>Resubmitted &middot; {{ $cycle->label() }}</b>
-                <p>The Designer resubmitted the corrected files. Stages that passed last time are kept; the corrected stages and the final stage are reviewed again. Earlier corrections are in Rework Details.</p></div>
-            @if($canStart)<button type="button" class="rv-btn rv-btn-red" wire:click="startReview" wire:loading.attr="disabled" wire:target="startReview" data-testid="opsr-start-rework">Start Review &middot; {{ $cycle->label() }}</button>@endif
+                <p>The Designer resubmitted the corrected files. Items that passed last time are kept; only the items marked ✗ last time are checked again. Earlier corrections are in Rework Details.</p></div>
+            @if($canStart)<button type="button" class="rv-btn rv-btn-red" wire:click="startReview" @click="pane = 'review'" wire:loading.attr="disabled" wire:target="startReview" data-testid="opsr-start-rework">Start Review &middot; {{ $cycle->label() }}</button>@endif
         </div>
     @endif
 
@@ -149,20 +155,19 @@
 
     <div class="rv-tabbar">
         <div class="rv-tabs" role="tablist" aria-label="Job review sections">
-            <button type="button" role="tab" id="opsr-tab-overview" :aria-selected="tab === 'overview'" :class="{ 'is-active': tab === 'overview' }" @click="showTab('overview')" data-testid="opsr-tab-overview">Overview</button>
-            <button type="button" role="tab" id="opsr-tab-history" :aria-selected="tab === 'history'" :class="{ 'is-active': tab === 'history' }" @click="showTab('history')" data-testid="opsr-tab-history">History</button>
+            <button type="button" role="tab" id="opsr-tab-overview" :aria-selected="(tab === 'overview' && pane === 'details').toString()" :class="{ 'is-active': tab === 'overview' && pane === 'details' }" @click="showTab('overview'); pane = 'details'" data-testid="opsr-tab-overview"><svg class="og-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>Overview</button>
+            @if($showWorkspace)
+                <button type="button" role="tab" id="opsr-tab-review" :aria-selected="(tab === 'overview' && pane === 'review').toString()" :class="{ 'is-active': tab === 'overview' && pane === 'review' }" @click="showTab('overview'); pane = 'review'" data-testid="opsr-tab-review"><svg class="og-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>Review</button>
+            @endif
+            <button type="button" role="tab" id="opsr-tab-history" :aria-selected="tab === 'history'" :class="{ 'is-active': tab === 'history' }" @click="showTab('history')" data-testid="opsr-tab-history"><svg class="og-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>History</button>
             @if($hasCorrections)
-                <button type="button" role="tab" id="opsr-tab-rework" :aria-selected="tab === 'rework'" :class="{ 'is-active': tab === 'rework' }" @click="showTab('rework')" data-testid="opsr-tab-rework">Rework Details</button>
+                <button type="button" role="tab" id="opsr-tab-rework" :aria-selected="tab === 'rework'" :class="{ 'is-active': tab === 'rework' }" @click="showTab('rework')" data-testid="opsr-tab-rework"><svg class="og-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-4.3L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.7 4.3L21 15"/><path d="M21 20v-5h-5"/></svg>Rework Details</button>
             @endif
         </div>
-        @if($canHold && ! $onHold && ! $task->head_control)
-            <button type="button" class="rv-btn rv-btn-ghost rv-hold-btn" @click="modal = 'hold'" data-testid="opsr-hold">Put on Hold</button>
-        @endif
     </div>
 
     {{-- ============================================================ OVERVIEW (+ operational checklist) --}}
-    <section class="opsr-tabpanel" role="tabpanel" aria-labelledby="opsr-tab-overview" x-show="tab === 'overview'" @if($tab !== 'overview') style="display:none" @endif data-testid="opsr-overview"
-             x-data="{ showSub: @js(! $showWorkspace) }">
+    <section class="opsr-tabpanel" role="tabpanel" aria-labelledby="opsr-tab-overview" x-show="tab === 'overview'" @if($tab !== 'overview') style="display:none" @endif data-testid="opsr-overview">
         @error('review')@unless($onHold)<div class="opsr-error" role="alert">{{ $message }}</div>@endunless @enderror
 
         @if($resubmission)
@@ -175,12 +180,12 @@
                 $failedNow = collect($results)->filter(fn ($s) => $s === 'failed')->count();
                 $isLast = $nextStage === null;
             @endphp
-            <section class="rv-card rv-checklist" aria-label="Operational checklist">
+            <section class="rv-card rv-checklist" aria-label="Operational checklist" x-show="pane === 'review'">
                 <header class="rv-card-head">
                     <h2>Operational checklist</h2>
-                    <button type="button" class="rv-link" @click="showSub = !showSub; if (showSub) $nextTick(() => $refs.submission.scrollIntoView({ behavior: 'smooth', block: 'start' }))" :aria-expanded="showSub.toString()" data-testid="opsr-view-overview">
+                    <button type="button" class="rv-link" @click="pane = 'details'; window.scrollTo({ top: 0, behavior: 'smooth' })" data-testid="opsr-view-overview">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
-                        <span x-text="showSub ? 'Hide submitted overview' : 'View submitted overview'">View submitted overview</span>
+                        <span>View submitted overview</span>
                     </button>
                 </header>
 
@@ -211,18 +216,33 @@
                         </div>
                         <span class="rv-pill" data-testid="opsr-counter" x-text="checkedCount() + ' of ' + total() + ' checked'">{{ collect($results)->reject(fn ($s) => $s === 'not_checked')->count() }} of {{ count($results) }} checked</span>
                     </div>
+                    @php $checkedNow = collect($results)->reject(fn ($s) => $s === 'not_checked')->count(); @endphp
+                    {{-- Progress of this stage: share of items marked, and how many passed / need correction --}}
+                    <div class="rv-progress" data-testid="opsr-progress">
+                        <span class="rv-progress-bar" aria-hidden="true"><i :style="'width:' + Math.round(checkedCount() / Math.max(total(), 1) * 100) + '%'" style="width: {{ count($results) ? round($checkedNow / count($results) * 100) : 0 }}%"></i></span>
+                        <span class="rv-progress-legend">
+                            <span class="is-ok"><b x-text="checkedCount() - failedCount()">{{ collect($results)->filter(fn ($s) => $s === 'passed')->count() }}</b> passed</span>
+                            <span class="is-bad"><b x-text="failedCount()">{{ $failedNow }}</b> need correction</span>
+                            <span class="is-left"><b x-text="total() - checkedCount()">{{ count($results) - $checkedNow }}</b> left to check</span>
+                        </span>
+                    </div>
 
                     <ul class="rv-items" aria-label="Checklist">
+                        @php $carriedHere = $carried[$stage] ?? []; @endphp
+                        @if($carriedHere !== [] && count($carriedHere) < count($definition['items']))
+                            <li class="rv-carried-note" data-testid="opsr-carried-note">Rework: {{ count($carriedHere) }} of {{ count($definition['items']) }} items passed last round and are kept. Check only the items marked ✗ last time.</li>
+                        @endif
                         @foreach($definition['items'] as $itemKey => $itemLabel)
-                            <li class="rv-item" data-item-row="{{ $itemKey }}" data-status="{{ $results[$itemKey] }}" :data-status="results['{{ $itemKey }}']"
+                            @php $isCarried = in_array($itemKey, $carriedHere, true); @endphp
+                            <li class="rv-item {{ $isCarried ? 'is-carried' : '' }}" data-item-row="{{ $itemKey }}" data-status="{{ $results[$itemKey] }}" :data-status="results['{{ $itemKey }}']"
                                 :class="{ 'is-ok': results['{{ $itemKey }}'] === 'passed', 'is-bad': results['{{ $itemKey }}'] === 'failed' }">
                                 <span class="rv-item-no">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
-                                <span class="rv-item-text" id="item-{{ $stage }}-{{ $itemKey }}">{{ $itemLabel }}</span>
+                                <span class="rv-item-text" id="item-{{ $stage }}-{{ $itemKey }}">{{ $itemLabel }}@if($isCarried)<small class="rv-carried-tag" data-testid="opsr-carried-item">Passed last round</small>@endif</span>
                                 <span class="rv-marks" role="group" aria-labelledby="item-{{ $stage }}-{{ $itemKey }}">
                                     <button type="button" class="rv-mark rv-mark-ok" :class="results['{{ $itemKey }}'] === 'passed' && 'is-on'" :aria-pressed="(results['{{ $itemKey }}'] === 'passed').toString()" aria-pressed="{{ $results[$itemKey] === 'passed' ? 'true' : 'false' }}"
-                                            @click="set('{{ $itemKey }}', 'passed')" @disabled(! $editable) data-pass="{{ $itemKey }}" aria-label="Passed" title="Passed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>
+                                            @click="set('{{ $itemKey }}', 'passed')" @disabled(! $editable || $isCarried) data-pass="{{ $itemKey }}" aria-label="Passed" title="Passed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></button>
                                     <button type="button" class="rv-mark rv-mark-bad" :class="results['{{ $itemKey }}'] === 'failed' && 'is-on'" :aria-pressed="(results['{{ $itemKey }}'] === 'failed').toString()" aria-pressed="{{ $results[$itemKey] === 'failed' ? 'true' : 'false' }}"
-                                            @click="set('{{ $itemKey }}', 'failed')" @disabled(! $editable) data-fail="{{ $itemKey }}" aria-label="Correction required" title="Correction required"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                                            @click="set('{{ $itemKey }}', 'failed')" @disabled(! $editable || $isCarried) data-fail="{{ $itemKey }}" aria-label="Correction required" title="Correction required"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
                                 </span>
                             </li>
                         @endforeach
@@ -230,7 +250,8 @@
                     @error('results')<div class="opsr-error" role="alert" data-testid="opsr-results-error">{{ $message }}</div>@enderror
                     @error('item')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
 
-                    <div class="rv-correction">
+                    <div class="rv-correction" :class="failedCount() > 0 && 'is-needed'">
+                        <p class="rv-correction-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span x-text="failedCount() > 0 ? 'Correction details: required because ' + failedCount() + (failedCount() === 1 ? ' item is' : ' items are') + ' marked ✕' : 'Correction details: needed only when an item is marked ✕'">Correction details: needed only when an item is marked &#10005;</span></p>
                         {{-- Correction reasons: a cross adds its reason; any reason can be added or removed --}}
                         <div class="rv-field rv-reasons" @click.outside="open = false" @keydown.escape="open = false">
                             <label id="reasonsLabel-{{ $stage }}">Correction reasons</label>
@@ -375,7 +396,7 @@
         @endif
 
         {{-- Designer submission (as submitted by the Designer Module) --}}
-        <section class="rv-card rv-submission" x-ref="submission" x-show="showSub" @if($showWorkspace) style="display:none" @endif data-testid="opsr-job-details">
+        <section class="rv-card rv-submission" x-ref="submission" x-show="pane === 'details'" @if($showWorkspace) style="display:none" @endif data-testid="opsr-job-details">
             <header class="rv-card-head">
                 <div><h2>Designer submission</h2><p>Overview and files from the Designer Module.</p></div>
                 <span class="rv-chip">{{ $cycle?->label() ?? 'Original Submission' }}</span>
@@ -403,9 +424,13 @@
                 </section>
                 <section class="rv-sub-sec" data-testid="opsr-attachments">
                     <h3>Attachments &amp; printing files</h3>
+                    {{-- BD Attachments grouped by field, as on the BD task page. --}}
+                    <h4 class="bda-sub">BD Attachments</h4>
+                    @include('operations.partials.bd-attachments', ['groups' => $bdGroups, 'testid' => 'opsr-bd-attachments'])
+                    <h4 class="bda-sub bda-sub-gap">Designer files &amp; links</h4>
                     <ul class="rv-files">
-                        {{-- After a resubmission the Designer's files are shown per version at the top of Overview. --}}
-                        @php $submittedFiles = collect($files)->reject(fn ($f) => $resubmission && ($f['source'] ?? '') === 'Designer creative'); @endphp
+                        {{-- BD files are listed above. After a resubmission the Designer's files are shown per version at the top of Overview. --}}
+                        @php $submittedFiles = collect($files)->filter(fn ($f) => ($f['source'] ?? '') === 'Designer creative' || ! empty($f['link']))->reject(fn ($f) => $resubmission); @endphp
                         @forelse($submittedFiles as $file)
                             <li class="rv-file {{ ! empty($file['error']) ? 'is-error' : '' }} {{ ! empty($file['link']) ? 'is-link' : '' }}" data-file="{{ $file['name'] }}">
                                 <span class="rv-file-ico" aria-hidden="true">
@@ -430,7 +455,7 @@
                                 @endif
                             </li>
                         @empty
-                            <li class="rv-hint">{{ $resubmission ? 'The Designer files are listed at the top of this page.' : 'No files were uploaded.' }}</li>
+                            <li class="rv-hint">{{ $resubmission ? 'The Designer files and links are listed at the top of this page.' : 'No Designer files were uploaded.' }}</li>
                         @endforelse
                     </ul>
                     @foreach($voiceMessages as $voice)
@@ -444,7 +469,7 @@
             @if(($canStart && ! ($cycle && $cycle->rework_no > 0)) || (! $canReview && ! $cycle))
                 <footer class="rv-sub-foot">
                     @if($canStart)
-                        <button type="button" class="rv-btn rv-btn-red" wire:click="startReview" wire:loading.attr="disabled" wire:target="startReview" data-testid="opsr-start">Start Review<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                        <button type="button" class="rv-btn rv-btn-red" wire:click="startReview" @click="pane = 'review'" wire:loading.attr="disabled" wire:target="startReview" data-testid="opsr-start">Start Review<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
                     @else
                         <p class="rv-hint">The Operations team of this vertical reviews this job.</p>
                     @endif
@@ -521,7 +546,7 @@
                 <section class="rv-card rv-round" data-round="{{ $round }}">
                     <header class="rv-card-head">
                         <div><h2>Rework {{ $round }}</h2>
-                            <p>Sent for rework on {{ $first->cycle?->correction_requested_at?->format('d M Y, g:i a') ?? $first->created_at?->format('d M Y, g:i a') }}{{ $first->creator ? ' by '.$first->creator->name : '' }} &middot; {{ $remarks->count() }} {{ $remarks->count() === 1 ? 'correction' : 'corrections' }}</p></div>
+                            <p>Sent for rework on {{ $first->cycle?->correction_requested_at?->format('d M Y, g:i a') ?? $first->created_at?->format('d M Y, g:i a') }}{{ $first->creator ? ' by '.$first->creator->name : '' }} &middot; {{ $remarks->count() }} {{ $remarks->count() === 1 ? 'correction' : 'corrections' }}@if($first->cycle?->rework_deadline_at) &middot; <b data-testid="opsr-rework-due">Rework Deadline: {{ $first->cycle->rework_deadline_at->format('d M Y, g:i a') }}</b>@endif</p></div>
                         <span class="rv-chip">Read-only</span>
                     </header>
                     @foreach($remarks->groupBy('stage_key') as $stageKey => $stageRemarks)
@@ -550,17 +575,20 @@
                     @endforeach
                 </section>
             @endforeach
-            @php $creative = collect($files)->filter(fn ($f) => isset($f['version']) && ($f['source'] ?? '') === 'Designer creative'); @endphp
+            @php $creative = collect($files)->filter(fn ($f) => isset($f['version']) && ($f['source'] ?? '') === 'Designer creative'); $currentVersion = (int) $creative->max('version'); @endphp
             @if($creative->isNotEmpty())
                 <section class="rv-card rv-round">
-                    <header class="rv-card-head"><div><h2>Submitted files</h2><p>Compare the revised files with the corrections above.</p></div></header>
+                    <header class="rv-card-head"><div><h2>Submitted files</h2><p>Compare the revised files with the corrections above. Only the latest version can be downloaded; earlier versions are listed for reference.</p></div></header>
                     <ul class="rv-files rv-pad">
                         @foreach($creative->sortByDesc('version') as $file)
-                            <li class="rv-file">
+                            @php $isOld = (int) $file['version'] < $currentVersion; @endphp
+                            <li class="rv-file {{ $isOld ? 'is-old' : '' }}">
                                 <span class="rv-file-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span>
-                                <span class="rv-file-main"><span class="rv-file-name">{{ $file['name'] }}<span class="rv-ver">V{{ $file['version'] }}</span></span><small>{{ $file['group'] }}</small></span>
+                                <span class="rv-file-main"><span class="rv-file-name {{ $isOld ? 'rv-old-text' : '' }}">{{ $file['name'] }}<span class="rv-ver">V{{ $file['version'] }}</span></span><small>{{ $isOld ? 'Previous file · text only' : 'New file · '.$file['group'] }}</small></span>
                                 <span class="rv-file-type">{{ $fileType($file) }}</span>
-                                @if(empty($file['error']) && ! empty($file['download_url']))
+                                @if($isOld)
+                                    <span class="rv-file-act is-off" aria-hidden="true"></span>
+                                @elseif(empty($file['error']) && ! empty($file['download_url']))
                                     <a class="rv-file-act" href="{{ $file['download_url'] }}" data-review-safe aria-label="Download {{ $file['name'] }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
                                 @endif
                             </li>
@@ -597,42 +625,63 @@
             <div class="rv-modal rv-modal-lg" role="dialog" aria-modal="true" aria-labelledby="opsrReturnTitle" data-testid="opsr-return-dialog">
                 <header class="rv-modal-head"><h2 id="opsrReturnTitle">Return to Correction &middot; Rework {{ (int) $task->operations_rework_count + 1 }}</h2>
                     <button type="button" class="rv-x" @click="modal = null" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+                @php
+                    $retReasons = $failedSummary->flatMap(fn ($s) => collect($s['issues'])->flatMap(fn ($i) => preg_split('/\s*[;,]\s*/', (string) $i['reason'])))->filter()->unique()->values();
+                    $retRemarks = $failedSummary->flatMap(fn ($s) => collect($s['issues'])->pluck('instruction'))->filter()->unique()->values();
+                @endphp
                 <div class="rv-modal-body">
-                    <p class="rv-help">These corrections are sent together to <b>{{ $task->designer?->name ?? 'the Designer' }}</b> in one notification. Earlier files and correction records are kept.</p>
-                    @if(! $task->printing_method)
-                        <div class="rv-final" x-data="{ m: $wire.entangle('printingMethod') }" data-testid="opsr-return-setup">
-                            @include('livewire.operations.partials.method-choice', ['tid' => 'opsr-return-method'])
-                            <div class="rv-final-edit" x-show="m === 'in_house'" @if($printingMethod !== 'in_house') style="display:none" @endif>
-                                <p class="rv-field-title">Flex Ready Deadline <span class="opsr-req-mark">*</span></p>
-                                <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-return-at">
-                                @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
-                                <p class="rv-help">The Designer sees this deadline with the corrections. When the print should be ready for collection by the Operational Team.</p>
+                    {{-- Who and what: designer, job ids and the stages with crossed items --}}
+                    <dl class="rv-ret-info" data-testid="opsr-return-info">
+                        <div><dt>Assigned Designer</dt><dd>{{ $task->designer?->name ?? $dash }}</dd></div>
+                        <div><dt>Task ID</dt><dd>{{ $task->task_id }}</dd></div>
+                        <div><dt>Print ID</dt><dd>{{ $printId }}</dd></div>
+                        <div><dt>Failed Stage</dt><dd>{{ $failedSummary->keys()->map(fn ($k) => 'Stage '.($k + 1))->implode(', ') ?: $dash }}</dd></div>
+                    </dl>
+
+                    <section class="rv-ret-sec">
+                        <h3 class="rv-ret-h">Failed Items</h3>
+                        @foreach($failedSummary as $s)
+                            <div class="rv-sum rv-ret-stage">
+                                <h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>{{ $s['label'] }}</h4>
+                                <ul>
+                                    @foreach($s['issues'] as $issue)
+                                        <li><b><span class="rv-record-x" aria-hidden="true">&#10005;</span> {{ rtrim($issue['item'], '.') }}</b>
+                                            <span><em>Reason:</em> {{ $issue['reason'] }}</span>
+                                            @if($issue['has_voice'])<span class="rv-voice-tag">Voice note attached</span>@endif</li>
+                                    @endforeach
+                                </ul>
                             </div>
-                            <p class="rv-help" x-show="m === 'outsource'" @if($printingMethod !== 'outsource') style="display:none" @endif>The outsource printing details are entered at final approval.</p>
-                        </div>
-                    @else
-                        <dl class="rv-kv rv-kv-2" data-testid="opsr-return-setup">
-                            <div><dt>Production Method</dt><dd>{{ $task->printingMethodLabel() }}</dd></div>
-                            @if($inHouse)<div><dt>Flex Ready Deadline</dt><dd>{{ $deadlineText ?? $dash }}</dd></div>@endif
-                        </dl>
+                        @endforeach
+                    </section>
+
+                    @if($retReasons->isNotEmpty())
+                        <section class="rv-ret-sec">
+                            <h3 class="rv-ret-h">Correction Reasons</h3>
+                            <div class="rv-ret-chips">@foreach($retReasons as $r)<span class="rv-ret-chip">{{ $r }}</span>@endforeach</div>
+                        </section>
                     @endif
-                    @foreach($failedSummary as $s)
-                        <div class="rv-sum">
-                            <h3>{{ $s['label'] }}</h3>
-                            <ul>
-                                @foreach($s['issues'] as $issue)
-                                    <li><b><span class="rv-record-x" aria-hidden="true">&#10005;</span> {{ rtrim($issue['item'], '.') }}</b>
-                                        <span><em>Reason:</em> {{ $issue['reason'] }}</span>
-                                        @if($issue['instruction'])<span><em>Remark:</em> {{ $issue['instruction'] }}</span>@endif
-                                        @if($issue['has_voice'])<span class="rv-voice-tag">Voice note attached</span>@endif</li>
-                                @endforeach
-                            </ul>
+
+                    @if($retRemarks->isNotEmpty())
+                        <section class="rv-ret-sec">
+                            <h3 class="rv-ret-h">Operational Remarks</h3>
+                            <div class="rv-ret-remark">@foreach($retRemarks as $r)<p>{{ $r }}</p>@endforeach</div>
+                        </section>
+                    @endif
+
+                    {{-- Only the Rework Deadline is asked here. In-house or Outsource is chosen when the job is approved. --}}
+                    <div class="rv-final rv-ret-sec" data-testid="opsr-return-setup">
+                        <div class="rv-final-edit">
+                            <p class="rv-field-title"><label for="opsrReworkAt">Rework Deadline</label> <span class="opsr-req-mark">*</span></p>
+                            <input id="opsrReworkAt" class="rv-control" type="datetime-local" wire:model="reworkDeadline" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Rework Deadline date and time" data-testid="opsr-rework-deadline" required>
+                            @error('reworkDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
+                            <p class="rv-help">By when the Designer must send back the corrected files. The Designer sees this deadline with the corrections.</p>
                         </div>
-                    @endforeach
+                    </div>
+                    <p class="rv-help rv-ret-note">These corrections are sent together to <b>{{ $task->designer?->name ?? 'the Designer' }}</b> in one notification. Earlier files and correction records are kept.</p>
                 </div>
                 <footer class="rv-modal-foot">
                     <button type="button" class="rv-btn rv-btn-ghost" @click="modal = null">Cancel</button>
-                    <button type="button" class="rv-btn rv-btn-red" wire:click="sendCorrectionRequest" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif wire:loading.attr="disabled" data-testid="opsr-send-correction">Send for rework</button>
+                    <button type="button" class="rv-btn rv-btn-red" wire:click="sendCorrectionRequest" wire:loading.attr="disabled" data-testid="opsr-send-correction">Send for rework<svg class="og-btn-ico rv-ret-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
                 </footer>
             </div>
         </div>
@@ -642,7 +691,7 @@
     @if($editable)
         <div class="opsr-backdrop" x-show="modal === 'approve'" @keydown.escape.window="modal = null" @if($initialModal !== 'approve') style="display:none" @endif>
             <div class="rv-modal {{ $isOutsource || ! $task->printing_method ? 'rv-modal-lg' : 'rv-modal-sm' }}" role="dialog" aria-modal="true" aria-labelledby="opsrApproveTitle" data-testid="opsr-approve-dialog"
-                 x-data="{ edit: @js($hasOutsourceError || $errors->has('flexDeadline') || ($isOutsource && ! $outsourceJob)) }">
+                 x-data="{ edit: @js($hasOutsourceError || $errors->has('flexDeadline') || ($isOutsource && ! $outsourceJob) || ($task->printing_method && ! $task->flex_ready_deadline_at)) }">
                 <header class="rv-modal-head"><h2 id="opsrApproveTitle">Confirm Operational Approval</h2>
                     <button type="button" class="rv-x" @click="modal = null" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
                 <div class="rv-modal-body">
@@ -655,7 +704,8 @@
                         {{-- In-house or Outsource is decided here, at the end of the review. --}}
                         <div class="rv-final" x-data="{ m: $wire.entangle('printingMethod') }">
                             @include('livewire.operations.partials.method-choice', ['tid' => 'opsr-method'])
-                            <div class="rv-final-edit" x-show="m === 'in_house'" @if($printingMethod !== 'in_house') style="display:none" @endif data-testid="opsr-approve-inhouse">
+                            {{-- Flex Ready Deadline: asked for In-house and for Outsource. --}}
+                            <div class="rv-final-edit" x-show="m === 'in_house' || m === 'outsource'" @if(! in_array($printingMethod, ['in_house', 'outsource'], true)) style="display:none" @endif data-testid="opsr-approve-inhouse">
                                 <p class="rv-field-title">Flex Ready Deadline <span class="opsr-req-mark">*</span></p>
                                 <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-confirm-at">
                                 @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
@@ -669,18 +719,17 @@
                     <div class="rv-final">
                         <dl class="rv-kv rv-kv-2">
                             <div><dt>Production Method</dt><dd data-testid="opsr-approve-method">{{ $isOutsource ? 'Outsource' : 'In-house' }}</dd></div>
-                            @if($inHouse)
-                                <div><dt>Flex Ready Deadline</dt><dd>{{ $deadlineText ?? $dash }}</dd></div>
-                            @elseif($outsourceJob)
+                            <div><dt>Flex Ready Deadline</dt><dd>{{ $deadlineText ?? $dash }}</dd></div>
+                            @if(! $inHouse && $outsourceJob)
                                 <div><dt>Outsourcing Reason</dt><dd>{{ $outsourceJob->reasonLabel() }}</dd></div>
                             @endif
                         </dl>
-                        <button type="button" class="rv-link" x-show="!edit" @click="edit = true" data-testid="opsr-approve-edit">{{ $inHouse ? 'Edit deadline' : 'Edit outsource details' }}</button>
-                        <div x-show="edit" @if(! ($hasOutsourceError || $errors->has('flexDeadline') || ($isOutsource && ! $outsourceJob))) style="display:none" @endif class="rv-final-edit">
-                            @if($inHouse)
-                                <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-confirm-at">
-                                @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
-                            @elseif($isOutsource)
+                        <button type="button" class="rv-link" x-show="!edit" @click="edit = true" data-testid="opsr-approve-edit">{{ $inHouse ? 'Edit deadline' : 'Edit deadline and outsource details' }}</button>
+                        <div x-show="edit" @if(! ($hasOutsourceError || $errors->has('flexDeadline') || ($isOutsource && ! $outsourceJob) || ($task->printing_method && ! $task->flex_ready_deadline_at))) style="display:none" @endif class="rv-final-edit">
+                            @if($isOutsource)<p class="rv-field-title">Flex Ready Deadline <span class="opsr-req-mark">*</span></p>@endif
+                            <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-confirm-at">
+                            @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
+                            @if($isOutsource)
                                 @include('livewire.operations.partials.outsource-fields', ['job' => $outsourceJob, 'ctx' => 'approve'])
                             @endif
                         </div>
@@ -690,7 +739,7 @@
                 </div>
                 <footer class="rv-modal-foot">
                     <button type="button" class="rv-btn rv-btn-ghost" @click="modal = null">Cancel</button>
-                    <button type="button" class="rv-btn rv-btn-red" wire:click="completeVerification" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif wire:loading.attr="disabled" wire:target="completeVerification,outPoDocument,outVendorFiles,outPrintingFile" data-testid="opsr-do-approve">Confirm Approval</button>
+                    <button type="button" class="rv-btn rv-btn-red" wire:click="completeVerification" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif wire:loading.attr="disabled" wire:target="completeVerification,outPoDocument,outVendorFiles,outPrintingFile" data-testid="opsr-do-approve"><svg class="og-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Confirm Approval</button>
                 </footer>
             </div>
         </div>

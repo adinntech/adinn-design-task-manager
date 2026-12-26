@@ -216,6 +216,46 @@ class SubmissionJobPageTest extends TestCase
             ->assertSeeHtml('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
     }
 
+    public function test_count_cards_show_my_verticals_only(): void
+    {
+        $user = $this->ops(['signage']);
+        $service = app(IncomingSubmissionService::class);
+        $before = $service->statusCounts($user);
+
+        $this->job('signage');
+        $this->job('signage', ['operations_status' => 'under_review']);
+        $this->job('signage', ['operations_status' => 'approved']);
+        $this->job('signage', ['operations_status' => 'outsource_pending']);
+        $this->job('signage', ['operations_status' => 'correction_required', 'status' => 'rework']);
+        $this->job('signage', ['operations_status' => 'hold']);
+        $this->job('signage', ['operations_status' => 'resubmitted']);
+        $this->job('outdoor', ['operations_status' => 'approved']); // another vertical
+        $this->job('outdoor', ['operations_status' => 'hold']);
+
+        $after = $service->statusCounts($user);
+        // Total = every listed job (new, yet to review, hold, resubmitted); approved and rework jobs are listed elsewhere.
+        $this->assertSame($before['total'] + 4, $after['total']);
+        $this->assertSame($before['yet_to_review'] + 1, $after['yet_to_review']);
+        $this->assertSame($before['hold'] + 1, $after['hold']);
+        $this->assertSame($before['resubmitted'] + 1, $after['resubmitted']);
+        $this->assertSame($before['incoming'] + 3, $after['incoming']);
+        $this->assertSame($before['approved'] + 2, $after['approved']);
+        $this->assertSame($before['under_review'] + 1, $after['under_review']);
+        $this->assertSame($before['correction_required'] + 1, $after['correction_required']);
+        $this->assertSame($service->incomingCount($user), $after['incoming']);
+
+        Livewire::actingAs($user)->test(IncomingSubmissions::class)
+            ->assertSeeInOrder(['Total', 'Yet to Review', 'Hold', 'Resubmitted'])
+            ->assertSeeHtml('data-testid="sj-card-total">'.$after['total'].'</b>')
+            ->assertSeeHtml('data-testid="sj-card-yet">'.$after['yet_to_review'].'</b>')
+            ->assertSeeHtml('data-testid="sj-card-hold">'.$after['hold'].'</b>')
+            ->assertSeeHtml('data-testid="sj-card-resubmitted">'.$after['resubmitted'].'</b>')
+            ->call('$set', 'status', 'hold')->assertSet('status', 'hold')->assertHasNoErrors()
+            ->assertSeeHtml('class="sjx-stat is-hold is-active"')
+            ->call('$set', 'status', 'resubmitted')->assertSet('status', 'resubmitted')->assertHasNoErrors()
+            ->call('clearFilters')->assertSet('status', '');
+    }
+
     public function test_search_treats_wildcards_and_quotes_as_plain_text(): void
     {
         $user = $this->ops(['signage']);

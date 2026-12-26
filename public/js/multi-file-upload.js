@@ -31,6 +31,8 @@
 
     function init(o) {
         // o: { input, list, notice, purpose, taskId, wireProp, urls, submitBtn }
+        if (!o || !o.input || o.input.__mfReady) return; // set up once per file box
+        o.input.__mfReady = true;
         var items = [];
         var running = false;
 

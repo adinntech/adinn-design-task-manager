@@ -61,7 +61,7 @@
             <div><dt>BD</dt><dd>{{ $task->assigner?->name ?? $dash }}</dd></div>
             <div><dt>Production Method</dt><dd>{{ \App\Models\DesignTask::PRINTING_METHODS[$task->printing_method] ?? $dash }}</dd></div>
             <div><dt>Flex Ready Deadline</dt><dd>{{ $task->flex_ready_deadline_at?->format('d M Y, h:i A') ?? $dash }}</dd></div>
-            <div><dt>Machine</dt><dd>{{ $allocation?->machineName() ?? $dash }}</dd></div>
+            <div><dt>Machine</dt><dd>{{ $allocation?->machineName() ?? $dash }}@if($allocation?->passesLabel()) &middot; {{ $allocation->passesLabel() }}@endif</dd></div>
             <div><dt>Zoho Project Number</dt><dd>{{ $task->zoho_project_number ?: $dash }}</dd></div>
             <div><dt>Last Updated</dt><dd>{{ $task->updated_at?->format('d M Y, h:i A') }}</dd></div>
         </dl>

@@ -16,6 +16,10 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-completed .kanban-column-header{border-top-color:#16a34a;background:#f0fdf4}
 .kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
 .kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
+.kanban-column.status-inhouse_print_review .kanban-column-header{border-top-color:#E53935;background:#fff5f5}
+.kanban-column.status-inhouse_print_review .kanban-count{background:#fde2e1;color:#b42318}
+.inhouse-rework-label{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;background:#FDECEC;color:#B42318;font-size:11px;font-weight:700}
+.inhouse-label{display:inline-flex;align-items:center;height:17px;padding:0 7px;border-radius:999px;background:#171717;color:#fff;font-size:9px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
 .kanban-column.status-operations .kanban-column-header{border-top-color:#9333ea;background:#faf5ff}
 .kanban-column.status-swap_tasks .kanban-column-header{border-top-color:#0f766e;background:#f0fdfa}
 .kanban-column.status-self_declined .kanban-column-header{border-top-color:#6b7280;background:#f9fafb}
@@ -241,7 +245,11 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 </style>
 
     <div class="page-head">
-        <div><h1>My Tasks</h1><p>Manage assigned design tasks across the complete production pipeline.</p></div>
+        @if($inhouse)
+            <div><h1>In-house Projects</h1><p>In-house jobs approved by the Designer Head. After Prepare Printing File, send the files to BD for review.</p></div>
+        @else
+            <div><h1>My Tasks</h1><p>Manage assigned design tasks across the complete production pipeline.</p></div>
+        @endif
         <div class="page-actions">
             <x-refresh-button :needs-refresh="$needsRefresh" :livewire="true" />
             <span class="badge badge-dark">{{ $tasks->count() }} visible tasks</span>
@@ -324,7 +332,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                 @php
                     $columnTasks = match ($statusKey) {
                         // Rework from the BD and rework from the Operational Team are two columns of one status.
-                        'rework' => $tasks->where('status', 'rework')->reject(fn ($t) => $t->awaitsOperationsRework()),
+                        // BD Rework also holds In-house print files BD sent back from its Review checklist.
+                        'rework' => $tasks->whereIn('status', ['rework', \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK])->reject(fn ($t) => $t->awaitsOperationsRework()),
                         \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
                         default => $tasks->where('status', $statusKey),
                     };
@@ -381,7 +390,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                                             </span>
                                         @endif
                                     </div>
-                                <div class="task-card-client">{{ ucfirst($task->party_type) }} · {{ $task->party_name }}</div>
+                                <div class="task-card-client">@if($task->task_category === 'in_house')<span class="inhouse-label">In-house</span>@if($task->inhouse_sq_ft !== null) · {{ rtrim(rtrim(number_format((float) $task->inhouse_sq_ft, 2), '0'), '.') }} Sq. Ft.@endif @else{{ ucfirst($task->party_type) }} · {{ $task->party_name }}@endif</div>
+                                @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)<div class="inhouse-rework-label" data-testid="designer-inhouse-print-rework">Print File Rework · fix and Move to BD</div>@endif
                                     @if($statusKey === 'self_declined')
                                         <div class="task-card-client">Now with: {{ $task->designer?->name ?? '—' }}</div>
                                     @endif

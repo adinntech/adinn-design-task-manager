@@ -72,6 +72,7 @@ class ReworkQueueService
             'round' => (int) $cycle->rework_no + 1,
             'designer' => $task->designer?->name,
             'date' => $cycle->correction_requested_at,
+            'deadline' => $cycle->rework_deadline_at,
             'status' => self::STATUSES[$state],
             'corrections' => $remarks->map(fn (OperationsCorrectionRemark $r) => [
                 'code' => $r->remark_code,

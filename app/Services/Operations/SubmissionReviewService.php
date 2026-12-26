@@ -78,8 +78,8 @@ class SubmissionReviewService
     /**
      * Saves the Production Method the first time with its details (In-house: the Flex Ready Deadline,
      * one date-and-time value; Outsource: the Outsource Printing Details and their files), then opens
-     * the review cycle. A rework cycle starts with the stages that passed last time; failed stages and
-     * the final stage are reviewed again. Calling it again while the cycle is open returns the same cycle.
+     * the review cycle. A rework cycle starts with every item that passed last time (locked); only the
+     * items marked ✗ are checked again. Calling it again while the cycle is open returns the same cycle.
      *
      * @param  array<string, mixed>  $outsource  outsource_reason, media_type, square_feet, zoho_url, vendor_name
      * @param  array<string, mixed>  $outsourceFiles  zoho_po_document, vendor_attachments, printing_file
@@ -190,7 +190,27 @@ class SubmissionReviewService
             'printingMethod.in' => 'Select In-house or Outsource.',
         ])->validate();
 
-        return ['method' => $method, 'deadline' => $method === 'in_house' ? $this->futureDeadline($deadline) : null];
+        // The Flex Ready Deadline is asked for both methods: In-house and Outsource.
+        return ['method' => $method, 'deadline' => $this->futureDeadline($deadline)];
+    }
+
+    /** Rework Deadline (Y-m-dTH:i from a datetime-local field): required at Return to Correction and in the future. */
+    private function reworkDeadline(string $value): Carbon
+    {
+        $value = trim($value);
+        $deadline = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value) ? Carbon::createFromFormat('Y-m-d\TH:i', $value) : false;
+
+        if ($value === '') {
+            throw ValidationException::withMessages(['reworkDeadline' => 'Select the Rework Deadline date and time.']);
+        }
+        if (! $deadline) {
+            throw ValidationException::withMessages(['reworkDeadline' => 'Enter a valid Rework Deadline date and time.']);
+        }
+        if ($deadline->lte(now())) {
+            throw ValidationException::withMessages(['reworkDeadline' => 'The Rework Deadline must be in the future.']);
+        }
+
+        return $deadline->second(0);
     }
 
     /** One date-and-time value (Y-m-dTH:i, as sent by a datetime-local field) that must lie in the future. */
@@ -215,28 +235,35 @@ class SubmissionReviewService
         return $deadline->seconds(0);
     }
 
-    /** A rework cycle keeps the stages that passed in the previous cycle (not Final Verification). */
+    /**
+     * A rework cycle keeps every item that passed in the previous cycle: a stage that fully passed is
+     * kept as completed, and in a stage with ✗ items only those items are left to check again. The
+     * kept items are locked (see carriedItems), so after a rework only the items marked ✗ are verified.
+     */
     private function carryOverPassedStages(DesignTask $task, OperationsReviewCycle $cycle, User $user): void
     {
-        $previous = OperationsReviewCycle::query()->where('design_task_id', $task->id)->where('cycle_no', $cycle->cycle_no - 1)->first();
+        $previous = $this->reworkSource($cycle);
 
-        // Only a rework keeps the passed stages; a cycle reopened after a verified one is reviewed in full.
-        if ($previous?->status !== OperationsReviewCycle::STATUS_CORRECTION_REQUESTED) {
+        // Only a rework keeps the passed items; a cycle reopened after a verified one is reviewed in full.
+        if ($previous === null) {
             return;
         }
 
         foreach ($this->stages($previous) as $key => $stage) {
-            if ($key === ReviewChecklist::FINAL_STAGE || ! ReviewChecklist::hasStage($key) || $stage->result !== OperationsReviewStage::RESULT_VERIFIED
-                || OperationsReviewStage::query()->where('review_cycle_id', $cycle->id)->where('stage_key', $key)->exists()) {
+            if (! ReviewChecklist::hasStage($key) || OperationsReviewStage::query()->where('review_cycle_id', $cycle->id)->where('stage_key', $key)->exists()) {
+                continue;
+            }
+            $passed = $stage->items->filter(fn (OperationsReviewItem $i) => $i->result === OperationsReviewItem::PASSED);
+            $whole = $stage->result === OperationsReviewStage::RESULT_VERIFIED;
+            if (! $whole && $passed->isEmpty()) {
                 continue;
             }
 
-            $copy = OperationsReviewStage::query()->create([
-                'review_cycle_id' => $cycle->id, 'stage_key' => $key, 'result' => $stage->result,
-                'remarks' => $stage->remarks, 'reviewed_by' => $stage->reviewed_by, 'saved_at' => $stage->saved_at,
-            ]);
+            $copy = OperationsReviewStage::query()->create($whole
+                ? ['review_cycle_id' => $cycle->id, 'stage_key' => $key, 'result' => $stage->result, 'remarks' => $stage->remarks, 'reviewed_by' => $stage->reviewed_by, 'saved_at' => $stage->saved_at]
+                : ['review_cycle_id' => $cycle->id, 'stage_key' => $key, 'result' => OperationsReviewStage::RESULT_INCOMPLETE]);
 
-            foreach ($stage->items as $item) {
+            foreach ($passed as $item) {
                 OperationsReviewItem::query()->create([
                     'review_stage_id' => $copy->id, 'item_key' => $item->item_key, 'result' => $item->result,
                     'reviewed_by' => $item->reviewed_by, 'reviewed_at' => $item->reviewed_at,
@@ -244,7 +271,47 @@ class SubmissionReviewService
             }
         }
 
-        $this->activity->log($task, 'review', 'stages_carried_over', 'Stages verified in the previous cycle were kept; the corrected stages and Final Verification are reviewed again.', $user, $cycle);
+        $this->activity->log($task, 'review', 'stages_carried_over', 'Items verified in the previous round were kept; only the items marked ✗ are checked again.', $user, $cycle);
+    }
+
+    /** The previous cycle when $cycle is a rework of it (the Designer resubmitted after its correction request). */
+    private function reworkSource(OperationsReviewCycle $cycle): ?OperationsReviewCycle
+    {
+        if ($cycle->cycle_no < 2) {
+            return null;
+        }
+        $previous = OperationsReviewCycle::query()->where('design_task_id', $cycle->design_task_id)->where('cycle_no', $cycle->cycle_no - 1)->first();
+
+        return $previous?->status === OperationsReviewCycle::STATUS_CORRECTION_REQUESTED ? $previous : null;
+    }
+
+    /**
+     * Items that passed in the previous round of a rework: stage key => item keys. They stay ✓ and
+     * cannot be changed; only the other items (the ones marked ✗ last time) are checked again.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function carriedItems(?OperationsReviewCycle $cycle): array
+    {
+        $previous = $cycle ? $this->reworkSource($cycle) : null;
+        if ($previous === null) {
+            return [];
+        }
+
+        return $this->stages($previous)
+            ->map(fn (OperationsReviewStage $s) => $s->items->where('result', OperationsReviewItem::PASSED)->pluck('item_key')->values()->all())
+            ->filter()
+            ->all();
+    }
+
+    private function assertNotCarried(OperationsReviewCycle $cycle, string $stage, array $statuses): void
+    {
+        $carried = $this->carriedItems($cycle)[$stage] ?? [];
+        foreach ($carried as $item) {
+            if (array_key_exists($item, $statuses) && $statuses[$item] !== 'passed') {
+                throw ValidationException::withMessages(['item' => rtrim(ReviewChecklist::items($stage)[$item] ?? $item, '.').' was verified in the previous round and cannot be changed. Only the items marked ✗ last time are checked again.']);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Stages
@@ -267,6 +334,7 @@ class SubmissionReviewService
         return DB::transaction(function () use ($task, $user, $stage, $item, $status) {
             $locked = $this->lockTask($task, $user);
             $cycle = $this->openCycle($locked);
+            $this->assertNotCarried($cycle, $stage, [$item => $status]);
             $row = $this->stageRow($cycle, $stage);
             $result = OperationsReviewItem::STATUS_TO_RESULT[$status];
             $reason = $status === 'failed' ? ReviewChecklist::reasonFor($stage, $item) : null;
@@ -473,6 +541,7 @@ class SubmissionReviewService
         return DB::transaction(function () use ($task, $user, $stage, $items, $statuses, $failed, $remark, $result, $selected) {
             $locked = $this->lockTask($task, $user);
             $cycle = $this->openCycle($locked);
+            $this->assertNotCarried($cycle, $stage, $statuses);
             $row = $this->stageRow($cycle, $stage);
             $existing = $row->items()->get()->keyBy('item_key');
             $obsolete = [];
@@ -913,15 +982,17 @@ class SubmissionReviewService
      *
      * @return Collection<int, OperationsCorrectionRemark>
      */
-    public function sendCorrectionRequest(DesignTask $task, User $user, ?string $method = null, ?string $deadline = null): Collection
+    public function sendCorrectionRequest(DesignTask $task, User $user, ?string $method = null, ?string $deadline = null, ?string $reworkDeadline = null): Collection
     {
         $this->authorize($user, $task);
+        // Rework Deadline: by when the Designer must resubmit the corrected files (asked at Return to Correction).
+        $reworkDue = $reworkDeadline !== null ? $this->reworkDeadline($reworkDeadline) : null;
         // Return to Correction may also fix the Production Method (In-house: with the Flex Ready Deadline,
         // which the Designer then sees on the rework). The outsource details are entered at final approval.
         $setup = filled($method) && DesignTask::query()->whereKey($task->id)->value('printing_method') === null
             ? $this->validateSetup($method, $deadline) : null;
 
-        $remarks = DB::transaction(function () use ($task, $user, $setup) {
+        $remarks = DB::transaction(function () use ($task, $user, $setup, $reworkDue) {
             $locked = $this->lockTask($task, $user);
             $cycle = OperationsReviewCycle::query()->where('design_task_id', $locked->id)->orderByDesc('cycle_no')->lockForUpdate()->first();
 
@@ -992,6 +1063,9 @@ class SubmissionReviewService
                 'completed_at' => now(),
                 'correction_requested_by' => $user->id,
                 'correction_requested_at' => now(),
+                'rework_deadline_at' => $reworkDue,
+                // The links reviewed in this round: shown as earlier links (plain text) once the Designer resubmits.
+                'reviewed_links' => array_values($locked->wetransfer_links ?? []) ?: null,
             ]);
 
             $from = $locked->status;
@@ -1009,8 +1083,8 @@ class SubmissionReviewService
 
             $stagesWithIssues = $created->pluck('stage_key')->unique()->map(fn ($k) => ReviewChecklist::stageLabel($k))->join(', ');
             $round = (int) $locked->operations_rework_count + 1;
-            $this->activity->log($locked, 'correction', 'correction_requested', 'Job marked for correction: Rework '.$round.' sent to the Designer as one grouped correction request with '.$created->count().' '.Str::plural('remark', $created->count()).' ('.$created->pluck('remark_code')->join(', ').'). Stages with corrections: '.$stagesWithIssues.'. Status: Correction Required.', $user, $cycle, [
-                'meta' => ['remarks' => $created->pluck('remark_code')->all()],
+            $this->activity->log($locked, 'correction', 'correction_requested', 'Job marked for correction: Rework '.$round.' sent to the Designer as one grouped correction request with '.$created->count().' '.Str::plural('remark', $created->count()).' ('.$created->pluck('remark_code')->join(', ').'). Stages with corrections: '.$stagesWithIssues.'.'.($reworkDue ? ' Rework Deadline: '.$reworkDue->format('d-M-Y g:i A').'.' : '').' Status: Correction Required.', $user, $cycle, [
+                'meta' => ['remarks' => $created->pluck('remark_code')->all(), 'rework_deadline' => $reworkDue?->toIso8601String()],
                 'from' => $opsFrom,
                 'to' => 'correction_required',
             ]);
@@ -1038,7 +1112,7 @@ class SubmissionReviewService
 
     /**
      * Final approval: all six stages completed with every item ticked. The details of the Production
-     * Method are confirmed again (In-house: the Flex Ready Deadline, editable; Outsource: every
+     * Method are confirmed again (both methods: the Flex Ready Deadline, editable; Outsource also every
      * Outsource Printing Detail, editable, files kept unless replaced). The cycle becomes verified, the
      * job Approved (Verified) with the approving user and time, and it moves to Approved Jobs.
      *
@@ -1052,7 +1126,8 @@ class SubmissionReviewService
         $saved = DesignTask::query()->whereKey($task->id)->value('printing_method'); // the caller's model may predate it
         $chosen = $saved === null ? $this->validateSetup($method, $deadline)['method'] : null;
         $effective = $saved ?? $chosen;
-        $confirmed = $effective === 'in_house' ? $this->futureDeadline($deadline) : null;
+        // Flex Ready Deadline: confirmed for In-house and for Outsource.
+        $confirmed = $this->futureDeadline($deadline);
         $details = null;
         $stored = ['files' => [], 'paths' => []];
 
@@ -1105,7 +1180,7 @@ class SubmissionReviewService
                 'approved_version' => $approvedVersion,
             ]);
 
-            if ($locked->printing_method === 'in_house') {
+            if (in_array($locked->printing_method, ['in_house', 'outsource'], true)) {
                 $confirmed ??= $this->futureDeadline($deadline); // the caller's model may predate the method being set
                 $previous = $locked->flex_ready_deadline_at;
 

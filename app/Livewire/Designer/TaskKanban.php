@@ -51,9 +51,13 @@ class TaskKanban extends Component
 
     public string $backwardReason = '';
 
-    public function mount(): void
+    /** In-house Projects Kanban (only Designer-Head-approved In-house jobs); false = My Tasks without them. */
+    public bool $inhouse = false;
+
+    public function mount(bool $inhouse = false): void
     {
         abort_unless(Auth::user()?->role === 'designer', 403);
+        $this->inhouse = $inhouse;
         $this->dateFrom = now()->startOfMonth()->format('Y-m-d');
         $this->dateTo = now()->endOfMonth()->format('Y-m-d');
 
@@ -175,6 +179,8 @@ class TaskKanban extends Component
             'dateTo' => $this->dateTo,
             'overdue' => $isOverdue,
             'includeOperations' => true,
+            // Main Kanban: client and In-house jobs together (null = no filter); In-house Projects page: In-house only.
+            'inhouse' => $this->inhouse ? true : null,
         ];
     }
 

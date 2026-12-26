@@ -27,9 +27,10 @@ Route::middleware(['auth', 'role:printing_manager,printer'])
         Route::middleware(EnsurePrintingReady::class)->group(function () {
             Route::get('/jobs', [PrintingController::class, 'jobs'])->name('jobs.index');
             Route::get('/performance', [PrintingReportController::class, 'performance'])->name('performance'); // a printer sees only their own figures
+            Route::get('/performance/export', [PrintingReportController::class, 'export'])->name('performance.export'); // Excel; a printer gets only their own jobs
             Route::get('/job/{printJobId}', [PrintingJobController::class, 'show'])->name('job.show');
             Route::get('/job/{printJobId}/files/{kind}/{index}', [PrintingJobController::class, 'file'])
-                ->whereIn('kind', ['creative', 'design', 'po'])->whereNumber('index')->name('job.file');
+                ->whereIn('kind', ['creative', 'reference', 'design', 'po'])->whereNumber('index')->name('job.file');
 
             Route::middleware('role:printing_manager')->group(function () {
                 Route::get('/incoming', [PrintingController::class, 'incoming'])->name('incoming.index');

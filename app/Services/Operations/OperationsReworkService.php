@@ -54,6 +54,17 @@ class OperationsReworkService
         return $cycle ? $cycle->remarks()->with('creator:id,name')->get() : collect();
     }
 
+    /** Rework Deadline of the open correction request (set at Return to Correction), or null. */
+    public static function reworkDeadline(DesignTask $task): ?\Illuminate\Support\Carbon
+    {
+        if (! $task->awaitsOperationsRework()) {
+            return null;
+        }
+
+        return OperationsReviewCycle::query()->where('design_task_id', $task->id)
+            ->where('status', OperationsReviewCycle::STATUS_CORRECTION_REQUESTED)->orderByDesc('cycle_no')->first()?->rework_deadline_at;
+    }
+
     /** Every remark ever sent for the Print Job (kept across cycles). @return Collection<int, OperationsCorrectionRemark> */
     public function allRemarks(DesignTask $task): Collection
     {

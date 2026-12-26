@@ -93,7 +93,7 @@ class PrintingIncomingJobsTest extends TestCase
         $task = $this->job();
         $method === 'in_house'
             ? $this->review->startReview($task, $this->ops, 'in_house', now()->addDays(4)->format('Y-m-d').'T15:00')
-            : $this->review->startReview($task, $this->ops, 'outsource', null, $this->details(), [
+            : $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', $this->details(), [
                 'zoho_po_document' => UploadedFile::fake()->create('po.pdf', 10), 'vendor_attachments' => [UploadedFile::fake()->create('vendor.pdf', 10)], 'printing_file' => UploadedFile::fake()->create('print.pdf', 10),
             ]);
         foreach (ReviewChecklist::STAGES as $stage => $def) {
@@ -112,7 +112,7 @@ class PrintingIncomingJobsTest extends TestCase
     {
         $task->printing_method === 'in_house'
             ? $this->review->completeVerification($task->fresh(), $this->ops, now()->addDays(4)->format('Y-m-d').'T15:00')
-            : $this->review->completeVerification($task->fresh(), $this->ops, null, $this->details());
+            : $this->review->completeVerification($task->fresh(), $this->ops, now()->addDays(4)->format('Y-m-d').'T15:00', $this->details());
     }
 
     /** Pages (incoming, jobs, outsource) that list the job for the Printing Manager. */
@@ -215,23 +215,26 @@ class PrintingIncomingJobsTest extends TestCase
         $this->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('Outsource Jobs');
     }
 
-    public function test_job_page_shows_only_the_overview_and_the_approved_design_file(): void
+    public function test_job_page_shows_the_overview_the_approved_design_file_and_the_bd_attachments(): void
     {
         $task = $this->reviewed('in_house');
         $this->approve($task);
 
         $this->actingAs($this->manager)->get(route('printing.job.show', $task->task_id))->assertOk()
             ->assertSee($task->print_id)->assertSee($task->task_id)->assertSee('Confirm In-house and Allocate')
-            ->assertSee('final.pdf')->assertDontSee('old.pdf')->assertDontSee('brief.pdf')->assertSee($this->ops->name)
+            ->assertSee('final.pdf')->assertDontSee('old.pdf')->assertSee($this->ops->name)
+            // BD Attachments are listed inside the Overview card, grouped by the ticket field (as on the BD task page).
+            ->assertSee('data-testid="pt-bd-attachments"', false)->assertSeeInOrder(['<h2>Overview</h2>', 'data-testid="pt-bd-card"', 'Attachments', 'Sample Files', 'brief.pdf', 'Printing File'], false)
             ->assertDontSee('checklist')->assertDontSee('Job history')
             // The review timeline (short activity list) is shown, read only; the checklists are not.
             ->assertSee('data-testid="oh-flow"', false)->assertDontSee('data-testid="oh-checklists"', false)->assertDontSee('data-testid="opsr-stage', false);
 
         $this->assertSame('content of final.pdf', $this->get(route('printing.job.file', [$task->task_id, 'creative', 1]))->assertOk()->streamedContent());
         $this->get(route('printing.job.file', [$task->task_id, 'creative', 0]))->assertNotFound(); // an earlier version
-        foreach (['reference', 'po'] as $kind) {
-            $this->get("/printing/job/{$task->task_id}/files/{$kind}/0")->assertNotFound();
-        }
+        $this->assertSame('content of brief.pdf', $this->get(route('printing.job.file', [$task->task_id, 'reference', 0]))->assertOk()->streamedContent());
+        $this->get(route('printing.job.file', [$task->task_id, 'reference', 9]))->assertNotFound(); // no such BD file
+        $this->get(route('printing.job.file', [$task->task_id, 'reference', 0, 'mode' => 'preview']))->assertStatus(415); // only audio opens in the browser
+        $this->get("/printing/job/{$task->task_id}/files/po/0")->assertNotFound();
     }
 
     public function test_operators_see_no_job_before_machine_allocation_and_other_roles_are_refused(): void
@@ -248,10 +251,12 @@ class PrintingIncomingJobsTest extends TestCase
             $this->get(route('printing.incoming.index'))->assertForbidden();
             $this->get(route('printing.outsource.index'))->assertForbidden();
             $this->get(route('printing.job.show', $task->task_id))->assertNotFound();
+            $this->get(route('printing.job.file', [$task->task_id, 'reference', 0]))->assertNotFound(); // BD files only once allocated
         }
         foreach ([$this->bd, $this->designer, $this->ops] as $user) {
             $this->actingAs($user)->get(route('printing.incoming.index'))->assertForbidden();
             $this->get(route('printing.job.file', [$task->task_id, 'creative', 1]))->assertForbidden();
+            $this->get(route('printing.job.file', [$task->task_id, 'reference', 0]))->assertForbidden();
         }
     }
 

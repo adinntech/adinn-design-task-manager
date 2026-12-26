@@ -47,6 +47,8 @@ class PrintingCollectionTest extends TestCase
         $this->assertTrue(str_contains($db, 'test') || str_contains($db, 'scratch'), "Refusing to run against '{$db}'.");
 
         Notification::fake();
+        // Start without a saved Collection Person for the test vertical (rolled back with the test).
+        \App\Models\OperationsVerticalCollector::query()->where('vertical', 'signage')->delete();
         $this->tag = strtoupper(Str::random(7));
         $this->bd = $this->user('bd');
         $this->ops = $this->user('operations', ['operation_verticals' => ['signage']]);
@@ -138,10 +140,11 @@ class PrintingCollectionTest extends TestCase
     {
         $task = $this->printed();
         $url = fn (string $id) => route('printing.collection.task', ['task_id' => $id]);
-        $this->actingAs($this->one)->getJson($url($task->task_id))->assertOk()->assertExactJson(['task_id' => $task->task_id, 'task_name' => $task->task_name, 'vertical' => 'Signage']);
+        $this->actingAs($this->one)->getJson($url($task->task_id))->assertOk()->assertExactJson(['task_id' => $task->task_id, 'task_name' => $task->task_name, 'vertical' => 'Signage', 'collector' => null,
+            'checklist' => ['items' => [], 'total' => 0, 'collected' => 0, 'stage' => 'printed', 'stage_label' => 'Not collected yet']]);
         $this->getJson($url($task->print_id))->assertOk()->assertJson(['task_id' => $task->task_id]);
 
-        $this->getJson($url('DT-NOPE'))->assertStatus(422)->assertJsonValidationErrors(['task_id' => 'No printing job has this Task ID. Check it and try again.']);
+        $this->getJson($url('DT-NOPE'))->assertStatus(422)->assertJsonValidationErrors(['task_id' => 'No printing job has this Task ID or Task Name. Check it and try again.']);
         $this->getJson($url((string) $task->id))->assertStatus(422); // a database id is not a Task ID
         $this->getJson($url(''))->assertStatus(422)->assertJsonValidationErrors(['task_id' => 'Enter the Task ID.']);
         $waiting = $this->job();
@@ -182,8 +185,10 @@ class PrintingCollectionTest extends TestCase
         $event = PrintingEvent::where('design_task_id', $task->id)->latest('id')->first();
         $this->assertSame(['collected', 'Printed', 'Partially Collected by Ravi Kumar (EMP-101)', $this->two->id], [$event->action, $event->previous_value, $event->new_value, $event->user_id]);
         Notification::assertSentTo($this->manager, PrintingUpdateNotification::class, fn ($n) => str_contains(json_encode($n->toArray($this->manager)), 'partially collected by Ravi Kumar (EMP-101)'));
-        $this->get(route('printing.collection.index'))->assertDontSee('data-testid="pc-confirm-dialog"', false)->assertSee('data-testid="pc-add"', false);
-        $this->assertSame([[$task->task_name, $task->task_id, 'Ravi Kumar', 'EMP-101', 'Road Show', '06 Mar 2031, 10:20 AM', 'Partially Collected']], $this->rows($this->two, 'printing.collection.index'));
+        $this->get(route('printing.collection.index'))->assertDontSee('data-testid="pc-confirm-dialog"', false)->assertDontSee('data-testid="pc-add"', false)->assertDontSee('data-testid="pc-table"', false);
+        // The Printer has no entries list (no Add Entry either: Collect from the job list); the Printing Manager sees the entry.
+        $this->assertSame([], $this->rows($this->two, 'printing.collection.index'));
+        $this->assertSame([[$task->task_name, $task->task_id, 'Ravi Kumar', 'EMP-101', 'Road Show', '06 Mar 2031, 10:20 AM', 'Partially Collected', $this->two->name]], $this->rows($this->manager, 'printing.collection.monitoring'));
     }
 
     public function test_the_entry_can_be_edited_once_and_is_locked_after_confirm(): void
@@ -280,9 +285,11 @@ class PrintingCollectionTest extends TestCase
 
         $one = [$first->task_name, $first->task_id, 'Ravi Kumar', 'EMP-101', 'Signage', '06 Mar 2031, 10:15 AM', 'Fully Collected'];
         $two = [$second->task_name, $second->task_id, 'Anitha S', '0103', 'Road Show', '07 Mar 2031, 04:40 PM', 'Partially Collected'];
-        $this->assertSame([$one], $this->rows($this->one, 'printing.collection.index'));
-        $this->assertSame([$two], $this->rows($this->two, 'printing.collection.index'));
-        $this->actingAs($this->one)->get(route('printing.collection.index'))->assertDontSee($second->task_id)->assertDontSee('Submitted By')->assertDontSee('data-testid="pc-confirm-dialog"', false);
+        // Printers have no entries list; the Printing Manager sees both entries with who submitted them.
+        $this->assertSame([], $this->rows($this->one, 'printing.collection.index'));
+        $this->assertEqualsCanonicalizing([[...$one, $this->one->name], [...$two, $this->two->name]], $this->rows($this->manager, 'printing.collection.monitoring'));
+        // Both operators see every printed job in the job list.
+        $this->actingAs($this->one)->get(route('printing.collection.index'))->assertDontSee('data-row="'.$second->task_id.'"', false)->assertDontSee('Submitted By')->assertDontSee('data-testid="pc-confirm-dialog"', false);
 
         // The other operator's entry, by its URL: refused, and nothing changes.
         foreach ([
@@ -328,7 +335,10 @@ class PrintingCollectionTest extends TestCase
         foreach ([[$this->manager, $route], [$this->ops, 'operations.collection.index']] as [$user, $page]) {
             $html = $this->actingAs($user)->get(route($page))->assertOk()->assertSee('read only')->assertSee('Submitted By')
                 ->assertDontSee('data-testid="pc-add"', false)->assertDontSee('data-testid="pc-dialog"', false)->getContent();
-            $this->assertSame(substr_count($html, 'method="POST"'), substr_count($html, 'method="POST" action="'.route('logout').'"'), 'View only.');
+            // View only, except the Operational Team's Collection Person forms (one per own vertical).
+            $collectorForms = substr_count($html, 'method="POST" action="'.url('/operations/collection-monitoring/collector/'));
+            $this->assertSame($user === $this->ops ? 1 : 0, $collectorForms);
+            $this->assertSame(substr_count($html, 'method="POST"'), $collectorForms + substr_count($html, 'method="POST" action="'.route('logout').'"'), 'View only.');
         }
     }
 
@@ -451,13 +461,47 @@ class PrintingCollectionTest extends TestCase
 
         $page = fn (array $q) => $this->actingAs($this->manager)->get(route('printing.performance', $q))->assertOk();
         $page(['period' => 'daily', 'date' => '2032-05-04'])->assertSee('data-testid="pp-tab-machine"', false)->assertDontSee('Jobs completed over time')->assertDontSee('data-testid="pp-trend"', false)->assertSee('data-testid="pp-jobs"', false)->assertSee('data-testid="pp-sqft"', false)->assertSee('Grando Solvent')->assertSee('data-name="Grando Solvent" data-value="2"', false)->assertDontSee($this->one->name)->assertDontSee($shared->task_id);
-        $page(['tab' => 'printer', 'period' => 'custom', 'from' => '2032-05-01', 'to' => '2032-05-04'])->assertSee('data-name="'.$this->one->name.'" data-value="80"', false)->assertDontSee('Grando Solvent');
-        // An operator sees the same count for their own jobs, and nothing of the other operator.
-        $mine = $this->actingAs($this->one)->get(route('printing.performance', ['tab' => 'machine', 'period' => 'daily', 'date' => '2032-05-04']))->assertOk()
-            ->assertSee('Jobs completed: 2')->assertSee('Printed Sq. Ft.: 80')->assertDontSee($this->two->name)->assertDontSee('pp-tab-machine')->assertDontSee('Grando Solvent');
+        // Individual printer performance: the jobs, and the different machines each operator printed on.
+        $printers = $page(['tab' => 'printer', 'period' => 'custom', 'from' => '2032-05-01', 'to' => '2032-05-04'])->assertSee('data-name="'.$this->one->name.'" data-value="80"', false)
+            ->assertSeeHtml('data-testid="pp-printers"')->assertDontSee('data-name="Grando Solvent"', false);
+        $this->assertSame([['Grando Solvent'], ['Grando Solvent', 'HP Latex 570']], [collect($printers->viewData('report')['rows'])->firstWhere('key', (string) $this->one->id)['machines'], collect($printers->viewData('report')['rows'])->firstWhere('key', (string) $this->two->id)['machines']]);
+        // An operator sees the same count for their own jobs, and nothing of the other operator: Printer-wise by default, Machine-wise too.
+        $mine = $this->actingAs($this->one)->get(route('printing.performance', ['period' => 'daily', 'date' => '2032-05-04']))->assertOk()
+            ->assertSee('Jobs completed: 2')->assertSee('Printed Sq. Ft.: 80')->assertDontSee($this->two->name)->assertSeeHtml('data-testid="pp-tab-machine"')->assertSeeHtml('data-testid="pp-machines-count">1<');
+        $this->actingAs($this->one)->get(route('printing.performance', ['tab' => 'machine', 'period' => 'daily', 'date' => '2032-05-04']))->assertOk()
+            ->assertSee('data-name="Grando Solvent" data-value="2"', false)->assertSee('data-name="HP Latex 570" data-value="0"', false)->assertDontSee($this->two->name)->assertDontSeeHtml('data-testid="pp-printers"');
         $this->assertSame([[$this->one->id, 50.0, 30.0]], array_map(fn ($r) => [(int) $r['key'], $r['sq_ft_trend'][10], $r['sq_ft_trend'][12]], $mine->viewData('report')['rows']));
         $this->actingAs($this->two)->get(route('printing.performance', ['period' => 'monthly', 'date' => '2032-05-04']))->assertSee('Jobs completed: 1')->assertSee('Printed Sq. Ft.: 20');
         $this->actingAs($this->ops)->get(route('printing.performance'))->assertForbidden();
         $this->actingAs($this->manager)->get(route('printing.performance').'?tab[]=x&period[]=x&date[]=y')->assertOk();
+    }
+
+    public function test_the_operational_team_sets_the_default_collector_of_its_vertical_and_the_printer_form_uses_it(): void
+    {
+        $url = route('operations.collection.collector', 'signage');
+        $this->actingAs($this->ops)->get(route('operations.collection.index'))->assertOk()
+            ->assertSeeHtml('data-testid="pc-collectors"')->assertSee('Collection Person')->assertSee('Not set yet');
+
+        // Validated; only the user's own verticals; other roles are refused.
+        $this->from(route('operations.collection.index'))->put($url, ['employee_id' => '', 'employee_name' => ''])->assertSessionHasErrorsIn('collector', ['employee_id', 'employee_name']);
+        $this->put(route('operations.collection.collector', 'outdoor'), ['employee_id' => 'E1', 'employee_name' => 'X'])->assertForbidden();
+        $this->actingAs($this->one)->put($url, ['employee_id' => 'E1', 'employee_name' => 'X'])->assertForbidden();
+        $this->actingAs($this->manager)->put($url, ['employee_id' => 'E1', 'employee_name' => 'X'])->assertForbidden();
+        $this->assertSame(0, \App\Models\OperationsVerticalCollector::where('vertical', 'signage')->count());
+
+        $this->actingAs($this->ops)->put($url, ['employee_id' => 'EMP-501', 'employee_name' => '  Suresh   Babu '])->assertRedirect(route('operations.collection.index'));
+        $this->get(route('operations.collection.index'))->assertOk()
+            ->assertSeeHtml('data-testid="pc-collector-name">Suresh Babu<')->assertSeeHtml('data-testid="pc-collector-id">EMP-501<');
+
+        // Editable: one person per vertical, changed in place.
+        $this->put($url, ['employee_id' => 'EMP-777', 'employee_name' => 'Anitha'])->assertRedirect();
+        $row = \App\Models\OperationsVerticalCollector::where('vertical', 'signage')->sole();
+        $this->assertSame(['EMP-777', 'Anitha', $this->ops->id], [$row->employee_id, $row->employee_name, (int) $row->updated_by]);
+
+        // The Printer Operator's Task ID check returns the vertical's collector to fill the form.
+        $task = $this->printed();
+        $this->actingAs($this->one)->getJson(route('printing.collection.task', ['task_id' => $task->task_id]))->assertOk()
+            ->assertJsonPath('collector.employee_id', 'EMP-777')->assertJsonPath('collector.employee_name', 'Anitha');
+        $this->actingAs($this->manager)->get(route('printing.collection.monitoring'))->assertOk()->assertDontSeeHtml('data-testid="pc-collectors"');
     }
 }

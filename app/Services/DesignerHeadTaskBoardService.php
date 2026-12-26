@@ -306,7 +306,7 @@ class DesignerHeadTaskBoardService
             ->all();
 
         $tasks = $this->applyFilters(
-            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
             array_merge($filters, ['priority' => ''])
         )
             ->where('status', '!=', 'completed')
@@ -357,7 +357,10 @@ class DesignerHeadTaskBoardService
             // Designer Head team scope — only set by the Designer Head board/export
             // (their team's designer ids); absent/null for Designer's own board and
             // BD's board, which stay unaffected.
-            ->when(($filters['headDesignerIds'] ?? null) !== null, fn ($query) => $query->whereIn('designer_id', $filters['headDesignerIds']));
+            ->when(($filters['headDesignerIds'] ?? null) !== null, fn ($query) => $query->whereIn('designer_id', $filters['headDesignerIds']))
+            // In-house Projects Kanbans (BD / Designer): true = only those jobs, false = everything else. Unset (Designer
+            // Head board, mobile API, exports): every task as before.
+            ->when(isset($filters['inhouse']), fn ($query) => $filters['inhouse'] ? $query->managedInhouse() : $query->notManagedInhouse());
     }
 
     /**
@@ -381,7 +384,7 @@ class DesignerHeadTaskBoardService
     {
         $tasks = $this->originBetween(
             $this->applyFilters(
-                DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+                DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
                 $filters
             ),
             $periodStart,
@@ -431,7 +434,7 @@ class DesignerHeadTaskBoardService
             ->pluck('design_task_id');
 
         return $this->applyFilters(
-            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
             $filters
         )
             ->whereIn('status', self::CARRY_FORWARD_STATUSES)
@@ -461,7 +464,7 @@ class DesignerHeadTaskBoardService
     {
         return $this->originBetween(
             $this->applyFilters(
-                DesignTask::query()->with(['designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+                DesignTask::query()->with(['designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
                 $filters
             )->where('status', 'swap_tasks'),
             $periodStart,
@@ -511,7 +514,7 @@ class DesignerHeadTaskBoardService
     private function continuationFromTasks(array $filters, Carbon $periodStart, Carbon $periodEnd, SupportCollection $excludeIds): Collection
     {
         $completed = $this->applyFilters(
-            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+            DesignTask::query()->with(['bdReview', 'designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
             $filters
         )
             ->where('status', 'completed')
@@ -531,7 +534,7 @@ class DesignerHeadTaskBoardService
         }
 
         $swapped = $this->applyFilters(
-            DesignTask::query()->with(['designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected']),
+            DesignTask::query()->with(['designer:id,name', 'assigner:id,name'])->whereNotIn('status', ['draft', 'pending_bd_approval', 'bd_rejected', 'pending_head_approval', 'head_rejected', 'head_aborted']),
             $filters
         )
             ->where('status', 'swap_tasks')

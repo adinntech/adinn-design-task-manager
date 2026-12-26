@@ -199,7 +199,9 @@ class MobileBdCreateApiTest extends TestCase
 
         $task = DesignTask::findOrFail($res->json('id'));
         $this->assertSame('in_house', $task->task_category);
-        $this->assertSame('assigned_tasks', $task->status);
+        // Waits for the Designer Head; the app does not send Sq. Ft. yet, so it is optional here.
+        $this->assertSame('pending_head_approval', $task->status);
+        $this->assertNull($task->inhouse_sq_ft);
 
         $this->actingAs($this->bd, 'sanctum')->postJson('/api/v1/bd/tasks/in-house', ['task_name' => 'x'])
             ->assertStatus(422)->assertJsonValidationErrors(['vertical', 'designer_id', 'description']);

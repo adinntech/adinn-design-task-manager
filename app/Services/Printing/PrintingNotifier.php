@@ -19,10 +19,16 @@ class PrintingNotifier
         $this->toRole('printing_manager', $by, 'New approved job', $this->ref($task).' was approved by Operations for '.($task->printing_method === 'outsource' ? 'Outsource' : 'In-house').'.', $task, 'approved');
     }
 
+    /** In-house Projects: BD checked the job and moved it to Print File (no Operations review). */
+    public function inhouseFromBd(DesignTask $task, User $by): void
+    {
+        $this->toRole('printing_manager', $by, 'New In-house project job', $this->ref($task).' was checked by '.$by->name.' (BD) and moved to Print File.', $task, 'approved');
+    }
+
     public function allocated(PrintingAllocation $allocation, User $by, bool $changed = false): void
     {
         $this->toRole('printer', $by, $changed ? 'Machine changed' : 'New printing job',
-            $this->ref($allocation->task).($changed ? ' is now on ' : ' is ready to print on ').$allocation->machineName().'.', $allocation->task, $changed ? 'machine_reallocated' : 'machine_allocated');
+            $this->ref($allocation->task).($changed ? ' is now on ' : ' is ready to print on ').$allocation->machineName().($allocation->passesLabel() ? ' ('.$allocation->passesLabel().')' : '').'.', $allocation->task, $changed ? 'machine_reallocated' : 'machine_allocated');
     }
 
     public function production(PrintingAllocation $allocation, User $by, string $action, ?string $reason): void

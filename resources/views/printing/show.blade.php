@@ -13,7 +13,7 @@
         + (! isset($all['Width']) && $row['dimensions'] ? ['Dimensions' => $row['dimensions']] : [])
         + collect(['Print Type', 'Quantity', 'Colour Details', 'Dealer Name', 'Vertical', 'Designer Name', 'Delivery Location', 'Delivery Address', 'Contact Person', 'Contact Number'])->mapWithKeys(fn ($l) => [$l => $all[$l] ?? null])->filter()->all();
 
-    // The approved design files only. Older versions and BD attachments are never listed.
+    // The approved design files only (older versions are never listed). BD attachments have their own card.
     $downloads = collect($row['files'])->map(fn ($f) => ['Approved design file', $f['name'], $file('creative', $f['index'])]);
     if ($manager && ! $inHouse && $row['job']) {
         if ($row['design_file'] && ! $moved) { $downloads->push(['Design file for the vendor', $row['design_file'], $file('design', 0)]); }
@@ -57,7 +57,9 @@
         </div>
     @endif
     <div data-live="{{ $row['method'].'-'.$allocation?->stage().'-'.($allocation->machine ?? '').'-'.($timeline->first()->id ?? 0) }}"
-        x-data="{ dialog: @js($dialog), machine: @js(old('machine', '')), sending: false, plan: @js($plan), qty: @js(old('printed_quantity', $plan['quantity'] ?? '')),
+        x-data="{ dialog: @js($dialog), machine: @js(old('machine', '')), passes: @js((string) old('passes', $allocation?->print_passes ?? '')), sending: false, plan: @js($plan), qty: @js(old('printed_quantity', $plan['quantity'] ?? '')),
+            prows: @js(collect($plan['rows'])->map(fn ($r, $k) => ['k' => $k, 'sq_ft' => $r['sq_ft']])->values()), picked: @js(array_map('strval', (array) old('printed_rows', array_keys($plan['rows'])))),
+            pickedSq() { return this.prows.filter(r => this.picked.includes(String(r.k))).reduce((s, r) => s + r.sq_ft, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
             sqft() { const n = parseInt(this.qty, 10); return n > 0 ? (this.plan.sq_ft / (this.plan.quantity || n) * n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '\u2014'; }, names: @js(array_map(fn ($m) => $m['name'], $machines)), levels: @js(array_map(fn ($m) => $m['level'], $machines)) }" @keydown.escape.window="dialog = ''">
     <header class="rv-head pt-head">
         <div>
@@ -87,6 +89,7 @@
             <div><dt>Flex Ready Deadline</dt><dd>{{ $row['deadline_date'] ? $row['deadline_date'].', '.$row['deadline_time'] : $dash }}</dd></div>
             @if($allocation)
                 <div><dt>Assigned Machine</dt><dd data-testid="pt-machine">{{ $allocation->machineName() }}</dd></div>
+                <div><dt>Passes</dt><dd data-testid="pt-passes-value">{{ $allocation->passesLabel() ?? 'Not set' }}</dd></div>
             @else
                 <div><dt>Production Method</dt><dd>{{ $row['method'] }}</dd></div>
             @endif
@@ -156,20 +159,33 @@
                             </label>
                         @endforeach
                     </div>
+                    {{-- Number of passes the operators print with (required with the machine). --}}
+                    <fieldset class="pt-passes pt-pad" data-testid="pt-passes">
+                        <legend>Passes <i>*</i></legend>
+                        <div class="pt-pass-options" role="radiogroup" aria-label="Number of passes">
+                            @foreach(\App\Models\PrintingAllocation::PASSES as $p)
+                                <label class="pt-pass" :class="passes === '{{ $p }}' && 'is-on'">
+                                    <input type="radio" name="passes" value="{{ $p }}" x-model="passes" required data-testid="pt-pass-{{ $p }}">
+                                    <b>{{ $p }} Pass</b>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('passes')<small class="pt-err" role="alert">{{ $message }}</small>@enderror
+                    </fieldset>
                     <label class="pt-field pt-pad"><span>{{ $change ? 'Reason for the change' : 'Note' }} <i x-show="{{ $change ? 'true' : "levels[machine] === 'bad'" }}">*</i></span>
                         <input type="text" name="note" value="{{ old('note') }}" maxlength="1000" @if($change) required @else :required="levels[machine] === 'bad'" @endif placeholder="{{ $change ? 'For example: machine under maintenance' : 'Needed only when the machine is not suitable' }}">
                     </label>
-                    <footer class="pt-actions"><button type="button" class="rv-btn rv-btn-red" :disabled="! machine" @click="$refs.machineForm.reportValidity() && (dialog = 'machine')" data-testid="pt-allocate">{{ $change ? 'Change Machine' : 'Confirm In-house and Allocate' }}</button></footer>
+                    <footer class="pt-actions"><button type="button" class="rv-btn rv-btn-red" :disabled="! machine || ! passes" @click="$refs.machineForm.reportValidity() && (dialog = 'machine')" data-testid="pt-allocate">{{ $change ? 'Change Machine' : 'Confirm In-house and Allocate' }}</button></footer>
                     <div class="pt-back" x-show="dialog === 'machine'" x-cloak :data-open="dialog === 'machine'" @click.self="dialog = ''">
                         <div class="rv-modal rv-modal-sm" role="dialog" aria-modal="true" aria-labelledby="ptMachineTitle">
                             <header class="rv-modal-head"><h2 id="ptMachineTitle">{{ $change ? 'Change the machine?' : 'Allocate this machine?' }}</h2></header>
-                            <div class="rv-modal-body"><p class="rv-help"><b>{{ $row['print_id'] }}</b> will be on <b x-text="names[machine]"></b>. Both operators will see it as Ready to Print. Printing starts only when an operator starts it.</p></div>
+                            <div class="rv-modal-body"><p class="rv-help"><b>{{ $row['print_id'] }}</b> will be on <b x-text="names[machine]"></b> with <b x-text="passes + ' Pass'"></b>. Both operators will see it as Ready to Print. Printing starts only when an operator starts it.</p></div>
                             <footer class="rv-modal-foot"><button type="button" class="rv-btn rv-btn-ghost" @click="dialog = ''">Cancel</button><button type="submit" class="rv-btn rv-btn-red" :disabled="sending" data-testid="pt-allocate-confirm">Confirm</button></footer>
                         </div>
                     </div>
                 </form>
             @elseif($status === 'printing')
-                <p class="pt-note">Printing on <b>{{ $allocation->machineName() }}</b>. The machine can be changed only while the job is paused.</p>
+                <p class="pt-note">Printing on <b>{{ $allocation->machineName() }}</b>@if($allocation->passesLabel()) with <b>{{ $allocation->passesLabel() }}</b>@endif. The machine can be changed only while the job is paused.</p>
             @else
                 <p class="pt-note">Printed on <b>{{ $allocation->machineName() }}</b>.</p>
             @endif
@@ -179,12 +195,18 @@
     <section class="rv-card">
         <header class="rv-card-head"><h2>Overview</h2></header>
         <dl class="rv-kv pt-kv">@foreach($details as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value ?: $dash }}</dd></div>@endforeach</dl>
+        @if($plan['rows'] !== [])<div class="rv-pad pt-kv-line">@include('printing.partials.print-rows', ['rows' => $plan['rows']])</div>@endif
         @if($manager && ! $inHouse)
             <dl class="rv-kv pt-kv pt-kv-line" data-testid="pt-job-outsource">
                 @foreach(['Outsource Reason' => $row['reason'], 'Vendor' => $row['vendor'], 'Vendor Address' => $row['job']?->vendor_address, 'Vendor Details' => $row['job']?->vendor_info, 'Outsource Status' => $row['outsource_status']] as $label => $value)@if($value || ! in_array($label, ['Vendor Details', 'Vendor Address'], true))<div><dt>{{ $label }}</dt><dd>{{ $value ?: $dash }}</dd></div>@endif @endforeach
                 @if($row['zoho_url'] && preg_match('~^https?://~i', $row['zoho_url']))<div><dt>Zoho PO URL</dt><dd><a class="rv-file-link" href="{{ $row['zoho_url'] }}" target="_blank" rel="noopener noreferrer">Open in Zoho</a></dd></div>@endif
             </dl>
         @endif
+        @push('styles')<link rel="stylesheet" href="{{ asset('css/bd-attachments.css') }}?v={{ @filemtime(public_path('css/bd-attachments.css')) }}">@endpush
+        <div class="rv-pad pt-bd" data-testid="pt-bd-card">
+            <h3 class="bda-head">Attachments <span class="bda-count">{{ collect($bdGroups)->flatten(1)->count() }}</span></h3>
+            @include('operations.partials.bd-attachments', ['groups' => $bdGroups, 'testid' => 'pt-bd-attachments'])
+        </div>
     </section>
 
     <section class="rv-card">
@@ -240,16 +262,20 @@
         @endphp
         @foreach($popups as $key => [$heading, $button, $class])
             <div class="pt-back" x-show="dialog === '{{ $key }}'" x-cloak :data-open="dialog === '{{ $key }}'" @click.self="dialog = ''">
-                <form class="rv-modal rv-modal-sm" role="dialog" aria-modal="true" aria-label="{{ $heading }}" method="POST" action="{{ route('printing.job.operate', [$row['task_id'], $key]) }}" @submit="sending = true" data-testid="pt-dialog-{{ $key }}">@csrf
+                <form class="rv-modal {{ $key === 'complete' && $plan['rows'] !== [] ? 'pt-modal-rows' : 'rv-modal-sm' }}" role="dialog" aria-modal="true" aria-label="{{ $heading }}" method="POST" action="{{ route('printing.job.operate', [$row['task_id'], $key]) }}" @submit="sending = true" data-testid="pt-dialog-{{ $key }}">@csrf
                     <input type="hidden" name="_dialog" value="{{ $key }}">
                     <header class="rv-modal-head"><h2>{{ $heading }}</h2></header>
                     <div class="rv-modal-body pt-stack">
                         @if($key === 'start')
-                            <p class="rv-help"><b>{{ $row['print_id'] }}</b> on <b>{{ $allocation->machineName() }}</b>. The start time is recorded with your name.</p>
+                            <p class="rv-help"><b>{{ $row['print_id'] }}</b> on <b>{{ $allocation->machineName() }}</b>@if($allocation->passesLabel()) with <b>{{ $allocation->passesLabel() }}</b>@endif. The start time is recorded with your name.</p>
                         @elseif($key === 'stop')
-                            <div class="pt-stack" x-data="{ why: @js(old('reason_key', '')) }">
+                            @php $so = $shiftOver ?? ['available' => true, 'from' => null, 'shift' => null]; @endphp
+                            {{-- "Shift time over" opens at the minute after the shift ends, by the server's clock, without a reload. --}}
+                            <div class="pt-stack" x-data="{ why: @js(old('reason_key', '')), soAt: @js($so['available'] ? 0 : $so['from']->getTimestampMs()), soOk: @js($so['available']), t0: @js(now()->getTimestampMs()), p0: performance.now(),
+                                    init() { if (! this.soOk) { const tick = () => { this.soOk = this.t0 + performance.now() - this.p0 >= this.soAt; if (! this.soOk) setTimeout(tick, 5000); }; tick(); } } }">
                                 <label class="pt-field"><span>Reason <i>*</i></span>
-                                    <select name="reason_key" x-model="why" required data-testid="pt-pause-reason"><option value="">Select the reason</option>@foreach($pauseReasons as $rk => $rl)<option value="{{ $rk }}">{{ $rl }}</option>@endforeach</select>
+                                    <select name="reason_key" x-model="why" required data-testid="pt-pause-reason"><option value="">Select the reason</option>@foreach($pauseReasons as $rk => $rl)<option value="{{ $rk }}" @if($rk === 'shift_over') data-testid="pt-reason-shift-over" @disabled(! $so['available']) :disabled="! soOk" @endif>{{ $rl }}</option>@endforeach</select>
+                                    @if($so['shift'])<small x-show="! soOk" data-testid="pt-shift-note">Shift time over is available from {{ $so['from']->format('g:i A') }} (your shift: {{ $so['shift'] }}).</small>@endif
                                     @error('reason_key')<small class="pt-err" role="alert">{{ $message }}</small>@enderror</label>
                                 <template x-if="why === 'shift_over'">
                                     <label class="pt-field"><span>Hand over to <i>*</i></span>
@@ -264,16 +290,24 @@
                                     @error('reason')<small class="pt-err" role="alert">{{ $message }}</small>@enderror</label>
                             </div>
                         @else
+                            @if($plan['rows'] !== [])
+                                <p class="rv-help">Untick any artwork that was not printed. The quantity and Sq. Ft. are worked out from the ticked rows.</p>
+                                @include('printing.partials.print-rows', ['rows' => $plan['rows'], 'pick' => true])
+                                <small class="pt-err" role="alert" x-show="! picked.length" x-cloak>Tick at least one printed artwork.</small>
+                                @error('printed_rows')<small class="pt-err" role="alert">{{ $message }}</small>@enderror
+                                @error('printed_rows.*')<small class="pt-err" role="alert">{{ $message }}</small>@enderror
+                            @else
                             <label class="pt-field"><span>Actual Printed Quantity <i>*</i></span><input type="number" name="printed_quantity" min="1" max="1000000" step="1" x-model="qty" required inputmode="numeric">@if($plan['quantity'])<small>Job quantity: {{ $plan['quantity'] }}. Change it only if a different quantity was printed.</small>@endif</label>
                             @if($plan['sq_ft'] !== null)
                                 <div class="pt-field"><span>Printed Sq. Ft.</span><output class="pt-auto" data-testid="pt-sqft" x-text="sqft()">{{ $row['sq_ft'] }}</output><small>Calculated from the Overview: {{ $row['sq_ft'] }} sq. ft.{{ $plan['quantity'] ? ' for quantity '.$plan['quantity'] : '' }}.</small></div>
                             @else
                             <label class="pt-field"><span>Actual Printed Sq. Ft. <i>*</i></span><input type="number" name="printed_sq_ft" min="0.01" max="9999999" step="0.01" value="{{ old('printed_sq_ft') }}" required inputmode="decimal"><small>The Overview has no Sq. Ft., so enter what was printed.</small></label>
                             @endif
+                            @endif
                             <label class="pt-field"><span>Completion Remarks (optional)</span><textarea name="completion_remarks" rows="2" maxlength="2000">{{ old('completion_remarks') }}</textarea></label>
                         @endif
                     </div>
-                    <footer class="rv-modal-foot"><button type="button" class="rv-btn rv-btn-ghost" @click="dialog = ''">Cancel</button><button type="submit" class="rv-btn {{ $class }}" :disabled="sending" data-testid="pt-{{ $key }}-confirm">{{ $button }}</button></footer>
+                    <footer class="rv-modal-foot"><button type="button" class="rv-btn rv-btn-ghost" @click="dialog = ''">Cancel</button><button type="submit" class="rv-btn {{ $class }}" :disabled="sending{{ $key === 'complete' && $plan['rows'] !== [] ? ' || ! picked.length' : '' }}" data-testid="pt-{{ $key }}-confirm">{{ $button }}</button></footer>
                 </form>
             </div>
         @endforeach

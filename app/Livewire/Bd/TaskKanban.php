@@ -6,6 +6,7 @@ use App\Models\DesignTask;
 use App\Models\DesignTaskRequest;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
+use App\Services\DesignerBoardService;
 use App\Services\DesignerHeadTaskBoardService;
 use App\Services\DesignTaskBdApprovalService;
 use App\Services\TaskNotificationService;
@@ -50,9 +51,13 @@ class TaskKanban extends Component
 
     public string $confirmTaskLabel = '';
 
-    public function mount(): void
+    /** In-house Projects Kanban (only Designer-Head-approved In-house jobs); false = the normal BD Kanban without them. */
+    public bool $inhouse = false;
+
+    public function mount(bool $inhouse = false): void
     {
         abort_unless(Auth::user()?->role === 'bd', 403);
+        $this->inhouse = $inhouse;
         $this->dateFrom = now()->startOfMonth()->format('Y-m-d');
         $this->dateTo = now()->endOfMonth()->format('Y-m-d');
 
@@ -191,7 +196,7 @@ class TaskKanban extends Component
 
         app(TaskNotificationService::class)->bdApprovalDecided($task, 'approved', Auth::user(), $comment);
 
-        $this->dispatch('bd-task-updated', message: 'Task confirmed and moved to New Assignments.');
+        $this->dispatch('bd-task-updated', message: $task->status === DesignTask::STATUS_PENDING_HEAD_APPROVAL ? 'Task confirmed and sent to the Designer Head for approval.' : 'Task confirmed and moved to New Assignments.');
     }
 
     private function rejectConfirmation(int $taskId, string $comment): void
@@ -224,6 +229,8 @@ class TaskKanban extends Component
             'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo,
             'overdue' => $isOverdue,
+            // Main Kanban: client and In-house jobs together (null = no filter); In-house Projects page: In-house only.
+            'inhouse' => $this->inhouse ? true : null,
         ];
     }
 
@@ -376,7 +383,7 @@ class TaskKanban extends Component
         // through the shared board service (that one is used by Designer/
         // Designer Head too). They are queried here directly, prepended as the
         // first column, and appended to the tasks so the column renders them.
-        $drafts = DesignTask::query()
+        $drafts = $this->inhouse ? new Collection : DesignTask::query()
             ->with(['assigner:id,name'])
             ->where('status', 'draft')
             ->where('assigned_by', Auth::id())
@@ -387,7 +394,7 @@ class TaskKanban extends Component
         // "queried directly, prepended as its own column" treatment as drafts,
         // since pending_bd_approval is deliberately excluded from the shared
         // board query (see DesignerHeadTaskBoardService).
-        $pendingConfirmations = DesignTask::query()
+        $pendingConfirmations = $this->inhouse ? new Collection : DesignTask::query()
             ->with(['designer:id,name'])
             ->where('status', 'pending_bd_approval')
             ->where('assigned_by', Auth::id())
@@ -395,7 +402,9 @@ class TaskKanban extends Component
             ->get();
 
         $statuses = $board['statuses'];
-        $statuses = ['pending_bd_approval' => 'New Task Requests', 'draft' => 'Draft'] + $statuses;
+        if (! $this->inhouse) {
+            $statuses = ['pending_bd_approval' => 'New Task Requests', 'draft' => 'Draft'] + $statuses;
+        }
 
         // Prepare Printing File is its own stage before Completed, and is not period-scoped:
         // a ticket stays here until the Designer moves it to Operations.
@@ -403,7 +412,11 @@ class TaskKanban extends Component
         $term = '%'.trim($this->search).'%';
         $printingTasks = DesignTask::query()
             ->with(['designer:id,name'])
-            ->where('status', DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            // In-house Kanban: Prepare Printing File, then Review (the Designer sent the files to BD).
+            // Print files BD sent back from the Review go to BD Rework until the Designer moves them to BD again.
+            // (Review and its rework only ever hold In-house jobs, so the main Kanban shows them too.)
+            ->whereIn('status', [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK])
+            ->when($this->inhouse, fn ($q) => $q->managedInhouse())
             ->where('assigned_by', Auth::id())
             ->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', $term)
                 ->orWhere('task_name', 'like', $term)->orWhere('party_name', 'like', $term)))
@@ -415,14 +428,26 @@ class TaskKanban extends Component
             ->orderByDesc('updated_at')
             ->get();
 
-        $printingColumn = [DesignTask::STATUS_PREPARE_PRINTING_FILE => DesignTask::HANDOVER_STAGE_LABELS[DesignTask::STATUS_PREPARE_PRINTING_FILE]];
+        $printingColumn = [DesignTask::STATUS_PREPARE_PRINTING_FILE => DesignTask::HANDOVER_STAGE_LABELS[DesignTask::STATUS_PREPARE_PRINTING_FILE]]
+            + [DesignTask::STATUS_INHOUSE_PRINT_REVIEW => $this->inhouse ? 'Review' : 'In-house Review'];
         $completedAt = array_search('completed', array_keys($statuses), true);
         $statuses = $completedAt === false
             ? $statuses + $printingColumn
             : array_slice($statuses, 0, $completedAt, true) + $printingColumn + array_slice($statuses, $completedAt, null, true);
 
+        // Rework is two columns: rework BD asked for, and corrections sent by the Operational Team. The In-house
+        // Kanban never involves Operations, so it has BD Rework only.
+        $withRework = [];
+        foreach ($statuses as $key => $label) {
+            $withRework[$key] = $key === 'rework' ? 'BD Rework' : $label;
+            if ($key === 'rework' && ! $this->inhouse) {
+                $withRework[DesignerBoardService::OPERATIONAL_REWORK] = 'Operational Rework';
+            }
+        }
+        $statuses = $withRework;
+
         $tasks = $tasks
-            ->reject(fn (DesignTask $t) => $t->status === DesignTask::STATUS_PREPARE_PRINTING_FILE)
+            ->reject(fn (DesignTask $t) => in_array($t->status, [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK], true))
             ->concat($drafts)->concat($pendingConfirmations)->concat($printingTasks);
 
         $periodLabel = $this->period === 'custom'

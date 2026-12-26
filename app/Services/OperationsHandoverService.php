@@ -47,6 +47,11 @@ class OperationsHandoverService
                 throw new AuthorizationException('You are not allowed to hand over this task.');
             }
 
+            // An In-house project never goes to Operations: the Designer sends it to BD (sendToBd).
+            if ($locked->isManagedInhouse()) {
+                throw ValidationException::withMessages(['handover' => 'This is an In-house project. Send it to BD instead of Operations.']);
+            }
+
             if ($locked->status !== DesignTask::STATUS_PREPARE_PRINTING_FILE) {
                 throw ValidationException::withMessages(['handover' => 'This ticket is no longer in Prepare Printing File. It may have been moved to Operations already.']);
             }
@@ -99,6 +104,74 @@ class OperationsHandoverService
 
         $fresh = $task->fresh();
         $this->notifications->movedToOperations($fresh, $designer);
+
+        return $fresh;
+    }
+
+    /**
+     * In-house Projects job (Designer Head approved): instead of Move to Operations, the Designer sends the printing
+     * files to BD (status inhouse_print_review). Same checks as the handover (Print Details, a WeTransfer link, a
+     * printing file, all six verification stages), no Operations Team. BD then checks it and moves it to Print File.
+     */
+    /** In-house: an active printing file BD has not received yet (uploaded after BD returned the job). */
+    public static function hasNewInhouseFile(DesignTask $task): bool
+    {
+        return collect($task->printing_attachments ?? [])->contains(fn ($f) => is_array($f) && empty($f['removed_at']) && empty($f['sent_to_bd_at']));
+    }
+
+    public function sendToBd(DesignTask $task, User $designer, array $print): DesignTask
+    {
+        $details = self::validatePrintDetails($print);
+
+        DB::transaction(function () use ($task, $designer, $details) {
+            $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
+
+            if (! $locked->canBePreparedForPrintingBy($designer)) {
+                throw new AuthorizationException('You are not allowed to send this task to BD.');
+            }
+            if (! $locked->isManagedInhouse()) {
+                throw ValidationException::withMessages(['handover' => 'Only an In-house project is sent to BD. Move this ticket to Operations.']);
+            }
+            // From Prepare Printing File, or from BD Rework after BD returned the files.
+            $from = $locked->status;
+            if (! in_array($from, [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REWORK], true)) {
+                throw ValidationException::withMessages(['handover' => 'This ticket is no longer in Prepare Printing File. It may have been moved to BD already.']);
+            }
+
+            $active = array_values(array_filter($locked->printing_attachments ?? [], fn ($f) => empty($f['removed_at'])));
+            $missing = array_filter([
+                'linkInput' => ($locked->wetransfer_links ?? []) === [] ? 'Add at least one WeTransfer link.' : null,
+                'uploadIds' => $active === [] ? 'Upload at least one printing file.' : null,
+            ]);
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing + ['handover' => 'Add a WeTransfer link and upload a printing file before moving this ticket to BD.']);
+            }
+            // After BD returned it to correction, a new (corrected) printing file must be uploaded first.
+            if ($from === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! self::hasNewInhouseFile($locked)) {
+                throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'BD returned this job to correction. Upload the corrected printing file before moving it to BD again.']);
+            }
+            if (! $this->checklist->isComplete($locked)) {
+                throw ValidationException::withMessages(['handover' => 'Complete all six verification stages before moving this ticket to BD.']);
+            }
+
+            // Files BD receives now are kept from here on: removing one later only takes it out of the active set.
+            $files = array_map(fn ($f) => empty($f['removed_at']) && empty($f['sent_to_bd_at']) ? $f + ['sent_to_bd_at' => now()->toIso8601String()] : $f, $locked->printing_attachments ?? []);
+            OperationsTaskWriter::update($locked, ['status' => DesignTask::STATUS_INHOUSE_PRINT_REVIEW, 'printing_attachments' => $files] + $details);
+            // BD's open rework remarks are answered by this resubmission (the remarks themselves are kept).
+            \App\Models\InhouseReviewRemark::query()->where('design_task_id', $locked->id)->whereNull('resolved_at')->update(['resolved_at' => now()]);
+
+            DesignTaskStatusHistory::create([
+                'design_task_id' => $locked->id,
+                'from_status' => $from,
+                'to_status' => DesignTask::STATUS_INHOUSE_PRINT_REVIEW,
+                'changed_by' => $designer->id,
+                'change_source' => 'inhouse_sent_to_bd',
+                'note' => ($from === DesignTask::STATUS_INHOUSE_PRINT_REWORK ? 'In-house project: corrected printing files moved to BD again.' : 'In-house project: printing files moved to BD for review.').' Designer verification: 6 of 6 stages verified.',
+            ]);
+        });
+
+        $fresh = $task->fresh();
+        app(InhouseProjectService::class)->sentToBd($fresh, $designer);
 
         return $fresh;
     }

@@ -30,6 +30,10 @@ Route::middleware(['auth', 'role:operations'])
         // Collection entries confirmed by the Printer Operators (the Printing Manager sees the same page).
         Route::get('/collection-monitoring', [CollectionController::class, 'index'])
             ->middleware(EnsurePrintingReady::class.':collections')->name('collection.index');
+        // Default collector (Employee ID and Name) of one of the user's verticals.
+        Route::put('/collection-monitoring/collector/{vertical}', [CollectionController::class, 'saveCollector'])
+            ->where('vertical', '[a-z_]+')
+            ->middleware(EnsurePrintingReady::class.':collections')->name('collection.collector');
         Route::get('/outsource-tasks', [PrintQueueController::class, 'outsourceTasks'])->name('outsource.index');
         Route::get('/submissions/{printJobId}/outsource', [PrintQueueController::class, 'outsourceDetails'])
             ->where('printJobId', '[A-Za-z0-9\-]+')

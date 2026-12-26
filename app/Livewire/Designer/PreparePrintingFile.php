@@ -309,6 +309,17 @@ class PreparePrintingFile extends Component
                 return;
             }
 
+            // In-house: a file BD already received is kept as history (marked removed), never deleted.
+            if (! empty($files[$index]['sent_to_bd_at'])) {
+                if (empty($files[$index]['removed_at'])) {
+                    $files[$index] += ['removed_at' => now()->toIso8601String(), 'removed_by' => Auth::id(), 'removed_by_name' => Auth::user()->name];
+                    $locked->update(['printing_attachments' => $files]);
+                    $this->history($locked, 'printing_attachment_superseded', 'File BD received removed from the active set (kept in history): '.$files[$index]['name']);
+                }
+
+                return;
+            }
+
             $removed = $files[$index];
             unset($files[$index]);
             $locked->update(['printing_attachments' => array_values($files) ?: null]);
@@ -337,6 +348,9 @@ class PreparePrintingFile extends Component
 
         $this->validateForHandover();
         $this->settlePending();
+        if ($this->task->fresh()->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! \App\Services\OperationsHandoverService::hasNewInhouseFile($this->task->fresh())) {
+            throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'BD returned this job to correction. Upload the corrected printing file before moving it to BD again.']);
+        }
 
         $states = $checklist->states($this->task);
         // All verified already: open the last stage, where Confirm & Move to Operations is.
@@ -414,6 +428,30 @@ class PreparePrintingFile extends Component
         return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
     }
 
+    /** In-house project: Send to BD instead of Move to Operations (same checks, no Operations Team). */
+    public function sendToBd(OperationsHandoverService $service)
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        $this->resetErrorBag();
+
+        $print = $this->validateForHandover();
+        $this->settlePending();
+
+        $task = $service->sendToBd($this->task, Auth::user(), $print);
+        $bd = $task->assigner?->name ?? 'BD';
+
+        session()->flash('success', $task->task_id.' moved to '.$bd.' for review.');
+        session()->flash('popup', [
+            'title' => 'In-house project moved to BD.',
+            'message' => "{$task->task_id} - {$task->task_name} was moved to {$bd} with the printing files.",
+            'detail' => 'BD checks it on the In-house Projects Kanban and moves it to Print File. It then goes straight to the Printing Team.',
+            'tone' => 'success',
+        ]);
+
+        return $this->redirect(route('designer.inhouse.index'));
+    }
+
     /** Vertical (from the Overview), Operations Team and Printing Details are all checked together. @return array<string, mixed> */
     private function validateForHandover(): array
     {
@@ -436,13 +474,16 @@ class PreparePrintingFile extends Component
         }
 
         // The team follows the ticket's own vertical; the posted value is ignored for a vertical with a team.
-        if (blank($this->task->vertical)) {
+        // An In-house project goes to BD, so it has no Operations Team.
+        if ($this->task->isManagedInhouse()) {
+            // nothing to check
+        } elseif (blank($this->task->vertical)) {
             $errors['vertical'] = ['This ticket has no vertical. Set the vertical on the Overview before handing it over.'];
         } elseif (($mapped = DesignTask::defaultOperationsTeamFor($this->task->vertical)) !== null) {
             $this->operationsTeam = $mapped;
         }
 
-        if (! array_key_exists($this->operationsTeam, DesignTask::OPERATIONS_TEAMS)) {
+        if (! $this->task->isManagedInhouse() && ! array_key_exists($this->operationsTeam, DesignTask::OPERATIONS_TEAMS)) {
             $errors['operationsTeam'] = ['Select an Operations Team.'];
         }
 
@@ -703,7 +744,8 @@ class PreparePrintingFile extends Component
     /** Prepare Printing File, or a ticket sent back by Operations for corrections. */
     private static function editable(DesignTask $task): bool
     {
-        return $task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE || $task->awaitsOperationsRework();
+        return $task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE || $task->awaitsOperationsRework()
+            || ($task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && $task->isManagedInhouse());
     }
 
     private function guard(): void
@@ -784,11 +826,16 @@ class PreparePrintingFile extends Component
             'uploadVersion' => OperationsReworkService::uploadVersion($this->task),
             'submittedVersion' => OperationsReworkService::submittedVersion($this->task),
             'openRemarks' => $this->task->awaitsOperationsRework() ? app(OperationsReworkService::class)->openRemarks($this->task) : collect(),
+            'reworkDeadline' => OperationsReworkService::reworkDeadline($this->task),
             'verticalLabel' => IncomingSubmissionService::verticalLabel($this->task->vertical),
             'teamLocked' => DesignTask::defaultOperationsTeamFor($this->task->vertical) !== null,
             'checkStates' => $states = $this->verifying ? app(DesignerHandoverChecklistService::class)->states($this->task) : [],
             'verifiedCount' => $states === [] ? 0 : app(DesignerHandoverChecklistService::class)->verifiedCount($states),
             'stageDefs' => HandoverChecklist::STAGES,
+            'inhouseJob' => $this->task->isManagedInhouse(),
+            'inhouseRemarks' => $this->task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK ? \App\Services\InhouseProjectService::openRemarks($this->task) : collect(),
+            // BD Rework: Move to BD stays disabled until a corrected printing file is uploaded.
+            'needsNewFile' => $this->task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! \App\Services\OperationsHandoverService::hasNewInhouseFile($this->task),
         ]);
     }
 }

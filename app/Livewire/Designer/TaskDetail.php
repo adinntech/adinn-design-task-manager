@@ -861,7 +861,7 @@ class TaskDetail extends Component
             'statuses' => DesignTaskStatusService::STATUSES + DesignTask::HANDOVER_STAGE_LABELS + [
                 'pending_bd_approval' => 'Awaiting BD Approval',
                 'bd_rejected' => 'Rejected by BD',
-            ],
+            ] + DesignTask::INHOUSE_STATUS_LABELS,
             // An Operations correction is resubmitted from the Operations tab, never moved to BD review.
             'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly || $this->task->awaitsOperationsRework())
                 ? null
@@ -886,11 +886,19 @@ class TaskDetail extends Component
             'currentReworkRequested' => $progressService->currentReworkRequested($this->task),
             'currentReworkCompleted' => $progressService->currentReworkCompleted($this->task),
             'currentReworkPending' => $progressService->currentReworkPending($this->task, $eodCompletedTotal),
-            'latestReworkReview' => DesignTaskBdReview::query()
+            'latestReworkReview' => $latestReworkReview = DesignTaskBdReview::query()
                 ->where('design_task_id', $this->task->id)
                 ->where('action', 'rework')
                 ->latest()
                 ->first(),
+            // BD's voice note for that rework, stored as an attachment of the rework comment.
+            'latestReworkVoice' => $latestReworkReview
+                ? DesignTaskCommentAttachment::query()
+                    ->whereHas('comment', fn ($q) => $q->where('design_task_id', $this->task->id))
+                    ->where('path', 'like', '%__rework-voice-'.$latestReworkReview->id.'\_\_%')
+                    ->latest('id')
+                    ->first()
+                : null,
             'taskRating' => DesignTaskBdReview::query()
                 ->with('submitter:id,name,role')
                 ->where('design_task_id', $this->task->id)

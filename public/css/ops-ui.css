@@ -1,0 +1,549 @@
+/* Operational Team module: one calm look for every page (Dashboard, Submission Job, Job Review, Rework,
+   Approved Jobs, Outsource, Collection Monitoring, Calendar). Loaded from the layout for the operations role
+   and the Printing Team, after the page and shell styles, scoped to .ops-team / .print-team (their shells). The notification button and profile card section is Operational Team only.
+   Rules of the look:
+   - flat white cards with a thin border; nothing moves or grows on hover, so no element pushes another;
+   - one short fade-in when a page opens, a quick pop-in for dialogs, no looping animation;
+   - every table scrolls inside its own card, never the page. */
+
+:is(.ops-team,.print-team){--ou-page:#F5F5F5;--ou-card:#fff;--ou-line:#E4E7EC;--ou-line-2:#D0D5DD;--ou-head:#F9FAFB;--ou-ink:#101828;--ou-text:#344054;--ou-muted:#667085;
+    --ou-red:#D92D20;--ou-red-d:#B42318;--ou-red-soft:#FEF3F2;--ou-ring:0 0 0 3px rgba(217,45,32,.14);--ou-shadow:0 1px 2px rgba(16,24,40,.05);
+    --ou-ease:cubic-bezier(.2,.7,.2,1)}
+
+/* ---------- Page ---------- */
+:is(.ops-team,.print-team) .workspace-main{background:radial-gradient(900px 420px at 100% -8%,rgba(229,57,53,.07),rgba(229,57,53,0) 70%),radial-gradient(700px 380px at 0% 100%,rgba(23,23,23,.035),rgba(23,23,23,0) 70%),var(--ou-page);background-attachment:fixed}
+/* White top bar with a thin ADINN red divider */
+:is(.ops-team,.print-team) .workspace-topbar{border-bottom:2px solid #E53935}
+:is(.ops-team,.print-team) .workspace-content{overflow-x:clip}
+:is(.ops-team,.print-team) .workspace-content>*{min-width:0}
+
+/* ---------- Page header: title with a thin red bar, one line of help text ---------- */
+:is(.ops-team,.print-team) :is(.sj-head h1,.jr-head h1,.jr-head .jr-title,.rv-title){position:relative;margin:0;padding-left:14px;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-.01em;color:var(--ou-ink)}
+:is(.ops-team,.print-team) :is(.sj-head h1,.jr-head h1,.jr-head .jr-title,.rv-title)::before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:4px;border-radius:2px;background:var(--ou-red)}
+:is(.ops-team,.print-team) :is(.sj-head p,.jr-head p,.rv-sub){margin-top:6px;padding-left:14px;font-size:13.5px;color:var(--ou-muted)}
+:is(.ops-team,.print-team) :is(.sj-head,.jr-head){margin-bottom:20px}
+:is(.ops-team,.print-team) .sj-pill{border:1px solid rgba(217,45,32,.2);background:var(--ou-red-soft);color:var(--ou-red-d)}
+
+/* ---------- Cards: one surface for all ---------- */
+:is(.ops-team,.print-team) :is(.sj-card,.rv-card,.ops-card,.aj-card,.rv-info,.jr-stat,.rv-banner){background:rgba(255,255,255,.88);border:1px solid var(--ou-line);border-radius:12px;box-shadow:var(--ou-shadow)}
+:is(.ops-team,.print-team) :is(.sj-card,.rv-card,.ops-card,.aj-card,.jr-stat){transition:border-color .15s ease,box-shadow .15s ease}
+:is(.ops-team,.print-team) :is(a.aj-card,a.jr-stat):hover{border-color:var(--ou-line-2);box-shadow:0 2px 6px rgba(16,24,40,.07)}
+:is(.ops-team,.print-team) :is(.jr-stats,.aj-cards){gap:12px}
+:is(.ops-team,.print-team) :is(.jr-stats,.aj-cards,.sj-filter-grid,.rw-filter-grid)>*{min-width:0}
+:is(.ops-team,.print-team) :is(.sj-jobs-head,.rv-card-head){border-bottom:1px solid var(--ou-line)}
+:is(.ops-team,.print-team) :is(.sj-jobs-head h2,.sj-title,.rv-card-head h2){color:var(--ou-ink)}
+:is(.ops-team,.print-team) :is(.rv-checklist>.rv-card-head h2,.rv-modal-head h2){position:relative;padding-left:12px}
+:is(.ops-team,.print-team) :is(.rv-checklist>.rv-card-head h2,.rv-modal-head h2)::before{content:'';position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;background:var(--ou-red)}
+
+/* ---------- Filters and inputs ---------- */
+:is(.ops-team,.print-team) :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn,.pt-field :is(input,select,textarea),.rv-field :is(input,select,textarea)){
+    border:1px solid var(--ou-line-2);border-radius:8px;background-color:#fff;color:var(--ou-ink);transition:border-color .15s ease,box-shadow .15s ease}
+:is(.ops-team,.print-team) :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn):hover{border-color:#98A2B3}
+:is(.ops-team,.print-team) :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn,.pt-field :is(input,select,textarea),.rv-field :is(input,select,textarea)):focus,
+:is(.ops-team,.print-team) .sj-combo .ops-combo-btn[aria-expanded="true"]{outline:0;border-color:var(--ou-red);box-shadow:var(--ou-ring)}
+:is(.ops-team,.print-team) :is(.sj-filters label,.sj-filters .sj-label){font-size:12.5px;font-weight:600;color:var(--ou-text)}
+:is(.ops-team,.print-team) .sj-filters-title{font-size:15px;font-weight:700;color:var(--ou-ink)}
+:is(.ops-team,.print-team) .sj-clear{display:inline-flex;align-items:center;gap:6px;color:var(--ou-red)}
+:is(.ops-team,.print-team) .sj-clear svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* Vertical filter: the chosen vertical's icon sits inside the box */
+:is(.ops-team,.print-team) .og-has-ico{position:relative}
+:is(.ops-team,.print-team) .og-has-ico>.og-vico{position:absolute;left:9px;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none}
+:is(.ops-team,.print-team) .og-has-ico select{padding-left:44px}
+:is(.ops-team,.print-team) .og-has-ico.is-picked select{border-color:var(--ou-red);background-color:var(--ou-red-soft)}
+:is(.ops-team,.print-team) .og-ico-user .ops-combo-btn{padding-left:38px;background:#fff no-repeat 12px 50%/17px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E")}
+:is(.ops-team,.print-team) .og-ico-layers select{padding-left:38px;background:#fff no-repeat 12px 50%/17px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5z'/%3E%3Cpath d='m3 13 9 5 9-5'/%3E%3C/svg%3E")}
+
+/* ---------- Vertical icons and pills (one colour per vertical) ---------- */
+.og-vico{display:inline-flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;border-radius:7px;color:var(--og-c,#525866);background:var(--og-soft,#EEF0F3)}
+.og-vico svg{width:16px;height:16px}
+.og-v-outdoor{--og-c:#15803D;--og-soft:#DCFCE7}
+.og-v-roadshow{--og-c:#DC2626;--og-soft:#FEE2E2}
+.og-v-fixtures{--og-c:#B45309;--og-soft:#FEF3C7}
+.og-v-signage{--og-c:#1D4ED8;--og-soft:#DBEAFE}
+.og-v-pop_offsets{--og-c:#7C3AED;--og-soft:#EDE9FE}
+.og-v-events_activations{--og-c:#DB2777;--og-soft:#FCE7F3}
+.og-v-media{--og-c:#0F766E;--og-soft:#CCFBF1}
+.og-v-all{--og-c:#525866;--og-soft:#EEF0F3}
+:is(.ops-team,.print-team) .og-vpill{display:inline-flex;align-items:center;gap:7px;padding:3px 11px 3px 3px;border-radius:999px;background:var(--og-soft);color:var(--ou-ink);font-weight:600;white-space:nowrap}
+:is(.ops-team,.print-team) .og-vpill .og-vico{width:22px;height:22px;border-radius:999px;background:rgba(255,255,255,.8)}
+
+/* ---------- Tables: scroll inside their own card, never the page ---------- */
+:is(.ops-team,.print-team) :is(.sj-table-wrap,.jr-table-wrap){overflow-x:auto;overscroll-behavior-x:contain}
+:is(.ops-team,.print-team) :is(.sj-table,.jr-table) th{background:var(--ou-head);color:var(--ou-muted);font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;border-bottom:1px solid var(--ou-line)}
+:is(.ops-team,.print-team) :is(.sj-table,.jr-table) td{border-bottom:1px solid #EEF0F3;color:var(--ou-text);transition:background-color .12s ease}
+:is(.ops-team,.print-team) :is(.sj-table,.jr-table) tbody tr:last-child td{border-bottom:0}
+:is(.ops-team,.print-team) :is(.sj-table,.jr-table) tbody tr:hover td{background:#FAFAFB}
+:is(.ops-team,.print-team) :is(.sj-strong,.ops-strong){color:var(--ou-ink)}
+
+/* ---------- Buttons, pager, tabs, badges ---------- */
+:is(.ops-team,.print-team) :is(.sj-view,.ops-view){border:1px solid var(--ou-line-2);border-radius:8px;background:#fff;color:var(--ou-text);transition:border-color .15s ease,color .15s ease,background-color .15s ease}
+:is(.ops-team,.print-team) :is(.sj-view,.ops-view):hover{border-color:var(--ou-red);color:var(--ou-red-d);background:var(--ou-red-soft)}
+:is(.ops-team,.print-team) :is(.sj-view,.ops-view,.rv-btn,.sj-page,.sj-page-nav,.aj-tab,.sj-clear,button):focus-visible{outline:2px solid var(--ou-red);outline-offset:2px}
+:is(.ops-team,.print-team) .rv-btn-red{background:var(--ou-red);border-color:var(--ou-red);color:#fff;box-shadow:0 1px 2px rgba(16,24,40,.08);transition:background-color .15s ease,border-color .15s ease}
+:is(.ops-team,.print-team) .rv-btn-red:hover:not(:disabled){background:var(--ou-red-d);border-color:var(--ou-red-d)}
+:is(.ops-team,.print-team) .rv-btn-red::after{content:none}
+:is(.ops-team,.print-team) .sj-page{transition:background-color .15s ease,color .15s ease}
+:is(.ops-team,.print-team) .sj-page.is-current{background:var(--ou-red);border-color:var(--ou-red);color:#fff;font-weight:600;box-shadow:none}
+:is(.ops-team,.print-team) .aj-tab{transition:background-color .15s ease,color .15s ease}
+:is(.ops-team,.print-team) .rv-tabs button{display:inline-flex;align-items:center;transition:color .15s ease}
+:is(.ops-team,.print-team) .og-tab-ico{flex:none;display:inline-block;width:16px;height:16px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:is(.ops-team,.print-team) .og-btn-ico{flex:none;width:16px;height:16px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+:is(.ops-team,.print-team) :is(.sj-status,.ops-badge){animation:none}
+:is(.ops-team,.print-team) :is(.sj-status,.ops-badge)::before{animation:none}
+
+/* Review: marks change colour only; the dialog pops in */
+:is(.ops-team,.print-team) .rv-item,:is(.ops-team,.print-team) .rv-mark,:is(.ops-team,.print-team) .rv-method{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+:is(.ops-team,.print-team) .rv-modal{border-radius:14px;box-shadow:0 24px 48px -12px rgba(16,24,40,.25);animation:ou-pop .18s var(--ou-ease) backwards}
+:is(.ops-team,.print-team) .opsr-backdrop{animation:ou-fade .18s ease backwards}
+
+/* ---------- Calendar: a day shows only the jobs that fit whole; the rest are counted in "+N more" ---------- */
+:is(.ops-team,.print-team) .gcal-head .gcal-cell .gcal-rows{display:flex;flex-flow:column wrap;align-content:flex-start;column-gap:40px;overflow:hidden}
+:is(.ops-team,.print-team) .gcal-head .gcal-cell .gcal-rows>*{width:100%;flex:none}
+:is(.ops-team,.print-team) .gcal-head .gcal-cell .gcal-row:hover,:is(.ops-team,.print-team) .gcal-head .gcal-cell .gcal-row:focus-visible{transform:none}
+:is(.ops-team,.print-team) .gcal-head .gcal-row-lg:hover{transform:none}
+
+/* ---------- Motion: one short fade-in when a page opens ---------- */
+:is(.ops-team,.print-team) .workspace-content>:is(div,section)>:is(header,section,nav,form,.sj-head,.jr-head,.rv-head,.rv-back,.rv-info,.rv-tabbar,.rv-banner,.sj-card,.ops-card,.jr-stats,.aj-cards){animation:ou-in .32s var(--ou-ease) backwards}
+/* The fade-in leaves nothing behind ("backwards"), so no card keeps its own layer; filter cards sit above
+   the cards below them, so an open dropdown (Designer, Vertical...) is never hidden behind the next card. */
+:is(.ops-team,.print-team) :is(.sj-filters,.rw-filters){position:relative;z-index:20}
+:is(.ops-team,.print-team) .workspace-content>:is(div,section)>:nth-child(2){animation-delay:.04s}
+:is(.ops-team,.print-team) .workspace-content>:is(div,section)>:nth-child(3){animation-delay:.08s}
+:is(.ops-team,.print-team) .workspace-content>:is(div,section)>:nth-child(n+4){animation-delay:.12s}
+@keyframes ou-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ou-fade{from{opacity:0}to{opacity:1}}
+@keyframes ou-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+    :is(.ops-team,.print-team) *,:is(.ops-team,.print-team) *::before,:is(.ops-team,.print-team) *::after{animation:none!important;transition:none!important}
+}
+
+@media (max-width:760px){
+    :is(.ops-team,.print-team) :is(.sj-head h1,.jr-head h1,.jr-head .jr-title,.rv-title){font-size:21px}
+}
+
+/* Laptop widths: tables shrink to fit the card instead of scrolling; long cells wrap onto two lines. */
+@media (min-width:1100px) and (max-width:1440px){
+    :is(.ops-team,.print-team) :is(.sj-table,.jr-table){min-width:0}
+    :is(.ops-team,.print-team) :is(.sj-table,.jr-table) :is(th,td){padding-left:8px;padding-right:8px}
+    :is(.ops-team,.print-team) :is(.sj-table,.jr-table) :is(th,td):first-child{padding-left:16px}
+    :is(.ops-team,.print-team) :is(.sj-table,.jr-table) :is(th,td):last-child{padding-right:16px}
+    :is(.ops-team,.print-team) :is(.sj-table,.jr-table) th{white-space:normal}
+    :is(.ops-team,.print-team) .jr-table .ops-badge{white-space:normal;max-width:140px;text-align:left}
+    :is(.ops-team,.print-team) .rw-due{white-space:normal}
+    :is(.ops-team,.print-team) :is(.rw-corrections ol,.rw-note){min-width:140px}
+    :is(.ops-team,.print-team) .aj-table :is(th,td):not(:first-child):not(:last-child){padding-left:6px;padding-right:6px}
+}
+
+/* Sidebar collapse button (Operational Team): a round three-bar button attached to the sidebar's right
+   edge, on the line under the logo. It slides with the sidebar when it opens or closes; when collapsed
+   the middle bar shortens, as a hint that the menu is hidden. */
+@media (min-width:901px){
+    /* the button lives in the top bar: lift the bar above the sidebar so the button's left half shows */
+    :is(.ops-team,.print-team) .workspace-topbar{z-index:85;padding-left:44px}
+    :is(.ops-team,.print-team) .sb-toggle .sb-bar{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+    html.sb-collapsed :is(.ops-team,.print-team) .sb-toggle .sb-bar-2{transform:scaleX(.6);transform-origin:4px 12px}
+    /* the sidebar and the page slide together */
+    :is(.ops-team,.print-team) .workspace-sidebar{transition:width .28s cubic-bezier(.2,.7,.2,1)}
+    :is(.ops-team,.print-team) .workspace-main{transition:margin-left .28s cubic-bezier(.2,.7,.2,1)}
+}
+
+/* Logo card: white card with a soft ring; a light shine runs across it on hover and every time the
+   sidebar opens or closes. The logo image itself is never changed, only scaled to fit. */
+:is(.ops-team,.print-team) .sidebar-logo-card{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 22px -10px rgba(0,0,0,.6),0 0 24px -8px rgba(229,57,53,.35);
+    transition:width .28s cubic-bezier(.2,.7,.2,1),padding .28s ease,box-shadow .2s ease,transform .2s ease}
+:is(.ops-team,.print-team) .sidebar-logo-card::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%)}
+:is(.ops-team,.print-team) .sidebar-brand:hover .sidebar-logo-card{transform:translateY(-1px);box-shadow:0 0 0 1px rgba(255,255,255,.18),0 12px 26px -10px rgba(0,0,0,.65),0 0 28px -6px rgba(229,57,53,.45)}
+html .workspace-shell:is(.ops-team,.print-team) .sidebar-brand:hover .sidebar-logo-card::after{animation:ou-shine-h .8s ease}
+@keyframes ou-shine-h{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+:is(.ops-team,.print-team) .sidebar-logo{object-fit:contain}
+html.sb-anim:not(.sb-collapsed) :is(.ops-team,.print-team) .sidebar-logo{animation:ou-logo-open .45s cubic-bezier(.2,.7,.2,1)}
+html.sb-anim:not(.sb-collapsed) :is(.ops-team,.print-team) .sidebar-logo-card::after{animation:ou-shine .9s ease .15s}
+@keyframes ou-shine{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+@keyframes ou-logo-open{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes ou-logo-close{from{opacity:0;transform:scale(.7) rotate(-6deg)}60%{opacity:1;transform:scale(1.06)}to{opacity:1;transform:none}}
+@keyframes ou-shine-c{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+@media (min-width:901px){
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-logo-card{width:66px;padding:6px 5px;border-radius:12px}
+    html.sb-anim.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-logo{animation:ou-logo-close .5s cubic-bezier(.2,.7,.2,1)}
+    html.sb-anim.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-logo-card::after{animation:ou-shine-c .9s ease .2s}
+}
+@media (prefers-reduced-motion:reduce){
+    :is(.ops-team,.print-team) :is(.sidebar-logo,.sidebar-logo-card::after){animation:none!important}
+    :is(.ops-team,.print-team) :is(.sb-toggle,.workspace-sidebar,.workspace-main,.sidebar-logo-card){transition:none!important}
+}
+/* Collapsed sidebar (Operational Team): wider rail with large, clear icons in glass tiles. */
+@media (min-width:901px){
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .workspace-sidebar{width:84px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .workspace-main{margin-left:84px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-brand{height:84px;padding:0 10px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav{padding:16px 14px;gap:8px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a{width:56px;height:52px;min-height:52px;margin:0 auto;padding:0;border-radius:14px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a>span{width:26px;height:26px;color:#D4D4D4}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a svg{width:25px;height:25px;stroke-width:1.9}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a:hover>span{color:#fff}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a.active>span{color:#FF8A80}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav a.active::before{top:12px;bottom:12px;left:-14px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-nav .sidebar-count{top:2px;right:0;min-width:19px;height:19px;font-size:10px;box-shadow:0 0 0 2px #141414}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .ops-sidebar-footer{padding:14px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .ops-sidebar-logout{height:48px;min-height:48px;border-radius:14px}
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .ops-sidebar-logout svg{width:23px;height:23px}
+}
+
+/* =====================================================================================================
+   Glass sidebar, notification popup and profile card (Operational Team only).
+   ===================================================================================================== */
+
+/* ---------- Sidebar: frosted charcoal with a soft red glow at the top; glass pills while navigating ---------- */
+:is(.ops-team,.print-team) .workspace-sidebar{background:linear-gradient(180deg,rgba(32,20,21,.94) 0%,rgba(20,20,20,.96) 34%,rgba(17,17,17,.97) 100%);
+    -webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border-right:1px solid rgba(255,255,255,.06);
+    box-shadow:inset -1px 0 0 rgba(255,255,255,.03),8px 0 30px -24px rgba(0,0,0,.6)}
+:is(.ops-team,.print-team) .workspace-sidebar::before{content:'';position:absolute;inset:0 0 auto 0;height:220px;z-index:-1;pointer-events:none;background:radial-gradient(260px 160px at 20% 0%,rgba(229,57,53,.16),rgba(229,57,53,0) 70%)}
+:is(.ops-team,.print-team) .workspace-sidebar{isolation:isolate}
+:is(.ops-team,.print-team) .sidebar-brand,:is(.ops-team,.print-team) .ops-sidebar-footer{border-color:rgba(255,255,255,.07)}
+:is(.ops-team,.print-team) .sidebar-nav a{border:1px solid transparent;transition:background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease,transform .12s ease}
+:is(.ops-team,.print-team) .sidebar-nav a span{transition:color .2s ease}
+:is(.ops-team,.print-team) .sidebar-nav a:hover{background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border-color:rgba(255,255,255,.10);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:#fff}
+:is(.ops-team,.print-team) .sidebar-nav a:active{transform:scale(.985)}
+:is(.ops-team,.print-team) .sidebar-nav a.active{background:linear-gradient(135deg,rgba(229,57,53,.30),rgba(229,57,53,.12));border-color:rgba(229,57,53,.38);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 20px -12px rgba(229,57,53,.55);color:#fff}
+:is(.ops-team,.print-team) .sidebar-nav a.active span{color:#FF8A80}
+:is(.ops-team,.print-team) .sidebar-nav a.active::before{background:#E53935;box-shadow:0 0 8px rgba(229,57,53,.6)}
+/* The link just clicked: a glass pill with a light sweep until the next page opens. */
+:is(.ops-team,.print-team) .sidebar-nav a.is-going{background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border-color:rgba(255,255,255,.16);color:#fff;overflow:hidden}
+:is(.ops-team,.print-team) .sidebar-nav a.is-going::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.16) 50%,transparent 80%);transform:translateX(-100%);animation:ou-sweep .9s ease-in-out infinite}
+@keyframes ou-sweep{to{transform:translateX(100%)}}
+:is(.ops-team,.print-team) .ops-workspace-card{background:linear-gradient(135deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border-color:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+:is(.ops-team,.print-team) .ops-workspace-ico{background:rgba(255,255,255,.08)}
+:is(.ops-team,.print-team) .ops-sidebar-logout{transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+
+@media (prefers-reduced-motion:reduce){
+    :is(.ops-team,.print-team) .sidebar-nav a.is-going::after{animation:none!important}
+}
+
+/* Collapse button sits at the top, level with the header. In the collapsed rail the logo moves just
+   below it so the two never overlap. */
+@media (min-width:901px){
+    html.sb-collapsed .workspace-shell:is(.ops-team,.print-team) .sidebar-brand{height:auto;min-height:0;padding:62px 9px 14px;justify-content:flex-start}
+}
+@media (min-width:901px) and (max-width:1280px){
+    html:not(.sb-collapsed) :is(.ops-team,.print-team) .sidebar-logo-card{width:164px}
+}
+
+/* Page load / refresh: no animation in the Operational module. html.ou-first is set before the first paint
+   and removed 2.6 s later, so entrance animations finish instantly; later ones (filters, paging, popups,
+   sidebar toggle, new notifications) play normally. */
+html.ou-first :is(.ops-team,.print-team) :is(*,*::before,*::after){animation-duration:0s!important;animation-delay:0s!important}
+
+/* ---------- Notification button, popup and profile card (Operational Team only) ---------- */
+/* ---------- Notification button ---------- */
+.ops-team .notif-bell-btn{width:40px;height:40px;border-radius:10px;border:1px solid #E5E5E5;background:#fff;color:#333;box-shadow:0 1px 2px rgba(16,24,40,.05);
+    transition:border-color .15s ease,background-color .15s ease,color .15s ease,box-shadow .15s ease}
+.ops-team .notif-bell-btn.is-shaking{animation:none}
+.ops-team .notif-bell-btn:hover,.ops-team .notif-bell-btn.is-open{border-color:#D4D4D4;background:#FAFAFA;color:#171717}
+.ops-team .notif-bell-btn.is-open{box-shadow:0 0 0 3px rgba(229,57,53,.12);border-color:rgba(229,57,53,.45)}
+.ops-team .notif-bell-btn:focus-visible{outline:2px solid #E53935;outline-offset:2px}
+.ops-team .notif-bell-ico{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transform-origin:50% 10%}
+.ops-team .notif-bell-btn.is-ringing .notif-bell-ico{animation:ou-ring 1.6s ease-in-out 1}
+@keyframes ou-ring{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-12deg)}20%,40%{transform:rotate(12deg)}50%{transform:rotate(-4deg)}}
+.ops-team .notif-badge{top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;background:#E53935;font-size:10.5px;font-weight:700;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(229,57,53,.4)}
+
+/* ---------- Notification popup ---------- */
+.ops-team .notif-dropdown{top:calc(100% + 12px);width:380px;border:1px solid #E5E5E5;border-radius:14px;overflow:visible;
+    background:rgba(255,255,255,.97);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 2px 6px rgba(16,24,40,.06),0 24px 48px -12px rgba(16,24,40,.22);transform-origin:calc(100% - 20px) 0;animation:ou-pop .16s cubic-bezier(.2,.7,.2,1)}
+.ops-team .notif-dropdown::before{content:'';position:absolute;top:-6px;right:14px;width:11px;height:11px;background:#fff;border-left:1px solid #E5E5E5;border-top:1px solid #E5E5E5;transform:rotate(45deg)}
+@keyframes ou-pop{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
+.ops-team .notif-dropdown-head{position:relative;padding:14px 16px;border-bottom:1px solid #EEEEEE}
+.ops-team .notif-dropdown-title{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;font-weight:700;color:#171717}
+.ops-team .notif-head-count{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;background:#FDECEC;color:#C62828;font-size:11px;font-weight:700}
+.ops-team .notif-mark-all{padding:5px 8px;border-radius:7px;color:#C62828;font-size:12px;font-weight:600}
+.ops-team .notif-mark-all:not(:disabled):hover{background:#FFF5F5}
+.ops-team .notif-mark-all:disabled{color:#BDBDBD}
+.ops-team .notif-list{max-height:420px;border-radius:0 0 14px 14px;scrollbar-width:thin;scrollbar-color:#D4D4D4 transparent}
+.ops-team .notif-item{gap:0;border-bottom:1px solid #F2F2F2}
+.ops-team .notif-item.is-unread{background:#FFF8F8}
+.ops-team .notif-item:hover,.ops-team .notif-item.is-unread:hover{background:#FAFAFA}
+.ops-team .notif-item-open{padding:12px 8px 12px 16px}
+.ops-team .notif-item-open:focus-visible{outline:2px solid #E53935;outline-offset:-2px}
+.ops-team .notif-item-top{gap:10px;align-items:flex-start}
+.ops-team .notif-item-ico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#F3F3F3;color:#525252}
+.ops-team .notif-item.is-unread .notif-item-ico{background:#FDECEC;color:#E53935}
+.ops-team .notif-item-ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ops-team .notif-dot{order:3;margin:6px 0 0 auto;width:8px;height:8px;flex:0 0 8px;background:#E53935}
+.ops-team .notif-item-title{flex:1;min-width:0;padding-top:1px;font-size:13px;font-weight:600;line-height:1.35;color:#171717}
+.ops-team .notif-item-message{margin:3px 0 0 42px;font-size:12.5px;line-height:1.45;color:#525252;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ops-team .notif-item-meta{margin:6px 0 0 42px;gap:8px;font-size:11.5px;font-weight:500;color:#8A8A8A}
+.ops-team .notif-item-meta span:first-child:not(:last-child){padding:1px 6px;border-radius:5px;background:#F3F3F3;color:#333;font-weight:600}
+.ops-team .notif-item-read-btn{width:26px;height:26px;margin:12px 12px 0 0;border-radius:7px;border-color:#E5E5E5;color:#8A8A8A}
+.ops-team .notif-item-read-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ops-team .notif-item-read-btn:hover{border-color:#2E7D32;background:#E8F5E9;color:#2E7D32}
+.ops-team .notif-empty{display:grid;justify-items:center;gap:4px;padding:32px 18px;font-size:12.5px;color:#8A8A8A}
+.ops-team .notif-empty strong{font-size:13.5px;font-weight:600;color:#171717}
+.ops-team .notif-empty-ico{display:grid;place-items:center;width:44px;height:44px;margin-bottom:6px;border-radius:50%;background:#F3F3F3;color:#8A8A8A}
+.ops-team .notif-empty-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:520px){.ops-team .notif-dropdown{top:72px;width:auto}.ops-team .notif-dropdown::before{display:none}}
+
+/* ---------- Profile chip ---------- */
+.ops-team .ops-user-chip{gap:10px;height:44px;padding:4px 10px 4px 4px;border:1px solid #E5E5E5;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05);transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease}
+.ops-team .ops-user-chip:hover{border-color:#D4D4D4;background:#FAFAFA}
+.ops-team .ops-user-chip[aria-expanded="true"]{border-color:rgba(229,57,53,.45);box-shadow:0 0 0 3px rgba(229,57,53,.12)}
+.ops-team .ops-user-chip:focus-visible{outline:2px solid #E53935;outline-offset:2px}
+.ops-team .ops-user-avatar{position:relative;flex:0 0 34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#E53935,#B71C1C);color:#fff;font-size:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.ops-team .ops-user-avatar::after{content:'';position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#2E7D32;box-shadow:0 0 0 2px #fff}
+.ops-team .ops-user-copy strong{font-size:13px}
+.ops-team .ops-user-copy small{font-size:11.5px;color:#737373}
+.ops-team .ops-user-caret{width:16px;height:16px;flex:none;fill:none;stroke:#737373;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
+.ops-team .ops-user-chip[aria-expanded="true"] .ops-user-caret{transform:rotate(180deg)}
+
+/* ---------- Profile card menu ---------- */
+.ops-team .ops-profile-menu.is-card{top:calc(100% + 10px);width:290px;padding:0;gap:0;border:1px solid #E5E5E5;border-radius:14px;overflow:hidden;background:#fff;
+    box-shadow:0 2px 6px rgba(16,24,40,.06),0 24px 48px -12px rgba(16,24,40,.22);transform-origin:calc(100% - 20px) 0;animation:ou-pop .16s cubic-bezier(.2,.7,.2,1)}
+.ops-team .opm-head{display:flex;align-items:center;gap:12px;padding:16px;background:linear-gradient(135deg,#1C1C1C,#2A1617);color:#fff}
+.ops-team .opm-avatar{flex:0 0 44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#E53935,#B71C1C);font-size:15px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 6px 14px -6px rgba(229,57,53,.6)}
+.ops-team .opm-id{min-width:0;display:grid;gap:2px}
+.ops-team .ops-profile-menu.is-card .opm-id strong{font-size:14px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ops-team .ops-profile-menu.is-card .opm-id span{font-size:12px;color:#BDBDBD;word-break:break-all}
+.ops-team .opm-rows{display:grid;gap:10px;padding:14px 16px;border-bottom:1px solid #EEEEEE}
+.ops-team .opm-row{display:flex;align-items:flex-start;gap:10px}
+.ops-team .opm-row svg{flex:none;width:16px;height:16px;margin-top:2px;fill:none;stroke:#8A8A8A;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ops-team .ops-profile-menu.is-card .opm-row span{display:grid;font-size:12.5px;font-weight:600;color:#333;word-break:normal}
+.ops-team .opm-row small{font-size:11px;font-weight:500;color:#8A8A8A}
+.ops-team .ops-profile-menu.is-card .opm-item{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:11px 16px;border:0;border-radius:0;background:#fff;color:#333;font:inherit;font-size:13px;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
+.ops-team .ops-profile-menu.is-card .opm-item svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ops-team .ops-profile-menu.is-card .opm-item:hover{background:#F7F7F7;color:#171717}
+.ops-team .ops-profile-menu.is-card .opm-item.is-logout{border-top:1px solid #EEEEEE;color:#C62828}
+.ops-team .ops-profile-menu.is-card .opm-item.is-logout:hover{background:#FFF5F5;color:#C62828}
+
+/* Notification item: icon sits in the left gutter so the title, message and meta flow as one text block. */
+.ops-team .notif-item-open{position:relative;padding:12px 8px 12px 58px}
+.ops-team .notif-item-ico{position:absolute;left:16px;top:12px}
+.ops-team .notif-item-message,.ops-team .notif-item-meta{margin-left:0}
+.ops-team .notif-item-message{white-space:pre-line}
+
+.ops-team .ops-profile-menu.is-card .opm-item.is-profile::before{content:'';width:16px;height:16px;flex:none;background:currentColor;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E") center/16px no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E") center/16px no-repeat}
+
+@media (prefers-reduced-motion:reduce){
+    .ops-team :is(.notif-dropdown,.ops-profile-menu.is-card,.notif-bell-ico){animation:none!important}
+}
+
+/* ---------- Rework and Collection Monitoring: every card has a thin red top line (as on Approved Jobs) ---------- */
+.ops-shell:is(.ops-team,.print-team) :is(.rw.sjx,.pcx) :is(.sj-card,.sj-card.sjx-filter-card,.sj-card.sjx-panel,.pcx-card){border-top:3px solid #E53935;border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.10)}
+.ops-shell:is(.ops-team,.print-team) .pcx .pcx-card.is-active{border-top-color:#E53935;box-shadow:0 0 0 1px #171717 inset,0 6px 16px -8px rgba(16,24,40,.14)}
+
+/* ---------- Search boxes: bold on every page (Operational Team) ----------
+   Darker, thicker border, bold text, darker placeholder and icon. Inside the joined filter bar
+   (Submission Job) the box keeps no border of its own; only the text and icon go bold there. */
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) input[type="search"]{font-weight:600;color:#171717}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) input[type="search"]::placeholder{font-weight:500;color:#5F5F5F;opacity:1}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) input[type="search"]:not(.sjx-filters input){border:2px solid #A3A3A3;background-color:#fff;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) input[type="search"]:not(.sjx-filters input):hover{border-color:#737373}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) input[type="search"]:not(.sjx-filters input):focus{outline:0;border-color:#E53935;box-shadow:0 0 0 3px rgba(229,57,53,.15)}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) :is(.sj-input,.sj-search,.ops-global-search,.pt-search,.pc-search) svg{stroke:#333;stroke-width:2.4}
+html .ops-shell.ops-shell:is(.ops-team,.print-team):is(.ops-team,.print-team) :is(.sj-input,.sj-search,.ops-global-search):focus-within svg{stroke:#E53935}
+html .ops-shell:is(.ops-team,.print-team) .sjx .sjx-filters .sj-input input[type="search"]{font-weight:600;color:#171717}
+
+/* =====================================================================================================
+   Job view (Operational Job Review): Overview tab and review stages, made clearer. UI only.
+   ===================================================================================================== */
+/* every card: the thin red top line used across the module */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-card{border-top:3px solid #E53935;border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.10)}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-card-head h2{font-size:15.5px;font-weight:700;color:#171717}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-card-head p{margin-top:3px;font-size:12.5px;color:#6B6B6B}
+
+/* ---------- Overview: which files to use ---------- */
+/* current files: green accent and a "Use these files" tag */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-resub:not(.rv-prev){border-left:4px solid #2E7D32;border-top-color:#2E7D32}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-resub:not(.rv-prev) .rv-card-head h2::after{content:'Use these files';display:inline-flex;align-items:center;height:20px;margin-left:10px;padding:0 8px;border-radius:99px;background:#E8F5E9;color:#2E7D32;font-size:11px;font-weight:700;vertical-align:2px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-resub:not(.rv-prev) .rv-file{padding:10px 12px;margin:6px 0;border:1px solid #E5E5E5;border-radius:10px;background:#fff}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-resub:not(.rv-prev) .rv-file:hover{border-color:#A5D6A7;background:#FBFEFB}
+/* earlier files: muted, clearly "reference only" */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-prev{border-top-color:#BDBDBD;background:#FCFCFC}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-prev .rv-card-head h2{color:#525252}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-prev .rv-card-head h2::after{content:'Reference only';display:inline-flex;align-items:center;height:20px;margin-left:10px;padding:0 8px;border-radius:99px;background:#F0F0F0;color:#525252;font-size:11px;font-weight:700;vertical-align:2px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-prev .rv-file{opacity:.85}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-prev-round{display:inline-flex;margin:12px 0 4px;padding:2px 8px;border-radius:6px;background:#F0F0F0;font-size:11.5px;font-weight:700;color:#525252}
+
+/* ---------- Overview: job details in clear boxed groups ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-grid{gap:14px;padding:16px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec{padding:0;border:1px solid #E5E5E5;border-radius:10px;background:#fff;overflow:hidden}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec h3{display:flex;align-items:center;gap:8px;margin:0;padding:11px 14px;border-bottom:1px solid #EEEEEE;background:#FAFAFA;font-size:13.5px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec h3::before{content:'';width:4px;height:14px;border-radius:2px;background:#E53935}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec>:not(h3){margin-left:14px;margin-right:14px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec>.rv-kv{margin-top:12px;margin-bottom:14px;gap:12px 16px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec>:last-child{margin-bottom:14px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec>.rv-hint{margin-top:12px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-kv>div{padding:8px 10px;border-radius:8px;background:#F7F7F7}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-kv dt{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#737373}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-kv dd{margin-top:2px;font-size:13.5px;font-weight:700;color:#171717}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-sec .bda-sub{margin-top:12px}
+
+/* ---------- Review: stepper ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-stepper{padding:18px 16px 16px;background:#FAFAFA;border-bottom:1px solid #EEEEEE}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-dot{width:32px;height:32px;font-size:13px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-step::before{top:16px;height:3px;border-radius:2px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-step-label{font-size:12px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-step.is-active .rv-step-label{color:#C62828}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-step button:not(:disabled):hover .rv-dot{transform:scale(1.06)}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-dot{transition:transform .15s ease}
+
+/* ---------- Review: stage title + progress ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-stage-head{margin-bottom:10px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-stage-title{font-size:18px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress{display:grid;gap:8px;margin:0 0 14px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-bar{display:block;height:8px;border-radius:99px;background:#EEEEEE;overflow:hidden}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#2E7D32,#43A047);transition:width .3s ease}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12.5px;color:#525252}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend>span{display:inline-flex;align-items:center;gap:6px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend>span::before{content:'';width:9px;height:9px;border-radius:50%}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend .is-ok::before{background:#2E7D32}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend .is-bad::before{background:#E53935}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend .is-left::before{background:#BDBDBD}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-progress-legend b{color:#171717}
+
+/* ---------- Review: checklist rows ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-items{display:grid;gap:8px;border:0}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item{grid-template-columns:32px minmax(0,1fr) auto;gap:12px;padding:12px 14px;border:1px solid #E5E5E5;border-left:4px solid #D4D4D4;border-radius:10px;background:#fff}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item:hover{border-color:#D4D4D4}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item.is-ok{border-color:#C8E6C9;border-left-color:#2E7D32;background:#F4FAF4}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item.is-bad{border-color:#F5C6C6;border-left-color:#E53935;background:#FFF6F6}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item-no{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#F0F0F0;font-size:12px;font-weight:700;color:#525252}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item.is-ok .rv-item-no{background:#E8F5E9;color:#2E7D32}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item.is-bad .rv-item-no{background:#FDECEC;color:#C62828}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item-text{font-size:13.5px;font-weight:500;line-height:1.45}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-marks{display:inline-flex;gap:8px}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark{width:auto;height:34px;padding:0 12px;gap:6px;border-radius:8px;border:1.5px solid #D4D4D4;color:#525252;font:inherit;font-size:12.5px;font-weight:600}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark svg{width:16px;height:16px;stroke-width:2.6}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-ok::after{content:'Pass'}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-bad::after{content:'Correction'}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-ok:hover:not(:disabled){border-color:#2E7D32;background:#F1F8F1;color:#2E7D32}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-bad:hover:not(:disabled){border-color:#E53935;background:#FFF5F5;color:#C62828}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-ok.is-on{background:#2E7D32;border-color:#2E7D32;color:#fff}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark-bad.is-on{background:#E53935;border-color:#E53935;color:#fff}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark:disabled{opacity:.55}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-mark.is-on:disabled{opacity:.8}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-carried-note{border-radius:10px;padding:10px 14px}
+
+/* ---------- Review: correction details box ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-correction{margin-top:16px;padding:14px 16px 16px;border:1px dashed #D4D4D4;border-radius:12px;background:#FAFAFA;transition:border-color .2s ease,background-color .2s ease}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-correction.is-needed{border-style:solid;border-color:#F5C6C6;background:#FFF8F8}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-correction-title{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:700;color:#525252}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-correction.is-needed .rv-correction-title{color:#C62828}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-correction-title svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-field>label{font-size:12.5px;font-weight:700;color:#333}
+
+/* ---------- Review: footer ---------- */
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-stage-foot{background:#FAFAFA}
+.ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-stage-foot .rv-btn{height:40px;padding:0 18px;font-size:13.5px}
+
+@media (max-width:760px){
+    .ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-item{grid-template-columns:28px minmax(0,1fr)}
+    .ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-marks{grid-column:1/-1;justify-content:flex-end}
+    .ops-shell:is(.ops-team,.print-team) .opsr-root.rv .rv-sub-grid{padding:12px}
+}
+
+/* ---------- Job view tabs bold ---------- */
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs button{font-weight:700;color:#404040}
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs button:hover{color:#171717}
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs button.is-active{font-weight:800;color:#E53935}
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs{overflow-y:hidden;scrollbar-width:none}
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs::-webkit-scrollbar{display:none}
+html .ops-shell:is(.ops-team,.print-team) .opsr-root .rv-tabs button.is-active::after{bottom:0}
+
+/* =====================================================================================================
+   Printing Team (Printing Manager and Printer): the Operational look on every Printing page. UI only.
+   Shell, sidebar, cards, inputs and bold search come from the shared rules above; these add the thin red
+   top line on every card, bold tabs and a clearer job view. Notification and profile are not changed.
+   ===================================================================================================== */
+html .ops-shell.print-team :is(.sj-card,.rv-card,.aj-card,.pcx-card,.jr-stat){border-top:3px solid #E53935;border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 16px -8px rgba(16,24,40,.10)}
+html .ops-shell.print-team .pcx-card.is-active{box-shadow:0 0 0 1px #171717 inset,0 6px 16px -8px rgba(16,24,40,.14)}
+html .ops-shell.print-team :is(.sj-head h1,.rv-head h1,.rv-title){font-weight:700;color:#171717}
+html .ops-shell.print-team :is(.sj-jobs-head h2,.rv-card-head h2){font-size:15.5px;font-weight:700;color:#171717}
+html .ops-shell.print-team :is(.rv-card-head p,.sj-jobs-head p){color:#6B6B6B}
+/* tabs (Outsource, Performance): bold, the open one red */
+html .ops-shell.print-team .aj-tabs .aj-tab{font-weight:700;color:#404040}
+html .ops-shell.print-team .aj-tabs .aj-tab:hover{color:#171717}
+html .ops-shell.print-team .aj-tabs .aj-tab.is-active{font-weight:800;color:#E53935}
+/* job view: the job's details as grey tiles, labels small and quiet, values bold */
+html .ops-shell.print-team .rv-info{border-top:3px solid #E53935}
+html .ops-shell.print-team .pt-kv>div,html .ops-shell.print-team .rv-kv>div{padding:10px 12px;border:1px solid #EEEEEE;border-radius:10px;background:#FAFAFA}
+html .ops-shell.print-team :is(.pt-kv,.rv-kv) dt{font-size:11.5px;font-weight:600;letter-spacing:.02em;color:#6B6B6B}
+html .ops-shell.print-team :is(.pt-kv,.rv-kv) dd{font-weight:700;color:#171717}
+/* machine choice cards: the picked machine is clearly marked */
+html .ops-shell.print-team .pt-machine{border-radius:12px;transition:border-color .15s ease,box-shadow .15s ease}
+html .ops-shell.print-team .pt-machine:not(.is-disabled):hover{border-color:#A3A3A3}
+html .ops-shell.print-team .pt-machine:has(input:checked),html .ops-shell.print-team .pt-machine.is-on{border-color:#E53935;box-shadow:0 0 0 3px rgba(229,57,53,.14);background:#FFF8F8}
+html .ops-shell.print-team .pt-pass:has(input:checked){border-color:#E53935;background:#FFF8F8;color:#171717}
+
+/* =====================================================================================================
+   Filters (Operational Team): clearer and the same on every page. UI only.
+   - Submission Job and Rework: one joined filter bar (Rework now uses the Submission Job bar).
+   - Captions are darker; a filter in use is tinted red with a red dot; Clear Filters turns solid red
+     as soon as a filter is in use, and stays grey when there is nothing to clear.
+   - Collection Monitoring: the toolbar filters become one tidy row with the same picked state.
+   ===================================================================================================== */
+/* Rework: four filters in the joined bar */
+html .ops-shell.ops-team .sjx.rw .sjx-filters{grid-template-columns:minmax(0,1.1fr) repeat(3,minmax(0,1fr));margin:0}
+html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field>label{margin:0}
+@media (max-width:1200px){
+    html .ops-shell.ops-team .sjx.rw .sjx-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+    html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field:nth-child(n){border-left:1px solid #EAEAEA;border-top:0}
+    html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field:nth-child(2n+1){border-left:0}
+    html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field:nth-child(n+3){border-top:1px solid #EAEAEA}
+}
+@media (max-width:760px){
+    html .ops-shell.ops-team .sjx.rw .sjx-filters{grid-template-columns:1fr}
+    html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field:nth-child(n){border-left:0}
+    html .ops-shell.ops-team .sjx.rw .sjx-filters>.sj-field+.sj-field{border-top:1px solid #EAEAEA}
+}
+
+/* Filters card head: the funnel sits in a soft red square; the count is a clear red pill */
+html .ops-shell.ops-team .sjx .sjx-filters-title{gap:10px;font-size:15px;font-weight:700;color:#171717}
+html .ops-shell.ops-team .sjx .sjx-filters-title>svg{box-sizing:content-box;width:16px;height:16px;padding:7px;border-radius:9px;background:#FDECEC;color:#E53935}
+html .ops-shell.ops-team .sjx .sj-filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#E53935;color:#fff;font-size:11px;font-weight:700}
+
+/* Joined bar: darker captions, bold values, clear hover */
+html .ops-shell.ops-team .sjx .sjx-filters{border:1px solid #C9C9C9}
+html .ops-shell.ops-team .sjx .sjx-filters>.sj-field>label{font-size:10.5px;font-weight:700;letter-spacing:.07em;color:#5F5F5F}
+html .ops-shell.ops-team .sjx .sjx-filters :is(.sj-select select,.sj-input input,.sj-combo .ops-combo-btn){font-weight:600;color:#262626}
+html .ops-shell.ops-team .sjx .sjx-filters .sj-input input::placeholder{font-weight:500;color:#737373;opacity:1}
+html .ops-shell.ops-team .sjx .sjx-filters>.sj-field:hover{background:#F7F7F7}
+
+/* Clear Filters: solid red once a filter is in use, grey when there is nothing to clear */
+html .ops-shell.ops-team .sjx .sjx-card-head .sj-clear:not(:disabled){border-color:#E53935;background:#E53935;color:#fff;box-shadow:0 4px 10px -6px rgba(229,57,53,.7)}
+html .ops-shell.ops-team .sjx .sjx-card-head .sj-clear:not(:disabled):hover{border-color:#C62828;background:#C62828;color:#fff}
+html .ops-shell.ops-team .sjx .sjx-card-head .sj-clear:disabled{border-color:#E5E5E5;background:#F7F7F7;color:#A3A3A3}
+
+/* Collection Monitoring: the filters row */
+html .ops-shell.ops-team .pcx .pt-filters{gap:10px;padding:14px 18px;background:#FCFCFC}
+html .ops-shell.ops-team .pcx .pt-filters>strong{font-size:15px;font-weight:700}
+html .ops-shell.ops-team .pcx .pt-filters label{gap:8px;font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#5F5F5F}
+html .ops-shell.ops-team .pcx .pt-filters :is(select,input[type=date]){height:40px;min-height:40px;padding:0 12px;border:1px solid #C4C4C4;border-radius:10px;background-color:#fff;color:#262626;font-size:13.5px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer;transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease}
+html .ops-shell.ops-team .pcx .pt-filters select{appearance:none;-webkit-appearance:none;padding-right:34px;
+    background:#fff no-repeat right 11px center/14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+html .ops-shell.ops-team .pcx .pt-filters :is(select,input[type=date]):hover{border-color:#A3A3A3}
+html .ops-shell.ops-team .pcx .pt-filters :is(select,input[type=date]):focus{outline:0;border-color:#E53935;box-shadow:0 0 0 3px rgba(229,57,53,.15)}
+/* a filter in use: red tint and red text, like the joined bar */
+html .ops-shell.ops-team .pcx .pt-filters select:not(:has(option[value=""]:checked)),
+html .ops-shell.ops-team .pcx .pt-filters input[type=date][value]:not([value=""]){border-color:#E53935;background-color:#FFF6F6;color:#B71C1C}
+html .ops-shell.ops-team .pcx .pt-filters label:has(input[type=date][value]:not([value=""])){color:#C62828}
+/* Clear: a small red button */
+html .ops-shell.ops-team .pcx .pt-filters>a{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;background:#E53935;color:#fff;font-size:13px;font-weight:700;text-decoration:none;box-shadow:0 4px 10px -6px rgba(229,57,53,.7)}
+html .ops-shell.ops-team .pcx .pt-filters>a:hover{background:#C62828}
+@media (max-width:760px){
+    html .ops-shell.ops-team .pcx .pt-filters>a{justify-content:center}
+}
+html .ops-shell.ops-team .pcx .pt-filters :is(select,input[type=date]):not(input){padding-right:34px}
+html .ops-shell.ops-team .pcx .pt-filters input[type=search]{height:40px;min-height:40px;border-radius:10px}
+/* Rework: the cells touch, as in the Submission Job bar */
+html .ops-shell.ops-team .sjx.rw .sjx-filters.rw-filter-grid{gap:0}
+
+/* ---------- Submission Job and Rework tables: the same bold font on both pages ---------- */
+html .ops-shell.ops-team .sjx .sj-table td{font-size:14px;font-weight:600;color:#262626}
+html .ops-shell.ops-team .sjx .sj-table td.sj-mono{font-weight:600;color:#404040}
+html .ops-shell.ops-team .sjx .sj-table :is(td.sj-strong,b.sj-strong,td>.sj-strong){font-weight:700;color:#171717}
+/* small second lines (Print ID under Task ID, "Sent ..." under the deadline) stay lighter */
+html .ops-shell.ops-team .sjx .sj-table td :is(small,.sj-sub,.rw-sent,.rw-pid){font-weight:500}

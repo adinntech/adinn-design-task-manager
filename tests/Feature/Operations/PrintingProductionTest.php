@@ -130,17 +130,23 @@ class PrintingProductionTest extends TestCase
         $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'nope'])->assertSessionHasErrors('machine');
         $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
 
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertRedirect(route('printing.jobs.index'));
+        // The number of passes is required with the machine: 3 or 4 only.
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertSessionHasErrors('passes');
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '5'])->assertSessionHasErrors('passes');
+        $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
+
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '4'])->assertRedirect(route('printing.jobs.index'));
         $allocation = PrintingAllocation::where('design_task_id', $task->id)->sole();
-        $this->assertSame(['ready', null, 40.0], [$allocation->status, $allocation->started_at, $allocation->planned_sq_ft]);
+        $this->assertSame(['ready', null, 40.0, 4], [$allocation->status, $allocation->started_at, $allocation->planned_sq_ft, $allocation->print_passes]);
+        $this->assertSame('Grando Solvent · 4 Pass', PrintingEvent::where('design_task_id', $task->id)->where('action', 'machine_allocated')->sole()->new_value);
         $this->assertEquals($approval, $task->fresh()->only(array_keys($approval)));
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'hp_latex_570'])->assertSessionHasErrors('machine');
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'hp_latex_570', 'passes' => '3'])->assertSessionHasErrors('machine');
 
         $this->assertFalse($this->lists($task, $this->manager, 'printing.incoming.index'));
         $this->assertTrue($this->lists($task, $this->manager, 'printing.jobs.index'));
         foreach ([$this->one, $this->two] as $operator) {
             $this->assertTrue($this->lists($task, $operator, 'printing.jobs.index'));
-            $this->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('Ready to Print')->assertSee('Grando Solvent')->assertSee('final.pdf')->assertSee('Start Printing')->assertDontSee('Move to Outsource');
+            $this->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('Ready to Print')->assertSee('Grando Solvent')->assertSeeHtml('data-testid="pt-passes-value">4 Pass<')->assertSee('final.pdf')->assertSee('Start Printing')->assertDontSee('Move to Outsource');
             $this->assertSame('final', $this->get(route('printing.job.file', [$task->task_id, 'creative', 0]))->assertOk()->streamedContent());
             Notification::assertSentToTimes($operator, PrintingUpdateNotification::class, 1);
         }
@@ -163,8 +169,8 @@ class PrintingProductionTest extends TestCase
             ->assertSee('Up to 10 ft wide')->assertSeeHtml('data-testid="pt-machine-jobs">0 jobs<')->assertDontSee('No other jobs')->assertDontSee('pt-machine-warn', false);
         $this->actingAs($this->manager)->get(route('printing.job.show', $this->job([], [])->task_id))->assertOk()
             ->assertDontSee('Print size is not recorded')->assertDontSee('>Check<', false);
-        $this->post($url, ['machine' => 'hp_latex_570'])->assertSessionHasErrors('note');
-        $this->post($url, ['machine' => 'hp_latex_570', 'note' => 'Printed in two panels'])->assertSessionHasNoErrors();
+        $this->post($url, ['machine' => 'hp_latex_570', 'passes' => '3'])->assertSessionHasErrors('note');
+        $this->post($url, ['machine' => 'hp_latex_570', 'note' => 'Printed in two panels', 'passes' => '3'])->assertSessionHasNoErrors();
         $this->assertSame('Printed in two panels', PrintingEvent::where('design_task_id', $wide->id)->where('action', 'machine_allocated')->sole()->reason);
 
         config(['printing.machines.xenons_eco_solvent.active' => false]);
@@ -204,7 +210,7 @@ class PrintingProductionTest extends TestCase
         $this->actingAs($this->one)->get(route('printing.history'))->assertOk()->assertSee('<th>Media Type</th>', false)->assertDontSee('Media Type / Material');
         $this->actingAs($this->manager);
         $this->get(route('printing.job.show', $task->task_id))->assertOk()->assertSee('Material');
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertSessionHasErrors('route');
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '3'])->assertSessionHasErrors('route');
         $this->post(route('printing.job.confirm-route', $task->task_id))->assertRedirect(route('printing.outsource.index'));
         $this->post(route('printing.job.confirm-route', $task->task_id))->assertSessionHasErrors('route');
         $this->assertFalse($this->lists($task, $this->manager, 'printing.incoming.index'));

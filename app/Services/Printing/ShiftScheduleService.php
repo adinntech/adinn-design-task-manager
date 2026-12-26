@@ -40,6 +40,53 @@ class ShiftScheduleService
         return $special ? $this->shift($special) + ['special' => true] : $this->weekly(strtolower($date->format('D')), $printer, $date);
     }
 
+    /**
+     * Shift timings row of a Printer Operator: the active operators in the order they were created are
+     * Printer 1 and Printer 2 of the Shift Timings page. Null for any other operator.
+     */
+    public function printerNumberOf(User $printer): ?int
+    {
+        if ($printer->role !== 'printer') {
+            return null;
+        }
+        $position = User::query()->where('role', 'printer')->where('is_active', true)->orderBy('id')->pluck('id')->search($printer->id);
+
+        return $position !== false && $position < 2 ? $position + 1 : null;
+    }
+
+    /**
+     * Whether "Shift time over" may be given as a pause reason now: only once the operator's latest
+     * shift that has started is over, from the minute after its end (shift 7:30 AM – 3:00 PM: from 3:01 PM).
+     * Overnight shifts end the next day. An operator without a Shift Timings row is not restricted.
+     *
+     * @return array{available: bool, from: ?CarbonImmutable, shift: ?string}
+     */
+    public function shiftOver(User $printer, ?CarbonImmutable $now = null): array
+    {
+        $now ??= CarbonImmutable::now();
+        $number = $this->printerNumberOf($printer);
+        if ($number === null) {
+            return ['available' => true, 'from' => null, 'shift' => null];
+        }
+        $latest = null;
+        foreach ([$now->subDay()->startOfDay(), $now->startOfDay()] as $day) {
+            $s = $this->forDate($day, $number);
+            if ($s['closed'] || ! $s['start'] || ! $s['end']) {
+                continue;
+            }
+            $start = $day->setTimeFromTimeString($s['start']);
+            $end = $day->setTimeFromTimeString($s['end'])->addDays($s['overnight'] ? 1 : 0);
+            if ($start->lte($now)) {
+                $latest = ['from' => $end->addMinute(), 'shift' => $s['label']];
+            }
+        }
+        if ($latest && $now->lt($latest['from'])) {
+            return ['available' => false, 'from' => $latest['from'], 'shift' => $latest['shift']];
+        }
+
+        return ['available' => true, 'from' => $latest['from'] ?? null, 'shift' => $latest['shift'] ?? null];
+    }
+
     /** Special days from today on (or in a range), oldest first. @return Collection<string, array<int, array>> */
     public function specialDays(?CarbonImmutable $from = null): Collection
     {

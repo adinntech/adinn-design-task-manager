@@ -27,14 +27,23 @@ class PrintingAllocation extends Model
     /** Still to be printed. */
     public const OPEN = ['ready', 'printing', 'stopped'];
 
+    /** Passes the Printing Manager can choose with the machine. */
+    public const PASSES = [3, 4];
+
+    /** "3 Pass", or null for an allocation made before passes were asked. */
+    public function passesLabel(): ?string
+    {
+        return $this->print_passes ? $this->print_passes.' Pass' : null;
+    }
+
     protected $fillable = [
-        'design_task_id', 'machine', 'status', 'planned_sq_ft', 'allocated_by', 'allocated_at', 'started_by', 'started_at',
+        'design_task_id', 'machine', 'print_passes', 'status', 'planned_sq_ft', 'allocated_by', 'allocated_at', 'started_by', 'started_at',
         'completed_by', 'completed_at', 'printed_quantity', 'printed_sq_ft', 'completion_remarks',
     ];
 
     protected function casts(): array
     {
-        return ['allocated_at' => 'datetime', 'started_at' => 'datetime', 'completed_at' => 'datetime', 'planned_sq_ft' => 'float', 'printed_sq_ft' => 'float', 'printed_quantity' => 'integer'];
+        return ['allocated_at' => 'datetime', 'started_at' => 'datetime', 'completed_at' => 'datetime', 'planned_sq_ft' => 'float', 'printed_sq_ft' => 'float', 'printed_quantity' => 'integer', 'print_passes' => 'integer'];
     }
 
     public function scopeLive(Builder $query): Builder

@@ -99,6 +99,7 @@ class IncomingSubmissions extends Component
             'options' => $service->filterOptions($user),
             'hasFilters' => collect(self::PROPERTY_TO_FILTER)->keys()->contains(fn ($p) => $this->{$p} !== ''),
             'incomingCount' => $service->incomingCount($user),
+            'cards' => $service->statusCounts($user),
             'perPageOptions' => self::PER_PAGE_OPTIONS,
         ]);
     }

@@ -17,12 +17,12 @@ class PrintingCollection extends Model
 
     protected $fillable = [
         'design_task_id', 'vertical', 'employee_name', 'employee_id', 'status', 'recorded_by', 'recorded_by_name',
-        'edit_count', 'confirmed_at', 'collected_at',
+        'edit_count', 'confirmed_at', 'collected_at', 'collected_items',
     ];
 
     protected function casts(): array
     {
-        return ['confirmed_at' => 'datetime', 'collected_at' => 'datetime', 'edit_count' => 'integer'];
+        return ['confirmed_at' => 'datetime', 'collected_at' => 'datetime', 'edit_count' => 'integer', 'collected_items' => 'array'];
     }
 
     protected static function booted(): void

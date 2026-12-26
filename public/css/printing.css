@@ -196,3 +196,61 @@ div.pp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset
 .pt-head-banner{display:grid;gap:3px;margin:0 0 16px;padding:12px 16px;border:1px solid #F5C96A;border-radius:10px;background:#FFF8E6;color:#7A4B00;font-size:13px}
 .pt-head-banner b{font-size:14px}
 .pt-head-banner.is-rejected{border-color:#F3B4B4;background:#FDECEC;color:#8E1B1B}
+
+/* Allocation: number of passes (3 or 4), chosen with the machine */
+.pt-passes{margin:0;border:0;padding:4px 18px 12px}
+.pt-passes legend{padding:0;margin-bottom:8px;font-size:13px;font-weight:600;color:#262626}
+.pt-passes legend i{color:#E53935;font-style:normal}
+.pt-pass-options{display:flex;gap:10px;flex-wrap:wrap}
+.pt-pass{display:inline-flex;align-items:center;gap:8px;min-width:120px;padding:10px 14px;border:1px solid #D9DBE0;border-radius:10px;background:#fff;cursor:pointer;font-size:13.5px}
+.pt-pass.is-on{border-color:#E53935;background:#FFF5F5;box-shadow:0 0 0 2px rgba(229,57,53,.12)}
+.pt-pass input{accent-color:#E53935}
+
+/* Collection Monitoring (Operational Team): default collection person per vertical */
+.pc-collectors{margin-bottom:16px}
+.pc-collectors .sj-jobs-head h2{margin:0}
+.pc-collectors-sub{margin:4px 0 0;font-size:12.5px;color:#6B7280}
+.pc-collector-list{list-style:none;margin:0;padding:0}
+.pc-collector{border-top:1px solid #EEEFF1}
+.pc-collector:first-child{border-top:0}
+.pc-collector-view,.pc-collector-form{display:grid;grid-template-columns:170px minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:14px;padding:12px 20px}
+.pc-collector-vertical{font-weight:700;color:#171717}
+.pc-collector-person{display:flex;flex-direction:column;gap:2px}
+.pc-collector-person b{font-size:13.5px;color:#171717}
+.pc-collector-person small,.pc-collector-meta{font-size:12px;color:#6B7280}
+.pc-collector-person.is-empty{color:#B45309;font-weight:600;font-size:13px}
+.pc-collector-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#404040}
+.pc-collector-form input{height:38px;padding:0 10px;border:1px solid #DCDDE1;border-radius:8px;font:inherit;font-size:13px}
+.pc-collector-form input:focus{outline:none;border-color:#171717;box-shadow:0 0 0 3px rgba(23,23,23,.08)}
+.pc-collector-actions{display:flex;gap:8px;justify-content:flex-end}
+.pc-collector-form .pc-msg{grid-column:1/-1;margin:0}
+@media(max-width:860px){.pc-collector-view,.pc-collector-form{grid-template-columns:1fr;gap:8px;padding:12px 16px}.pc-collector-actions{justify-content:flex-start}}
+
+/* Performance: Export to Excel button and the printers table */
+.pp-export{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pp-people{margin-top:16px}
+.pp-machines{color:#777}
+.pp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+/* Print Details rows (Designer's extracted artwork table): Overview, and the tick list in Printing complete */
+.pt-rows-head{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;font-weight:700;color:#171717}
+.pt-rows-wrap{overflow-x:auto;border:1px solid #E5E5E5;border-radius:10px}
+.pt-rows-table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px;color:#262626}
+.pt-rows-table th{padding:9px 12px;background:#FAFAFA;border-bottom:1px solid #E5E5E5;text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#525252;white-space:nowrap}
+.pt-rows-table td{padding:9px 12px;border-bottom:1px solid #F0F0F0;vertical-align:middle}
+.pt-rows-table tbody tr:last-child td{border-bottom:1px solid #E5E5E5}
+.pt-rows-table .is-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pt-rows-name{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pt-rows-sub td{background:#FAFAFA;font-weight:600}
+.pt-rows-total td{border-bottom:0;background:#FDECEC;font-weight:700;color:#171717}
+.pt-rows-tick{width:38px;text-align:center}
+.pt-rows-tick input{width:17px;height:17px;accent-color:#E53935;cursor:pointer}
+.pt-rows.is-pick tbody tr.is-off td{color:#A3A3A3;background:#FAFAFA}
+.pt-rows.is-pick tbody tr.is-off td b{color:#A3A3A3;text-decoration:line-through}
+.pt-modal-rows{width:min(860px,calc(100vw - 24px));max-width:860px}
+.pt-modal-rows .rv-modal-body{max-height:calc(100vh - 190px);overflow-y:auto}
+.pt-partial{display:block;margin-top:4px;font-size:11.5px;font-weight:700;color:#B45309}
+/* Collection Monitoring (Printing Manager): two status cards */
+.ops-shell .pcx .pcx-cards.pcx-cards-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:760px){.ops-shell .pcx .pcx-cards.pcx-cards-2{grid-template-columns:1fr}}
+.ops-shell.print-team .pcx .pt-filters input[type=search]{width:220px}

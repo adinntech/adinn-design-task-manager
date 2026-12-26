@@ -529,6 +529,9 @@
                         @if($comment->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($comment->attachments as $attachment)
+                                    @if(str_contains((string) $attachment->path, '__rework-voice-') || str_starts_with((string) $attachment->mime_type, 'audio/'))
+                                        <audio class="cb-voice" controls preload="metadata" src="{{ $attachment->url }}" data-testid="chat-voice-note"></audio>
+                                    @endif
                                     <div class="cb-file">
                                         <span class="cb-file-name" title="{{ $attachment->original_name }}">📎 {{ $attachment->original_name }}</span>
                                         <a target="_blank" rel="noopener" href="{{ $attachment->url }}">Open</a>
@@ -778,7 +781,7 @@
 
                 @if($task->status === 'waiting_confirmation')
                     <div class="bd-review-box" x-data="{
-                        panel: {!! ($errors->has('number_of_creatives') || $errors->has('comment') || $errors->has('attachment')) ? "'rework'" : (($errors->has('designer_attitude') || $errors->has('design_satisfaction') || $errors->has('rework_iteration') || $errors->has('meeting_deadline') || $errors->has('client_satisfaction') || $errors->has('rating_comment') || $errors->has('completion_type')) ? "'rating'" : 'null') !!},
+                        panel: {!! ($errors->has('number_of_creatives') || $errors->has('comment') || $errors->has('attachment') || $errors->has('voice_note')) ? "'rework'" : (($errors->has('designer_attitude') || $errors->has('design_satisfaction') || $errors->has('rework_iteration') || $errors->has('meeting_deadline') || $errors->has('client_satisfaction') || $errors->has('rating_comment') || $errors->has('completion_type')) ? "'rating'" : 'null') !!},
                         submitting: false,
                         completionType: '',
                         completionTypeError: {{ $errors->has('completion_type') ? 'true' : 'false' }},
@@ -805,7 +808,9 @@
                             const count = parseInt(countInput.value, 10);
                             let blocked = false;
                             if(!Number.isInteger(count) || count < 1){ countError.style.display='block'; blocked = true; } else { countError.style.display='none'; }
-                            if(!comment.value.trim()){ commentError.style.display='block'; blocked = true; } else { commentError.style.display='none'; }
+                            const voice = form.querySelector('[name=voice_note]');
+                            const hasVoice = !!(voice && voice.files && voice.files.length);
+                            if(!comment.value.trim() && !hasVoice){ commentError.style.display='block'; blocked = true; } else { commentError.style.display='none'; }
                             if(blocked){ event.preventDefault(); return; }
                             this.submitting = true;
                         },
@@ -838,8 +843,9 @@
                                 </div>
                                 <div>
                                     <label class="label">Comments</label>
-                                    <textarea class="premium-input" name="comment" rows="3" maxlength="10000" placeholder="Describe the corrections required..." oninput="this.nextElementSibling.style.display='none'">{{ old('comment') }}</textarea>
-                                    <div class="error" style="{{ $errors->has('comment') ? '' : 'display:none' }}">Please enter rework comments.</div>
+                                    <textarea class="premium-input" name="comment" rows="3" maxlength="10000" placeholder="Describe the corrections required, or record a voice note below..." oninput="this.nextElementSibling.style.display='none'">{{ old('comment') }}</textarea>
+                                    <div class="error" style="{{ $errors->has('comment') ? '' : 'display:none' }}">{{ $errors->first('comment') ?: 'Enter the rework comments or record a voice note.' }}</div>
+                                    @include('bd.tasks.partials.rework-voice')
                                 </div>
                                 <div>
                                     <label class="label">Attachment (optional)</label>

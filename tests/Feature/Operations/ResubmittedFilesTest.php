@@ -178,6 +178,15 @@ class ResubmittedFilesTest extends TestCase
         $page = $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk();
         $page->assertSeeInOrder(['Designer Resubmitted Files', 'fixed-a.png', 'fixed-b.png', 'Previous Submission Files', 'Original Submission', 'one.png', 'two.png', 'three.png', 'https://we.tl/t-fixture']); // the WeTransfer link of the handover is listed with the other links
 
+        // New files and links can be opened; earlier files and links are plain text with nothing to click.
+        $this->assertSame(['Original Submission' => ['https://we.tl/t-fixture']], $sections['previous_links']);
+        $page->assertSeeHtml('data-testid="opsr-previous-link"')->assertSeeHtml('data-testid="opsr-new-link"')
+            ->assertSee('Same link as before')
+            ->assertSee($sections['latest'][0]['download_url'], false);
+        foreach ($sections['previous']['Original Submission'] as $old) {
+            $page->assertDontSee($old['download_url'], false);
+        }
+
         // Every file still downloads its own content; other verticals and other roles are refused.
         $outsider = $this->user('operations', ['roadshow']);
         foreach ([...$sections['latest'], ...$sections['previous']['Original Submission']] as $file) {

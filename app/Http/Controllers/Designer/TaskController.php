@@ -184,7 +184,8 @@ class TaskController extends BdTaskController
             'description' => ['required', 'string', 'max:10000'],
             'attachments' => ['nullable', 'array', 'max:20'],
             'attachments.*' => $this->generalFileRule(),
-        ]);
+            'inhouse_sq_ft' => $this->inhouseSqFtRule($request),
+        ], ['inhouse_sq_ft.required' => 'Enter the Total Sq. Ft.']);
 
         $nature = $this->resolveInhouseNature($data);
 
@@ -208,6 +209,8 @@ class TaskController extends BdTaskController
                 'status' => 'pending_bd_approval',
                 'bd_approval_status' => 'pending',
                 'requirements' => ['description' => trim($data['description'])],
+                // After BD confirms it, the Designer Head approves it (In-house Projects).
+                'inhouse_sq_ft' => isset($data['inhouse_sq_ft']) ? round((float) $data['inhouse_sq_ft'], 2) : null,
             ]);
 
             $task->update(['task_id' => sprintf('DT-%s-%05d', now()->format('Y'), $task->id)]);

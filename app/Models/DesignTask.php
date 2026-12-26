@@ -23,6 +23,7 @@ class DesignTask extends Model
         'flex_ready_deadline_initial_at', 'flex_ready_deadline_at', 'operations_rework_count',
         'print_id', 'operations_status_before_hold', 'operations_held_at', 'operations_held_by',
         'head_control', 'head_control_reason', 'head_control_at', 'head_control_by',
+        'inhouse_sq_ft', 'dh_approval_status', 'dh_decided_by', 'dh_decided_at', 'dh_reason',
     ];
 
     /**
@@ -30,6 +31,32 @@ class DesignTask extends Model
      * Like STATUS_OPERATIONS it is NOT in DesignTaskStatusService::STATUSES: no drag / next-status moves.
      */
     public const STATUS_PREPARE_PRINTING_FILE = 'prepare_printing_file';
+
+    /**
+     * In-house Projects (InhouseProjectService): an In-house task waits here for the Designer Head before
+     * it reaches the designer's Kanban; Reject and Abort close it. None of the three is in
+     * DesignTaskStatusService::STATUSES, so no Kanban shows them.
+     */
+    public const STATUS_PENDING_HEAD_APPROVAL = 'pending_head_approval';
+
+    public const STATUS_HEAD_REJECTED = 'head_rejected';
+
+    public const STATUS_HEAD_ABORTED = 'head_aborted';
+
+    /** In-house: the Designer sent the printing files to BD (Send to BD); BD checks them and moves the job to Print File. */
+    public const STATUS_INHOUSE_PRINT_REVIEW = 'inhouse_print_review';
+
+    /** In-house: BD returned the printing files with remarks; the Designer fixes them and moves the job to BD again. */
+    public const STATUS_INHOUSE_PRINT_REWORK = 'inhouse_print_rework';
+
+    /** Display labels of the three In-house Projects statuses (merged into the task pages' label maps). */
+    public const INHOUSE_STATUS_LABELS = [
+        self::STATUS_PENDING_HEAD_APPROVAL => 'Awaiting Designer Head Approval',
+        self::STATUS_HEAD_REJECTED => 'Rejected by Designer Head',
+        self::STATUS_HEAD_ABORTED => 'Aborted by Designer Head',
+        self::STATUS_INHOUSE_PRINT_REVIEW => 'Review by BD',
+        self::STATUS_INHOUSE_PRINT_REWORK => 'Print File Rework (BD)',
+    ];
 
     /** Display labels for the two post-review stages. */
     public const HANDOVER_STAGE_LABELS = [
@@ -293,6 +320,8 @@ class DesignTask extends Model
             'wetransfer_links' => 'array',
             'printing_attachments' => 'array',
             'print_sq_ft' => 'decimal:2',
+            'inhouse_sq_ft' => 'decimal:2',
+            'dh_decided_at' => 'datetime',
             'requested_delivery_at' => 'datetime',
             'print_detail_rows' => 'array',
             'printing_method_set_at' => 'datetime',
@@ -362,6 +391,26 @@ class DesignTask extends Model
     }
 
     /** Tickets currently on the Operations board (handed over by BD, link not yet submitted). */
+    /**
+     * In-house Projects jobs: In-house tasks that went through the Designer Head (dh_approval_status set).
+     * They live on the BD / Designer In-house Projects Kanbans and go from BD straight to Printing,
+     * never to the Operations Team. Older In-house tasks (created before the Head approval) are not included.
+     */
+    public function scopeManagedInhouse($query)
+    {
+        return $query->where('task_category', 'in_house')->whereNotNull('dh_approval_status');
+    }
+
+    public function scopeNotManagedInhouse($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('task_category')->orWhere('task_category', '!=', 'in_house')->orWhereNull('dh_approval_status'));
+    }
+
+    public function isManagedInhouse(): bool
+    {
+        return $this->task_category === 'in_house' && $this->dh_approval_status !== null;
+    }
+
     public function scopeInOperations($query)
     {
         return $query->where('status', self::STATUS_OPERATIONS)->where('operations_status', 'received');
@@ -396,6 +445,18 @@ class DesignTask extends Model
     public function operationsHandedOverBy()
     {
         return $this->belongsTo(User::class, 'operations_handed_over_by');
+    }
+
+    /** Machine allocations of the job (one live at a time; cancelled ones are kept). */
+    public function printingAllocations()
+    {
+        return $this->hasMany(PrintingAllocation::class, 'design_task_id');
+    }
+
+    /** Collection entries of the printed job. */
+    public function printingCollections()
+    {
+        return $this->hasMany(PrintingCollection::class, 'design_task_id');
     }
 
     /** Historical (read-only) — the Printing File mail workflow was removed. */

@@ -101,6 +101,7 @@
         .ppf-footer .btn-primary{min-width:180px}
         .ppf-footer-note{flex:1 1 220px;min-width:0;font-size:10px;color:#667085}
         .ppf-footer-note .ppf-error{margin-top:0}
+        .ppf-newfile-hint{font-size:12px;font-weight:600;color:#B42318}
         @media(min-width:1200px){
             .ppf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:'links files' 'team files' 'print print';align-items:start}
             .ppf-printcard{grid-area:print}
@@ -131,6 +132,7 @@
         .ppf-flex span{font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:#b45309}
         .ppf-flex b{font-size:15px;font-weight:900;color:#78350f}
         .ppf-flex small{flex-basis:100%;font-size:11px;color:#92400e}
+        .ppf-flex.is-late{border-color:#dc2626;background:#fef2f2}.ppf-flex.is-late span,.ppf-flex.is-late b,.ppf-flex.is-late small{color:#b91c1c}
         .ppf-corr-code{display:inline-block;margin-right:6px;padding:2px 7px;border-radius:999px;background:#fff1f2;color:#b42318;font-size:9px;font-weight:900}
         .ppf-ver{flex:0 0 auto;padding:3px 8px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:9px;font-weight:900}
         .ppf-group{margin:16px 0 0;font-size:12px;font-weight:800;color:#101828}
@@ -205,6 +207,13 @@
             </div>
             <div class="ppf-body">
                 {{-- Set by the Operational Team when it returned the job for correction. --}}
+                @if($reworkDeadline)
+                    <div class="ppf-flex {{ $reworkDeadline->isPast() ? 'is-late' : '' }}" role="note" data-testid="ppf-rework-deadline">
+                        <span>Rework Deadline &middot; set by Operations</span>
+                        <b>{{ $reworkDeadline->format('d M Y, g:i A') }}</b>
+                        <small>{{ $reworkDeadline->isPast() ? 'This deadline has passed. Resubmit the corrected files as soon as possible.' : 'Resubmit the corrected files before this time.' }}</small>
+                    </div>
+                @endif
                 @if($task->printing_method === 'in_house' && $task->flex_ready_deadline_at)
                     <div class="ppf-flex" role="note" data-testid="ppf-flex-deadline">
                         <span>Flex Ready Deadline &middot; set by Operations</span>
@@ -232,13 +241,30 @@
         </section>
     @endif
 
+    {{-- In-house: BD returned the printing files. The remarks to fix, as in an Operations correction. --}}
+    @if($inhouseRemarks->isNotEmpty())
+        <section class="ppf-card ppf-corr" aria-labelledby="ppfBdRemarksTitle" data-testid="ppf-bd-remarks">
+            <div class="ppf-head"><div class="ppf-head-text"><h3 class="ppf-title" id="ppfBdRemarksTitle">BD Rework &middot; {{ $inhouseRemarks->count() }} {{ $inhouseRemarks->count() === 1 ? 'item' : 'items' }} to fix</h3><div class="ppf-sub">Returned by {{ $inhouseRemarks->first()->creator?->name ?? 'BD' }} on {{ $inhouseRemarks->first()->created_at?->format('d M Y, g:i A') }}. Fix the printing files, then click Move to BD.</div></div></div>
+            <div class="ppf-body">
+                @foreach($inhouseRemarks->groupBy('stage_key') as $stageKey => $stageRemarks)
+                    <div class="ppf-corr-stage">
+                        <h4>{{ \App\Support\Operations\ReviewChecklist::stageLabel($stageKey) }}</h4>
+                        @foreach($stageRemarks as $remark)
+                            <div class="ppf-corr-item"><b>{{ $remark->item_label }}</b><br><b>Reason:</b> {{ $remark->issue }}<br><b>Remarks:</b> {{ $remark->instruction }}</div>
+                        @endforeach
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="ppf-grid {{ $correctionMode ? 'is-correction' : '' }}">
     <section class="ppf-card ppf-links" aria-labelledby="ppfLinksTitle">
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
             <div class="ppf-head-text">
                 <h3 class="ppf-title" id="ppfLinksTitle">WeTransfer Link(s) @unless($correctionMode) <span style="color:#b4232f" aria-hidden="true">*</span>@endunless</h3>
-                <div class="ppf-sub">{{ $correctionMode ? 'Earlier links are kept. Add a revised link if the corrected files are on WeTransfer.' : 'Add the download links Operations will need. At least one link is required. Links are saved as you add them.' }}</div>
+                <div class="ppf-sub">{{ $correctionMode ? 'Earlier links are kept. Add a revised link if the corrected files are on WeTransfer.' : ($inhouseJob ? 'Add the download links BD will check.' : 'Add the download links Operations will need.').' At least one link is required. Links are saved as you add them.' }}</div>
             </div>
             <span class="ppf-count {{ $links !== [] ? 'is-ok' : '' }}" role="status">{{ count($links) }} saved</span>
         </div>
@@ -275,7 +301,7 @@
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8L15 6.1"/></svg></span>
             <div class="ppf-head-text">
                 <h3 class="ppf-title" id="ppfFilesTitle">Attachments @unless($correctionMode) <span style="color:#b4232f" aria-hidden="true">*</span>@endunless</h3>
-                <div class="ppf-sub">{{ $correctionMode ? 'Remove the wrong files and upload the corrected ones (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files for Operations (PNG / JPG / JPEG). At least one file is required.' }}</div>
+                <div class="ppf-sub">{{ $correctionMode ? 'Remove the wrong files and upload the corrected ones (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files for '.($inhouseJob ? 'BD' : 'Operations').' (PNG / JPG / JPEG). At least one file is required.' }}</div>
             </div>
             <span class="ppf-count {{ $files !== [] ? 'is-ok' : '' }}" role="status">{{ count($files) }} saved</span>
         </div>
@@ -309,7 +335,7 @@
                 $versionOf = fn ($f) => \App\Services\Operations\OperationsReworkService::fileVersion($f);
                 $fileGroups = $correctionMode
                     ? ['new' => array_filter($files, fn ($f) => $versionOf($f) === $uploadVersion), 'previous' => array_filter($files, fn ($f) => $versionOf($f) !== $uploadVersion)]
-                    : ['all' => $files];
+                    : ['all' => $inhouseJob ? array_filter($files, fn ($f) => empty($f['removed_at'])) : $files];
             @endphp
             @foreach($fileGroups as $groupKey => $groupFiles)
                 @if($groupKey !== 'all' && ($groupFiles !== [] || $groupKey === 'new'))
@@ -353,6 +379,8 @@
         </div>
     </section>
     @else
+    {{-- In-house project: no Operations Team; the files go to BD (Send to BD). --}}
+    @if(! $inhouseJob)
     <section class="ppf-card ppf-teamcard" aria-labelledby="ppfTeamTitle">
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
@@ -444,13 +472,14 @@
             <noscript>{{ implode(', ', $teams) }}</noscript>
         </div>
     </section>
+    @endif
 
     <section class="ppf-card ppf-printcard" aria-labelledby="ppfPrintTitle">
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg></span>
             <div class="ppf-head-text">
                 <h3 class="ppf-title" id="ppfPrintTitle">Print Details <span style="color:#b4232f" aria-hidden="true">*</span></h3>
-                <div class="ppf-sub">Upload the Print Details image under Attachments. Print types and square feet are read from it and shown to Operations. At least one row is required to move the ticket to Operations.</div>
+                <div class="ppf-sub">Upload the Print Details image under Attachments. Print types and square feet are read from it and shown to {{ $inhouseJob ? 'BD' : 'Operations' }}. At least one row is required to move the ticket to {{ $inhouseJob ? 'BD' : 'Operations' }}.</div>
             </div>
             <span class="ppf-count {{ $detailRows !== [] ? 'is-ok' : '' }}" role="status">{{ count($detailRows) }} artwork(s)@if($detailRows !== []) · {{ number_format($grandTotal, 2) }} sq.ft @endif</span>
             <button type="button" class="btn btn-secondary ppf-btn" wire:click="addDetailRow">+ Add row</button>
@@ -510,8 +539,9 @@
             <span wire:loading wire:target="resubmitToOperations">Resubmitting…</span>
         </button>
         @else
-        <button type="button" class="btn btn-primary" wire:click="startVerification" wire:loading.attr="disabled" wire:target="startVerification" :disabled="uploading" data-testid="ppf-move">
-            <span wire:loading.remove wire:target="startVerification">Move to Operations</span>
+        @if($needsNewFile)<span class="ppf-newfile-hint" data-testid="ppf-newfile-hint">Upload the corrected printing file to enable Move to BD.</span>@endif
+        <button type="button" class="btn btn-primary" wire:click="startVerification" wire:loading.attr="disabled" wire:target="startVerification" :disabled="uploading || @js($needsNewFile)" @disabled($needsNewFile) data-testid="ppf-move">
+            <span wire:loading.remove wire:target="startVerification">{{ $inhouseJob ? 'Move to BD' : 'Move to Operations' }}</span>
             <span wire:loading wire:target="startVerification">Checking…</span>
         </button>
         @endif
@@ -580,7 +610,7 @@
             @if($allVerified && ! $nextStage)
                 <div class="ppf-vfinal" data-testid="ppf-vfinal">
                     <span><b>All six stages are verified.</b> The project is ready to hand over.</span>
-                    <button type="button" class="btn btn-primary" @click="confirm = true" data-testid="ppf-vconfirm">Confirm &amp; Move to Operations</button>
+                    <button type="button" class="btn btn-primary" @click="confirm = true" data-testid="ppf-vconfirm">{{ $inhouseJob ? 'Confirm & Move to BD' : 'Confirm & Move to Operations' }}</button>
                 </div>
             @endif
         </div>
@@ -588,23 +618,35 @@
         @if($allVerified)
         <div class="ppf-vback ppf-vback-inner" x-show="confirm" x-cloak style="display:none" @click.self="confirm = false">
             <div class="ppf-vdialog ppf-vconfirm" role="alertdialog" aria-modal="true" aria-labelledby="ppfCTitle" data-testid="ppf-confirm-dialog">
+                @if($inhouseJob)
+                <h3 id="ppfCTitle">Move to BD?</h3>
+                <p>All six verification stages have been completed successfully. This In-house project goes to {{ $task->assigner?->name ?? 'the BD' }} to check and move to Print File.</p>
+                @else
                 <h3 id="ppfCTitle">Hand over to Operations?</h3>
                 <p>All six verification stages have been completed successfully. Are you sure you want to hand over this project to the Operational Team?</p>
+                @endif
                 <dl class="ppf-vsum">
                     <div><dt>Task / Project</dt><dd>{{ $task->task_id }}</dd></div>
                     <div><dt>Project Number</dt><dd>{{ $task->zoho_project_number ?: '—' }}</dd></div>
                     <div><dt>Client Name</dt><dd>{{ $task->party_name ?: '—' }}</dd></div>
                     <div><dt>Vertical</dt><dd>{{ $verticalLabel }}</dd></div>
-                    <div><dt>Operations Team</dt><dd>{{ $teams[$operationsTeam] ?? '—' }}</dd></div>
+                    @if($inhouseJob)<div><dt>Goes to</dt><dd>{{ $task->assigner?->name ?? 'BD' }} (BD)</dd></div>@else<div><dt>Operations Team</dt><dd>{{ $teams[$operationsTeam] ?? '—' }}</dd></div>@endif
                     <div><dt>Verification Status</dt><dd class="ppf-vgood">6 of 6 Completed</dd></div>
                 </dl>
                 <div class="ppf-vactions">
                     <span class="ppf-vspacer"></span>
                     <button type="button" class="btn btn-secondary" @click="confirm = false">Cancel</button>
+                    @if($inhouseJob)
+                    <button type="button" class="btn btn-primary" wire:click="sendToBd" wire:loading.attr="disabled" wire:target="sendToBd" :disabled="uploading" data-testid="ppf-send-to-bd">
+                        <span wire:loading.remove wire:target="sendToBd">Move to BD</span>
+                        <span wire:loading wire:target="sendToBd">Moving…</span>
+                    </button>
+                    @else
                     <button type="button" class="btn btn-primary" wire:click="moveToOperations" wire:loading.attr="disabled" wire:target="moveToOperations" :disabled="uploading" data-testid="ppf-confirm-handover">
                         <span wire:loading.remove wire:target="moveToOperations">Confirm Handover</span>
                         <span wire:loading wire:target="moveToOperations">Moving…</span>
                     </button>
+                    @endif
                 </div>
             </div>
         </div>

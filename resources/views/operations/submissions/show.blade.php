@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{{ asset('css/operations-review.css') }}?v={{ @filemtime(public_path('css/operations-review.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/operations-job-review.css') }}?v={{ @filemtime(public_path('css/operations-job-review.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/operations-review-page.css') }}?v={{ @filemtime(public_path('css/operations-review-page.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/bd-attachments.css') }}?v={{ @filemtime(public_path('css/bd-attachments.css')) }}">
 @endpush
 
 @section('topbar-center')
@@ -29,9 +30,11 @@
      * unsaved review input is never lost by changing tabs), the open popup and the unsaved-changes
      * guard for stage changes, links and page unload.
      */
-    window.opsReview = function (initialTab, initialModal) {
+    window.opsReview = function (initialTab, initialModal, initialPane) {
         return {
             tab: initialTab,
+            // Overview tab: 'details' (the job as submitted) or 'review' (the checklist, shown as the Review tab).
+            pane: initialPane || 'details',
             dirty: false,
             dialog: false,
             modal: initialModal || null,
