@@ -12,7 +12,7 @@ use App\Services\Printing\PerformanceWorkbook;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Printing Performance charts (Printing Manager: everyone; Printer Operator: only their own) and Printing History (Printer Operators). Read only. */
+/** Printing Performance charts (Printing Manager: everyone; Printing Operator: only their own) and Printing History (Printing Operators). Read only. */
 class PrintingReportController extends Controller
 {
     public function __construct(private readonly PrintingReportService $reports) {}
@@ -20,7 +20,7 @@ class PrintingReportController extends Controller
     public function performance(Request $request): View
     {
         [$own, $period, $date, $from, $to, $note, $start, $end] = $this->period($request);
-        // Machine-wise and Printer-wise for both roles; an operator's figures are only their own jobs.
+        // Machine-wise and Operator-wise for both roles; an operator's figures are only their own jobs.
         $tab = $this->text($request, 'tab') === 'printer' || ($own && $this->text($request, 'tab') !== 'machine') ? 'printer' : 'machine';
 
         return view('printing.performance', [
@@ -36,14 +36,14 @@ class PrintingReportController extends Controller
 
     /**
      * Excel workbook of the period's completed jobs: Printing Performance Dashboard (first and open),
-     * Printer Performance, Machine Performance and Printing Manager Performance. A Printer Operator's
+     * Printing Operator Performance, Machine Performance and Printing Manager Performance. A Printing Operator's
      * workbook holds only their own share of the jobs.
      */
     public function export(Request $request): StreamedResponse
     {
         [$own, , , , , , $start, $end] = $this->period($request);
         $workbook = new PerformanceWorkbook;
-        $book = $workbook->build($this->reports->performanceRecords($start, $end, $own), $start, $end, $own ? 'Jobs printed by '.$own->name : 'All printers');
+        $book = $workbook->build($this->reports->performanceRecords($start, $end, $own), $start, $end, $own ? 'Jobs printed by '.$own->name : 'All Printing Operators');
         $writer = (new Xlsx($book))->setIncludeCharts(true)->setPreCalculateFormulas($workbook->precalculate());
         $name = 'printing-performance-'.($own ? 'my-jobs-' : '').$start->format('Y-m-d').($start->isSameDay($end) ? '' : '-to-'.$end->format('Y-m-d')).'.xlsx';
 

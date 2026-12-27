@@ -52,7 +52,7 @@ class PrintingController extends Controller
         if ($operator) {
             $statuses = PrintingAllocation::OPEN;
         }
-        // Printer Operators: also the jobs completed with some Print Details artworks not printed.
+        // Printing Operators: also the jobs completed with some Print Details artworks not printed.
         $partial = $operator ? $this->partiallyPrinted($rows) : collect();
         $choices = $operator ? [...$statuses, 'partial'] : $statuses;
         $status = $this->pick($request, 'status', $choices);
@@ -84,7 +84,7 @@ class PrintingController extends Controller
     }
 
     /**
-     * Completed jobs where the Printer ticked fewer Print Details artworks than the job has, by task id.
+     * Completed jobs where the Printing Operator ticked fewer Print Details artworks than the job has, by task id.
      * Read from the completion event that ticking writes ("Artworks 01, 02 (2 of 4), ..."), so jobs
      * completed by quantity, before the tick list, are never counted.
      *
@@ -104,7 +104,7 @@ class PrintingController extends Controller
     }
 
     /**
-     * Paused jobs whose last pause handed them to another printer (shift over), by task id.
+     * Paused jobs whose last pause handed them to another Printing Operator (shift over), by task id.
      *
      * @return Collection<int, array{to_id: int, to: ?string, by: ?string, reason: ?string}>
      */

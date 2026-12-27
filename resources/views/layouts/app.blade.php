@@ -22,6 +22,7 @@
         @if((auth()->user()->role ?? null) === 'operations_head' || request()->routeIs('operations.calendar', 'printing.calendar'))<link rel="stylesheet" href="{{ asset('css/ops-head-calendar.css') }}?v={{ @filemtime(public_path('css/ops-head-calendar.css')) }}">@endif
         {{-- Operational Team only: one look for every page of the module (cards, filters, tables, motion). --}}
         @if(in_array(auth()->user()->role ?? null, ['operations', 'printing_manager', 'printer'], true))<link rel="stylesheet" href="{{ asset('css/ops-ui.css') }}?v={{ @filemtime(public_path('css/ops-ui.css')) }}">@endif
+        @stack('calendar-look')
     @endif
 
 <style>
@@ -129,7 +130,7 @@
     // Operational Team module: pending "New" submissions in the user's own verticals (sidebar badge).
     $opsModule = in_array($role, ['operations', 'operations_head'], true);
     $opsNewCount = $opsModule ? app(\App\Services\Operations\IncomingSubmissionService::class)->newCount(auth()->user()) : 0;
-    // Printing Team (Printing Manager, Printer) uses the same shell as the Operational Team.
+    // Printing Team (Printing Manager, Printing Operator) uses the same shell as the Operational Team.
     $printModule = in_array($role, ['printing_manager', 'printer'], true);
     $opsShell = $opsModule || $printModule;
     // Operations Head: Calendar only, full screen, no sidebar (profile and Logout are in the header menu).
@@ -195,7 +196,7 @@
                 <a href="{{ route('operations.collection.index') }}" class="{{ request()->routeIs('operations.collection.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Collection Monitoring</a>
                 <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.show') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Profile</a>
             @elseif($printModule)
-                {{-- Printing Team navigation: Printing Manager (six pages), Printer Operator (three). Profile is in the user menu. --}}
+                {{-- Printing Team navigation: Printing Manager (six pages), Printing Operator (three). Profile is in the user menu. --}}
                 <div class="ops-nav-label">Printing</div>
                 @if($role === 'printing_manager')
                     <a href="{{ route('printing.incoming.index') }}" class="{{ request()->routeIs('printing.incoming.*', 'printing.job.*') ? 'active' : '' }}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg></span>Incoming Jobs</a>

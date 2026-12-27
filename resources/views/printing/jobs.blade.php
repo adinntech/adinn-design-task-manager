@@ -48,7 +48,7 @@
                                 <td data-label="Assigned Machine">{{ $row['allocation']->machineName() }}@if($row['allocation']->passesLabel())<small class="rw-time" data-testid="pt-row-passes">{{ $row['allocation']->passesLabel() }}</small>@endif</td>
                                 <td data-label="Current Status"><span class="pt-status-cell"><span class="sj-status sj-st-{{ $row['allocation']->tone() }}">{{ $row['allocation']->statusLabel() }}</span>
                                     @if($row['partial'] ?? null)<small class="pt-partial" data-testid="pt-partial">Partially printed &middot; {{ $row['partial']['printed'] }} of {{ $row['partial']['total'] }} artworks</small>@endif
-                                    @if($row['handover'] ?? null)<small class="pt-handover {{ $row['handover']['to_id'] === $me ? 'is-mine' : '' }}" data-testid="pt-handover" title="{{ $row['handover']['reason'] }}">{{ $row['handover']['to_id'] === $me ? 'Handed over to you' : 'Handed over to '.($row['handover']['to'] ?? 'another printer') }} by {{ $row['handover']['by'] }}</small>@endif</span></td>
+                                    @if($row['handover'] ?? null)<small class="pt-handover {{ $row['handover']['to_id'] === $me ? 'is-mine' : '' }}" data-testid="pt-handover" title="{{ $row['handover']['reason'] }}">{{ $row['handover']['to_id'] === $me ? 'Handed over to you' : 'Handed over to '.($row['handover']['to'] ?? 'another Printing Operator') }} by {{ $row['handover']['by'] }}</small>@endif</span></td>
                                 <td data-label="Action"><a class="sj-view" href="{{ route('printing.job.show', $row['task_id']) }}" aria-label="Open {{ $row['print_id'] }}">Open</a></td>
                             </tr>
                         @empty

@@ -41,18 +41,18 @@
     }
 
     function fitAll() {
-        document.querySelectorAll('.ops-team .gcal-head .gcal-month .gcal-cell').forEach(fit);
+        document.querySelectorAll('.ops-team .gcal-head:not(.gcal-studio, .gcal-focus, .gcal-atelier) .gcal-month .gcal-cell').forEach(fit);
     }
 
     var timer = null;
     function later() { clearTimeout(timer); timer = setTimeout(fitAll, 80); }
 
     function start() {
-        if (!document.querySelector('.ops-team .gcal-head .gcal-month')) return;
+        if (!document.querySelector('.ops-team .gcal-head:not(.gcal-studio, .gcal-focus, .gcal-atelier) .gcal-month')) return;
         fitAll();
         window.addEventListener('resize', later);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
-        var month = document.querySelector('.ops-team .gcal-head .gcal-month');
+        var month = document.querySelector('.ops-team .gcal-head:not(.gcal-studio, .gcal-focus, .gcal-atelier) .gcal-month');
         new MutationObserver(function (list) {
             var mine = list.every(function (r) { return r.target.classList && r.target.classList.contains('gcal-more'); });
             if (!mine) later();

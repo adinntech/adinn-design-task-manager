@@ -21,7 +21,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Every write of the Printing Manager and the Printer Operators. Each action checks the role, locks
+ * Every write of the Printing Manager and the Printing Operators. Each action checks the role, locks
  * the job row (so two people cannot do the same thing at once), checks the present state from the
  * database, writes printing_events and, after the commit, sends the alerts.
  *
@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  */
 class PrintingWorkflowService
 {
-    /** Pause reasons offered to the operator. Shift time over hands the job to another printer. */
+    /** Pause reasons offered to the operator. Shift time over hands the job to another Printing Operator. */
     public const PAUSE_REASONS = [
         'shift_over' => 'Shift time over',
         'ink_refill' => 'Ink refill',
@@ -197,7 +197,7 @@ class PrintingWorkflowService
         return $valid;
     }
 
-    // ------------------------------------------------------------------ Printer Operators
+    // ------------------------------------------------------------------ Printing Operators
 
     public function start(DesignTask $task, User $user): PrintingAllocation
     {
@@ -229,7 +229,7 @@ class PrintingWorkflowService
             $this->fail('reason_key', 'Shift time over can be selected only after your shift ends ('.$shift['shift'].'). It is available from '.$shift['from']->format('g:i A').'.');
         }
         if ($key === 'shift_over') {
-            $handOver = is_numeric($data['hand_over_to'] ?? null) ? (int) $data['hand_over_to'] : $this->fail('hand_over_to', 'Select the printer who continues this job.');
+            $handOver = is_numeric($data['hand_over_to'] ?? null) ? (int) $data['hand_over_to'] : $this->fail('hand_over_to', 'Select the Printing Operator who continues this job.');
         }
         $reason = $key === 'other' ? $details : self::PAUSE_REASONS[$key].($details ? ': '.$details : '');
 
@@ -245,7 +245,7 @@ class PrintingWorkflowService
         if ($handOverTo !== null) {
             $next = User::query()->whereKey($handOverTo)->where('role', 'printer')->where('is_active', true)->first();
             if (! $next || $next->id === $user->id) {
-                $this->fail('hand_over_to', 'Select another active printer to continue this job.');
+                $this->fail('hand_over_to', 'Select another active Printing Operator to continue this job.');
             }
         }
 
@@ -301,7 +301,7 @@ class PrintingWorkflowService
     }
 
     /**
-     * A job with Print Details rows (extracted by the Designer): the Printer ticks the artworks that were
+     * A job with Print Details rows (extracted by the Designer): the Printing Operator ticks the artworks that were
      * printed. The quantity is the number of ticked rows and the Sq. Ft. is their total, both worked out
      * here from the stored rows (never typed). No tick list sent means every row was printed.
      *

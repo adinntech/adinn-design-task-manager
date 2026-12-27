@@ -9,7 +9,7 @@ use Illuminate\Foundation\Events\Dispatchable;
 
 /**
  * "Something the calendar shows has changed" - sent over Reverb to every open calendar (Operations,
- * Printing Manager, Printer, Operations Head), which then reloads its own data. It carries no data
+ * Printing Manager, Printing Operator, Operations Head), which then reloads its own data. It carries no data
  * (the page fetches what its user may see), so nothing private is on the socket.
  */
 class OperationsCalendarChanged implements ShouldBroadcastNow

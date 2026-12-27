@@ -5,6 +5,7 @@ namespace App\Services\Operations;
 use App\Models\DesignTask;
 use App\Models\OperationsReviewCycle;
 use App\Models\PrintingAllocation;
+use App\Models\PrintingEvent;
 use App\Models\User;
 use App\Support\Printing\PrintingSetup;
 use Carbon\CarbonImmutable;
@@ -12,7 +13,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Calendar shared by the Operational Team and the Printing Team: the approved In-house jobs, each on
- * its Flex Ready Deadline. A job moved to Outsource (or no longer approved) is off the calendar at
+ * its Flex Ready Deadline. The deadline is only fixed at final approval, so a job still in review is
+ * not on any calendar, the Head's included. A job moved to Outsource (or no longer approved) is off the calendar at
  * once, because the row itself decides. Read through IncomingSubmissionService::scopeFor (an Executive
  * sees their verticals; the Head and the Printing Manager every vertical).
  */
@@ -27,9 +29,8 @@ class OperationsCalendarService
         'collected' => ['label' => 'Collected', 'tone' => 'green'],
     ];
 
-    /** Operations Head calendar: the print statuses, plus jobs still in review and jobs On Hold. */
+    /** Operations Head calendar: the print statuses, plus jobs On Hold and Aborted by the Head. */
     public const HEAD_STATUSES = self::PRINT_STATUSES + [
-        'in_review' => ['label' => 'In Review', 'tone' => 'purple'],
         'on_hold' => ['label' => 'On Hold', 'tone' => 'grey'],
         'aborted' => ['label' => 'Aborted', 'tone' => 'maroon'],
     ];
@@ -89,12 +90,43 @@ class OperationsCalendarService
         ];
     }
 
+    /**
+     * Action list beside the calendar, whichever month is open: the jobs past their deadline (last 90 days)
+     * that are not printed yet, and the jobs due from today to six days ahead that are not printed yet.
+     *
+     * @return Collection<int, array>
+     */
+    public function actionList(User $user, bool $printingTeam, bool $head, array $filters): Collection
+    {
+        $today = CarbonImmutable::today();
+
+        return $this->events($user, $today->subDays(90), $today->addDays(6)->endOfDay(), $printingTeam, $head, $filters, true)
+            ->filter(fn (array $e) => $e['late'] || ($e['waiting'] !== 'done' && $e['date'] >= $today->format('Y-m-d')))
+            ->values();
+    }
+
+    /**
+     * What the job is waiting for: 'machine' (Printing Manager), 'hold',
+     * 'print' (at its machine) or 'done' (printed, collected or aborted), with the same in words.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function waitingFor(string $status, ?PrintingAllocation $allocation, ?string $holdReason): array
+    {
+        return match (true) {
+            $status === 'on_hold' => ['hold', $holdReason ? 'On hold: '.$holdReason : 'On hold'],
+            $status !== 'yet_to_print' => ['done', self::HEAD_STATUSES[$status]['label']],
+            $allocation === null => ['machine', 'No machine yet'],
+            default => ['print', $allocation->statusLabel().' on '.$allocation->machineName()],
+        };
+    }
+
     /** @return Collection<int, array> events ordered by day, then priority (Urgent, High first), then time */
     public function events(User $user, CarbonImmutable $from, CarbonImmutable $to, bool $printingTeam, bool $head = false, array $filters = [], bool $rich = false): Collection
     {
         $tasks = $this->submissions->scopeFor($user)
-            // The Operations Head sees every job with a Flex Ready Deadline; the teams the approved In-house jobs.
-            ->when(! $head, fn ($q) => $q->where('operations_status', 'approved')->where('printing_method', 'in_house'))
+            // Approved In-house jobs only: before the final approval the deadline is not fixed.
+            ->where('operations_status', 'approved')->where('printing_method', 'in_house')
             // Aborted by the Operations Head: only the Head's own calendar still shows it (as Aborted).
             ->when(! $head, fn ($q) => $q->where(fn ($w) => $w->whereNull('head_control')->orWhere('head_control', '!=', 'rejected')))
             ->whereBetween('flex_ready_deadline_at', [$from, $to])
@@ -106,18 +138,21 @@ class OperationsCalendarService
         // Operations Head calendar only: the names behind each step (who handed over, verified, allocated, printed, held).
         $names = $head ? User::query()->whereIn('id', $tasks->pluck('operations_handed_over_by')->merge($tasks->pluck('head_control_by'))->merge($allocations->pluck('allocated_by'))->merge($allocations->pluck('started_by'))->merge($allocations->pluck('completed_by'))->filter()->unique()->values())->pluck('name', 'id') : null;
 
-        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $names, $rich) {
+        $operators = $rich ? $this->operators($allocations) : [];
+
+        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $names, $rich, $operators) {
             $allocation = $allocations->get($task->id);
             $at = $task->flex_ready_deadline_at;
             $status = $this->status($allocation);
             if ($head) {
                 $status = match (true) {
                     $task->isRejectedByHead() => 'aborted',
-                    $task->isHeldByHead() || $task->operationsStage() === 'hold' => 'on_hold',
-                    $task->operations_status !== 'approved' && $allocation === null => 'in_review',
+                    $task->isHeldByHead() => 'on_hold',
                     default => $status,
                 };
             }
+
+            [$waiting, $note] = $this->waitingFor($status, $allocation, $head && $task->isHeldByHead() ? $task->head_control_reason : null);
 
             return [
                 'id' => $task->id,
@@ -149,7 +184,14 @@ class OperationsCalendarService
                 'vertical_label' => User::OPERATION_VERTICALS[$task->vertical] ?? ucwords(str_replace('_', ' ', (string) $task->vertical)),
                 'method' => (string) $task->printing_method,
                 'machine_key' => $allocation?->machine,
+                'operator_ids' => array_keys($operators[$task->id] ?? []),
+                'operator' => implode(', ', $operators[$task->id] ?? []) ?: null,
                 'print_id' => IncomingSubmissionService::printIdOf($task),
+                // Not printed although the Flex Ready Deadline has passed, whatever it is waiting for.
+                'late' => $at->isPast() && $waiting !== 'done',
+                'waiting' => $waiting,
+                'note' => $note,
+                'time' => $at->format('g:i A'),
             ] : []) + ($head ? [
                 // Operations Head job controls (Hold / Continue / Abort) in the popup.
                 'held' => $task->isHeldByHead(),
@@ -166,24 +208,47 @@ class OperationsCalendarService
     }
 
     /**
-     * Operations Head filters: vertical, printing method, machine and a search over Task ID, Print ID,
+     * The Printing Operators of each job, in the order they came to it: who started, paused, resumed or
+     * completed its printing, and who a paused job was handed over to. A job not started yet has none.
+     *
+     * @param  Collection<int, PrintingAllocation>  $allocations  task id => allocation
+     * @return array<int, array<int, string>> task id => [user id => name]
+     */
+    private function operators(Collection $allocations): array
+    {
+        $started = $allocations->filter(fn (PrintingAllocation $a) => $a->started_by || $a->started_at);
+        if ($started->isEmpty()) {
+            return [];
+        }
+        $events = PrintingEvent::query()->whereIn('design_task_id', $started->keys())->whereIn('action', PrintingEvent::PRODUCTION)->orderBy('id')->get(['id', 'design_task_id', 'action', 'user_id', 'new_value'])->groupBy('design_task_id');
+        $ids = $started->map(fn (PrintingAllocation $a, $task) => collect([$a->started_by])
+            ->merge(($events[$task] ?? collect())->flatMap(fn (PrintingEvent $e) => [$e->user_id, $e->handedOverTo()]))
+            ->push($a->completed_by)->filter()->map(fn ($id) => (int) $id)->unique()->values());
+        // Printing Operators only: a Printing Manager's action on the job does not make them its operator.
+        $names = User::query()->where('role', 'printer')->whereIn('id', $ids->flatten()->unique())->pluck('name', 'id');
+
+        return $ids->map(fn (Collection $list) => $list->filter(fn (int $id) => $names->has($id))->mapWithKeys(fn (int $id) => [$id => $names[$id]])->all())->all();
+    }
+
+    /**
+     * Operations Head filters: vertical, printing method, machine, Printing Operator and a search over Task ID, Print ID,
      * task name, client and Zoho project number. (The status filter is applied in build(), after counting.)
      *
      * @param  Collection<int, array>  $events
-     * @param  array{vertical?: string, method?: string, machine?: string, q?: string}  $filters
+     * @param  array{vertical?: string, method?: string, machine?: string, operator?: string, q?: string}  $filters
      * @return Collection<int, array>
      */
     private function filterForHead(Collection $events, array $filters): Collection
     {
         $vertical = (string) ($filters['vertical'] ?? '');
         $machine = (string) ($filters['machine'] ?? '');
+        $operator = (int) ($filters['operator'] ?? 0);
         $term = mb_strtolower(trim((string) ($filters['q'] ?? '')));
 
-        // The Head calendar is the in-house printing schedule: outsourced jobs are not shown.
         return $events
-            ->reject(fn (array $e) => $e['method'] === 'outsource')
             ->when($vertical !== '', fn (Collection $c) => $c->where('vertical', $vertical))
             ->when($machine !== '', fn (Collection $c) => $c->where('machine_key', $machine))
+            ->when($operator > 0, fn (Collection $c) => $c->filter(fn (array $e) => in_array($operator, $e['operator_ids'], true)))
             ->when($term !== '', fn (Collection $c) => $c->filter(fn (array $e) => str_contains(mb_strtolower(implode(' ', [$e['task_id'], $e['print_id'], $e['task_name'], $e['client'], $e['project_number']])), $term)))
             ->values();
     }

@@ -315,7 +315,7 @@
                         <td><span class="badge {{ $log->kind === 'progress' ? 'badge-success' : 'badge-dark' }}">{{ $activityTypes[$log->kind] ?? $log->kind }}</span><div style="margin-top:3px">{{ $activity }}</div></td>
                         <td class="tm-act-detail">{{ \Illuminate\Support\Str::limit($change, 200) }}</td>
                         <td class="tm-act-detail">{{ \Illuminate\Support\Str::limit((string) $log->detail, 300) ?: '—' }}</td>
-                        <td>{{ $actor?->name ?? '—' }}@if($actor)<div class="muted" style="font-size:10px">{{ \Illuminate\Support\Str::headline((string) $actor->role) }}</div>@endif</td>
+                        <td>{{ $actor?->name ?? '—' }}@if($actor)<div class="muted" style="font-size:10px">{{ \App\Models\User::ROLE_LABELS[$actor->role] ?? \Illuminate\Support\Str::headline((string) $actor->role) }}</div>@endif</td>
                     </tr>
                 @empty
                     <tr><td colspan="8" class="empty-state">No recorded activity on {{ $displayDate }} for the selected filters.</td></tr>

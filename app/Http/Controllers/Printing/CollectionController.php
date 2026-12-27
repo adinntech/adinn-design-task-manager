@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Collection: the Printer Operators make entries and see their own (Collection); the Printing Manager and
+ * Collection: the Printing Operators make entries and see their own (Collection); the Printing Manager and
  * the Operational Team see the confirmed entries (Collection Monitoring), read only.
  */
 class CollectionController extends Controller
@@ -32,7 +32,7 @@ class CollectionController extends Controller
             'printer' => $printers->has($printer = $this->text($request, 'printer')) ? $printer : '',
         ];
         $canAdd = $user->role === 'printer';
-        // Printer Operator: the job lists behind the three cards (Printed by default).
+        // Printing Operator: the job lists behind the three cards (Printed by default).
         $view = array_key_exists($v = $this->text($request, 'view'), CollectionService::JOB_VIEWS) ? $v : 'printed';
 
         return view('printing.collections', [

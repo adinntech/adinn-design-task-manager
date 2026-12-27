@@ -132,7 +132,7 @@ class PrintingJobController extends Controller
         return redirect()->route('printing.outsource.index', ['tab' => 'printing'])->with('printing_status', $this->ref($task).' is moved to Printing Team Outsource.');
     }
 
-    /** Printer Operator: start, stop, resume, complete. */
+    /** Printing Operator: start, stop, resume, complete. */
     public function operate(Request $request, string $printJobId, string $action): RedirectResponse
     {
         $task = $this->approved($request, $printJobId);

@@ -13,8 +13,8 @@
 
 @section('content')
 @php
-    $tabs = $own ? ['machine' => 'Machine-wise Performance', 'printer' => 'Printer-wise Performance'] : ['machine' => 'Machine Performance', 'printer' => 'Printer Performance'];
-    $who = $tab === 'machine' ? 'machine' : 'printer operator';
+    $tabs = $own ? ['machine' => 'Machine-wise Performance', 'printer' => 'Operator-wise Performance'] : ['machine' => 'Machine Performance', 'printer' => 'Printing Operator Performance'];
+    $who = $tab === 'machine' ? 'machine' : 'Printing Operator';
     $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     // A colour belongs to one machine or operator in every chart of the tab.
     $colours = ['#C62828', '#1A73E8', '#B45309', '#2E7D32', '#8E24AA', '#00838F'];
@@ -71,16 +71,16 @@
     </div>
 
     @if($tab === 'printer')
-        {{-- Individual printer performance: jobs, Sq. Ft. and the different machines each operator printed on. --}}
+        {{-- Individual Printing Operator performance: jobs, Sq. Ft. and the different machines each operator printed on. --}}
         <section class="sj-card sj-jobs pp-people" data-testid="pp-printers">
-            <header class="sj-jobs-head"><div><h2>{{ $own ? 'My printing performance' : 'Individual printer performance' }}</h2><p class="pc-collectors-sub">{{ $title }}</p></div></header>
+            <header class="sj-jobs-head"><div><h2>{{ $own ? 'My printing performance' : 'Individual Printing Operator performance' }}</h2><p class="pc-collectors-sub">{{ $title }}</p></div></header>
             <div class="sj-table-wrap">
                 <table class="sj-table aj-table pt-table">
-                    <thead><tr><th>Printer</th><th>Jobs Completed</th><th>Printed Sq. Ft.</th><th>Machines Used</th></tr></thead>
+                    <thead><tr><th>Printing Operator</th><th>Jobs Completed</th><th>Printed Sq. Ft.</th><th>Machines Used</th></tr></thead>
                     <tbody>
                         @foreach($rows as $r)
                             <tr data-printer="{{ $r['key'] }}">
-                                <td class="sj-strong" data-label="Printer">{{ $r['name'] }}</td>
+                                <td class="sj-strong" data-label="Printing Operator">{{ $r['name'] }}</td>
                                 <td data-label="Jobs Completed">{{ $r['completed'] }}</td>
                                 <td data-label="Printed Sq. Ft.">{{ $num($r['sq_ft']) }}</td>
                                 <td data-label="Machines Used"><b data-testid="pp-machines-count">{{ count($r['machines']) }}</b>@if($r['machines'])<small class="pp-machines"> &middot; {{ implode(', ', $r['machines']) }}</small>@endif</td>

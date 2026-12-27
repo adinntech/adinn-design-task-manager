@@ -54,7 +54,7 @@ class PrintingNotifier
         if (\App\Services\Operations\PrintQueueService::destination($task) !== null) {
             $this->toRole('printing_manager', $by, $title, $this->ref($task).$what, $task, 'head_'.$action);
         }
-        // The Printer(s) assigned to the job: whoever started its printing.
+        // The Printing Operator(s) assigned to the job: whoever started its printing.
         $printerIds = \App\Models\PrintingAllocation::query()->where('design_task_id', $task->id)->whereNotNull('started_by')->pluck('started_by')->unique();
         foreach (User::query()->whereIn('id', $printerIds)->where('role', 'printer')->where('is_active', true)->whereKeyNot($by->id)->get() as $printer) {
             $this->send($printer, $title, $this->ref($task).$what, $task, 'head_'.$action);

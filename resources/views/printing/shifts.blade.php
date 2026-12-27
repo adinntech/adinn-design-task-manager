@@ -22,7 +22,7 @@
 <div class="ops sj aj pt rv" x-data="shiftTimings()" @keydown.escape.window="key = null">
     <header class="sj-head">
         <div class="sj-title"><h1>Shift Timings</h1></div>
-        <p>Working hours for each printer. Changes apply from today.</p>
+        <p>Working hours for each Printing Operator. Changes apply from today.</p>
     </header>
     @include('printing.partials.flash')
 
@@ -30,12 +30,12 @@
         <div class="sj-jobs-head aj-head"><strong>Weekly schedule</strong></div>
         <div class="sj-table-wrap">
             <table class="sj-table aj-table pt-shifts" data-testid="pt-week">
-                <thead><tr><th>Day</th><th>Printer 1</th><th>Printer 2</th><th>Action</th></tr></thead>
+                <thead><tr><th>Day</th><th>Printing Operator 1</th><th>Printing Operator 2</th><th>Action</th></tr></thead>
                 <tbody>
                     @foreach($days as $day => $label)
                         <tr data-day="{{ $day }}">
                             <td class="sj-strong" data-label="Day">{{ $label }}</td>
-                            @foreach([1, 2] as $p)<td data-label="Printer {{ $p }}" class="{{ $week[$day][$p]['closed'] ? 'is-closed' : '' }}">{{ $week[$day][$p]['label'] }}</td>@endforeach
+                            @foreach([1, 2] as $p)<td data-label="Printing Operator {{ $p }}" class="{{ $week[$day][$p]['closed'] ? 'is-closed' : '' }}">{{ $week[$day][$p]['label'] }}</td>@endforeach
                             <td data-label="Action"><button type="button" class="sj-view" @click="edit('{{ $day }}')" aria-label="Edit {{ $label }}">Edit</button></td>
                         </tr>
                     @endforeach
@@ -51,13 +51,13 @@
         </div>
         <div class="sj-table-wrap">
             <table class="sj-table aj-table pt-shifts" data-testid="pt-special">
-                <thead><tr><th>Date</th><th>Printer 1</th><th>Printer 2</th><th>Note</th><th>Action</th></tr></thead>
+                <thead><tr><th>Date</th><th>Printing Operator 1</th><th>Printing Operator 2</th><th>Note</th><th>Action</th></tr></thead>
                 <tbody>
                     @forelse($special as $date => $s)
                         @php $d = \Carbon\CarbonImmutable::parse($date); @endphp
                         <tr data-day="{{ $date }}">
                             <td class="sj-strong" data-label="Date">{{ $d->format('D, d M Y') }}</td>
-                            @foreach([1, 2] as $p)<td data-label="Printer {{ $p }}" class="{{ $s[$p]['closed'] ? 'is-closed' : '' }}">{{ $s[$p]['label'] }}</td>@endforeach
+                            @foreach([1, 2] as $p)<td data-label="Printing Operator {{ $p }}" class="{{ $s[$p]['closed'] ? 'is-closed' : '' }}">{{ $s[$p]['label'] }}</td>@endforeach
                             <td data-label="Note">{{ $s[1]['note'] ?? $s[2]['note'] ?? '' }}</td>
                             <td data-label="Action"><span class="pt-row-actions">
                                 <button type="button" class="sj-view" @click="edit('{{ $date }}')" aria-label="Edit {{ $d->format('d M Y') }}">Edit</button>
@@ -109,7 +109,7 @@
                 <label class="pt-check" x-show="key === 'sun'"><input type="checkbox" :checked="! p[1].closed || ! p[2].closed" @change="p[1].closed = p[2].closed = ! $event.target.checked" data-testid="pt-sunday"> Sunday is a working day</label>
                 @foreach([1, 2] as $n)
                     <fieldset class="pt-printer" data-printer="{{ $n }}">
-                        <legend>Printer {{ $n }}</legend>
+                        <legend>Printing Operator {{ $n }}</legend>
                         <label class="pt-check"><input type="checkbox" name="printers[{{ $n }}][closed]" value="1" x-model="p[{{ $n }}].closed"> Closed</label>
                         <div class="pt-two" x-show="! p[{{ $n }}].closed">
                             <label class="pt-field"><span>Start time</span><input type="time" name="printers[{{ $n }}][start]" x-model="p[{{ $n }}].start" :required="!! key && ! p[{{ $n }}].closed"></label>

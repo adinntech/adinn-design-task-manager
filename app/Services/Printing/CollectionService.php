@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Collection entries: one table for the Printer Operators (they make entries and see their own), the
+ * Collection entries: one table for the Printing Operators (they make entries and see their own), the
  * Printing Manager (sees every confirmed entry) and the Operational Team (sees the confirmed entries of
  * its verticals). Nobody but the operator who made an entry can touch it, and only before it is confirmed:
  * Submit saves it, Edit is allowed once, Confirm locks it and records the server time.
@@ -146,7 +146,7 @@ class CollectionService
     }
 
     /**
-     * Printer Operator's job lists: printed and not Fully Collected yet (partially collected ones too),
+     * Printing Operator's job lists: printed and not Fully Collected yet (partially collected ones too),
      * Partially Collected, or Fully Collected.
      */
     public function jobs(User $user, string $view, string $search = ''): LengthAwarePaginator
@@ -327,7 +327,7 @@ class CollectionService
         ]));
     }
 
-    /** The default collector of a job's vertical, for the Printer Operator's entry form. */
+    /** The default collector of a job's vertical, for the Printing Operator's entry form. */
     public function collectorFor(DesignTask $task): ?array
     {
         $c = OperationsVerticalCollector::query()->where('vertical', $task->vertical)->first();
@@ -435,7 +435,7 @@ class CollectionService
     private function authorize(User $user): void
     {
         if ($user->role !== 'printer' || ! $user->is_active) {
-            throw new AuthorizationException('Only a Printer Operator can make collection entries.');
+            throw new AuthorizationException('Only a Printing Operator can make collection entries.');
         }
     }
 

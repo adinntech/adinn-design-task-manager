@@ -23,7 +23,7 @@ class CalendarController extends Controller
     {
         $user = $request->user();
         $printingTeam = $user->isPrintingTeam();
-        // The Operations Head's own calendar (read only): every job with a deadline, On Hold shown.
+        // The Operations Head's own calendar (read only): every vertical, with the jobs On Hold and Aborted.
         $head = $user->isOperationsHead() && $request->routeIs('ops-head.*');
         $routeName = $head ? 'ops-head.calendar' : ($printingTeam ? 'printing.calendar' : 'operations.calendar');
         $filters = $this->headFilters($request); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
@@ -40,6 +40,7 @@ class CalendarController extends Controller
             'today' => now()->toImmutable()->startOfDay(),
             'filters' => $filters,
             'range' => $range,
+            'actionList' => fn () => $calendar->actionList($user, $printingTeam, $head, $filters), // read only by the design that shows it
             'headBar' => $this->headBar($built, $filters, $range !== null, $user, $head, $routeName),
         ]);
     }
@@ -81,8 +82,16 @@ class CalendarController extends Controller
         return array_filter([
             'vertical' => $pick('vertical', array_keys(User::OPERATION_VERTICALS)),
             'machine' => $pick('machine', array_keys(MachineCatalog::names())),
+            'operator' => $pick('operator', array_map('strval', array_keys($this->operators()))),
             'q' => is_string($q) ? mb_substr(trim($q), 0, 60) : '',
         ], fn ($v) => $v !== '');
+    }
+
+    /** @return array<int, string> every Printing Operator (user id => name); a deactivated one is marked, their jobs stay findable */
+    private function operators(): array
+    {
+        return once(fn () => User::query()->where('role', 'printer')->orderByDesc('is_active')->orderBy('name')->get(['id', 'name', 'is_active'])
+            ->mapWithKeys(fn (User $u) => [$u->id => $u->name.($u->is_active ? '' : ' (inactive)')])->all());
     }
 
     /** Options and links of the Head's filter bar and status cards. */
@@ -118,6 +127,7 @@ class CalendarController extends Controller
             'cards' => $cards,
             'verticals' => $user->role === 'operations' ? $user->operationVerticalOptions() : User::OPERATION_VERTICALS,
             'machines' => MachineCatalog::names(),
+            'operators' => $this->operators(),
             'reset' => route($routeName, ['view' => $view, 'date' => $date->format('Y-m-d')]),
             'filtered' => $filters !== [] || $ranged,
             'active' => count(array_diff_key($filters, ['status' => 1])),

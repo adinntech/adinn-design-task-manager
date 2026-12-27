@@ -7,6 +7,7 @@ use App\Models\OperationsReviewCycle;
 use App\Models\PrintingAllocation;
 use App\Models\User;
 use App\Notifications\PrintingUpdateNotification;
+use App\Services\Printing\PrintingWorkflowService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -177,7 +178,8 @@ class OperationsHeadTest extends TestCase
         $json = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
         $this->assertIsArray($json, 'The calendar data is on the page.');
         $byId = collect($json)->keyBy('task_id');
-        $this->assertSame(['Yet to Print', 'In Review', 'On Hold'], [$byId[$ready->task_id]['status'], $byId[$review->task_id]['status'], $byId[$held->task_id]['status']]);
+        $this->assertSame(['Yet to Print', 'On Hold'], [$byId[$ready->task_id]['status'], $byId[$held->task_id]['status']]);
+        $this->assertFalse($byId->has($review->task_id), 'The deadline is only fixed at the final approval: a job in review is not on the calendar.');
         $this->assertSame('Waiting for client PO', $byId[$held->task_id]['hold_reason']);
         $this->assertSame($at->format('Y-m-d'), $byId[$ready->task_id]['date']);
         $this->assertTrue($byId->has($other->task_id), 'Every vertical is on the Head calendar.');
@@ -236,8 +238,8 @@ class OperationsHeadTest extends TestCase
 
         // Cards: one per status, with the counts of the month; and the filter bar.
         [$page, $all, $counts] = $get();
-        $this->assertSame($ids($ready, $outdoor, $review, $held), $all);
-        $this->assertSame(['yet_to_print' => 2, 'printed' => 0, 'collected' => 0, 'in_review' => 1, 'on_hold' => 1, 'aborted' => 0], $counts);
+        $this->assertSame($ids($ready, $outdoor, $held), $all); // not $review: its deadline is not fixed yet
+        $this->assertSame(['yet_to_print' => 2, 'printed' => 0, 'collected' => 0, 'on_hold' => 1, 'aborted' => 0], $counts);
         foreach (['cal-cards', 'cal-filters', 'cal-f-period', 'cal-f-vertical', 'cal-f-machine', 'cal-f-search'] as $testid) {
             $this->assertStringContainsString('data-testid="'.$testid.'"', $page);
         }
@@ -248,11 +250,11 @@ class OperationsHeadTest extends TestCase
         $this->assertNotContains($outsourced->task_id, $all);
         $this->assertSame($ids($ready), $get(['machine' => 'grando_solvent'])[1]);
         $this->assertSame($ids($ready), $get(['q' => 'zeta retail'])[1]);
-        $this->assertSame(['yet_to_print' => 1, 'printed' => 0, 'collected' => 0, 'in_review' => 0, 'on_hold' => 0, 'aborted' => 0], $get(['vertical' => 'outdoor'])[2]);
+        $this->assertSame(['yet_to_print' => 1, 'printed' => 0, 'collected' => 0, 'on_hold' => 0, 'aborted' => 0], $get(['vertical' => 'outdoor'])[2]);
 
         // The cards open a table; a leftover status in the URL never narrows the calendar.
         [, $all, $withStatus] = $get(['status' => 'on_hold']);
-        $this->assertSame($ids($ready, $outdoor, $review, $held), $all);
+        $this->assertSame($ids($ready, $outdoor, $held), $all);
         $this->assertSame(2, $withStatus['yet_to_print']);
 
         // Anything that is not a real option is ignored.
@@ -262,9 +264,45 @@ class OperationsHeadTest extends TestCase
         $page = $get(['vertical' => 'outdoor'])[0];
         $this->assertMatchesRegularExpression('/href="[^"]*vertical=outdoor[^"]*"[^>]*data-testid="cal-next"/', $page);
 
-        // The Printing Manager gets the same calendar UI, with the three print statuses and no On Hold / In Review.
+        // The Printing Manager gets the same calendar UI, with the three print statuses and no On Hold.
         $mgr = $this->actingAs($this->manager)->get(route('printing.calendar', ['vertical' => 'outdoor']))->assertOk()->assertSee('data-testid="cal-filters"', false)->assertSee('data-testid="cal-count-yet_to_print"', false)->assertDontSee('data-testid="cal-count-on_hold"', false)->getContent();
         $this->assertStringContainsString('data-testid="cal-close"', $mgr);
+    }
+    public function test_the_printing_operator_filter_shows_the_jobs_an_operator_printed_or_took_over(): void
+    {
+        $at = now()->startOfMonth()->addDays(10)->setTime(15, 0);
+        [$mine, $shared, $ready] = [$this->job(['flex_ready_deadline_at' => $at]), $this->job(['flex_ready_deadline_at' => $at]), $this->job(['flex_ready_deadline_at' => $at])];
+        $other = $this->user('printer');
+        foreach ([$mine, $shared, $ready] as $job) {
+            PrintingAllocation::create(['design_task_id' => $job->id, 'machine' => 'grando_solvent', 'status' => 'ready', 'planned_sq_ft' => 40, 'allocated_by' => $this->manager->id, 'allocated_at' => now()->subHour()]);
+        }
+        $flow = app(PrintingWorkflowService::class);
+        $flow->start($mine, $this->printer);
+        $flow->start($shared, $other);
+        $flow->stop($shared, $other, 'Shift time over', $this->printer->id); // handed over: both are its operators
+
+        $get = function (User $user, string $route, array $query = []) use ($at) {
+            $page = $this->actingAs($user)->get(route($route, ['view' => 'month', 'date' => $at->format('Y-m-d')] + $query))->assertOk();
+
+            return [$page->viewData('events')->flatten(1)->whereIn('task_id', DesignTask::where('task_id', 'like', "DT-OH{$this->tag}-%")->pluck('task_id'))->keyBy('task_id'), $page->getContent()];
+        };
+        $ids = fn (...$jobs) => collect($jobs)->pluck('task_id')->sort()->values()->all();
+        $shown = fn ($events) => $events->keys()->sort()->values()->all();
+
+        foreach ([[$this->head, 'ops-head.calendar'], [$this->manager, 'printing.calendar']] as [$user, $route]) {
+            [$events, $html] = $get($user, $route);
+            $this->assertSame($ids($mine, $shared, $ready), $shown($events));
+            $this->assertStringContainsString('data-testid="cal-f-operator"', $html);
+            $this->assertSame([$this->printer->name, $other->name.', '.$this->printer->name, null], [$events[$mine->task_id]['operator'], $events[$shared->task_id]['operator'], $events[$ready->task_id]['operator']]);
+
+            $this->assertSame($ids($mine, $shared), $shown($get($user, $route, ['operator' => (string) $this->printer->id])[0]));
+            [$events, $html] = $get($user, $route, ['operator' => (string) $other->id]);
+            $this->assertSame($ids($shared), $shown($events));
+            $this->assertMatchesRegularExpression('/href="[^"]*operator='.$other->id.'[^"]*"[^>]*data-testid="cal-next"/', $html); // kept by the arrows
+
+            // Only a Printing Operator can be chosen; anything else is ignored.
+            $this->assertSame($ids($mine, $shared, $ready), $shown($get($user, $route, ['operator' => (string) $this->manager->id])[0]));
+        }
     }
     public function test_a_custom_date_range_shows_only_jobs_inside_it_and_a_bad_range_is_ignored(): void
     {
@@ -372,5 +410,33 @@ class OperationsHeadTest extends TestCase
         $event = new \App\Events\Operations\OperationsCalendarChanged;
         $this->assertSame('private-operations-calendar', $event->broadcastOn()[0]->name);
         $this->assertSame('changed', $event->broadcastAs());
+    }
+
+    public function test_the_action_list_has_every_late_job_and_the_next_seven_days_with_what_each_waits_for(): void
+    {
+        $late = now()->subDays(5);
+        $review = $this->job(['flex_ready_deadline_at' => $late, 'operations_status' => 'under_review']);
+        $machine = $this->job(['flex_ready_deadline_at' => $late]);
+        $held = $this->job(['flex_ready_deadline_at' => $late, 'head_control' => 'hold', 'head_control_reason' => 'Waiting for client PO']);
+        $lastMonth = $this->job(['flex_ready_deadline_at' => now()->subDays(45)]);
+        $aborted = $this->job(['flex_ready_deadline_at' => $late, 'head_control' => 'rejected', 'head_control_reason' => 'Cancelled']);
+        $soon = $this->job(['flex_ready_deadline_at' => now()->addDays(6)->startOfDay()]);
+        $later = $this->job(['flex_ready_deadline_at' => now()->addDays(7)->startOfDay()]);
+        $tooOld = $this->job(['flex_ready_deadline_at' => now()->subDays(95)]);
+        $list = fn (User $user, bool $head) => app(\App\Services\Operations\OperationsCalendarService::class)->actionList($user, false, $head, [])->keyBy('task_id');
+
+        $jobs = $list($this->head, true);
+        foreach ([[$machine, 'machine', 'No machine yet'], [$held, 'hold', 'On hold: Waiting for client PO'], [$lastMonth, 'machine', 'No machine yet']] as [$task, $waiting, $note]) {
+            $this->assertSame([true, $waiting, $note], [$jobs[$task->task_id]['late'], $jobs[$task->task_id]['waiting'], $jobs[$task->task_id]['note']]);
+        }
+        $this->assertFalse($jobs[$soon->task_id]['late']);
+        foreach ([$review, $aborted, $later, $tooOld] as $task) {
+            $this->assertFalse($jobs->has($task->task_id), $task->task_id);
+        }
+
+        // The Operational Team: approved in-house jobs only, as on its calendar.
+        $jobs = $list($this->ops, false);
+        $this->assertTrue($jobs->has($machine->task_id));
+        $this->assertFalse($jobs->has($review->task_id));
     }
 }

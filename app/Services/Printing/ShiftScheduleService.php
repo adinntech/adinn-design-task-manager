@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Working time of Printer 1 and Printer 2. The timing of a date is its special-day row if there is
+ * Working time of Printing Operator 1 and Printing Operator 2. The timing of a date is its special-day row if there is
  * one, otherwise the weekday's newest row that was in force on that date, otherwise the default in
  * config/printing.php. Weekly changes apply from today, so earlier dates keep the timing they had.
  */
@@ -41,8 +41,8 @@ class ShiftScheduleService
     }
 
     /**
-     * Shift timings row of a Printer Operator: the active operators in the order they were created are
-     * Printer 1 and Printer 2 of the Shift Timings page. Null for any other operator.
+     * Shift timings row of a Printing Operator: the active operators in the order they were created are
+     * Printing Operator 1 and Printing Operator 2 of the Shift Timings page. Null for any other operator.
      */
     public function printerNumberOf(User $printer): ?int
     {
@@ -172,12 +172,12 @@ class ShiftScheduleService
             $this->log($user, $action, $name, $before, $shifts, $note);
         });
         $this->rows = null;
-        $this->notifier->schedule($user, $name.': Printer 1 '.$shifts[1]['label'].', Printer 2 '.$shifts[2]['label'].'.');
+        $this->notifier->schedule($user, $name.': Printing Operator 1 '.$shifts[1]['label'].', Printing Operator 2 '.$shifts[2]['label'].'.');
     }
 
     private function log(User $user, string $action, string $name, array $before, array $after, ?string $note): void
     {
-        $line = fn (array $s) => $name.': Printer 1 '.$s[1]['label'].'; Printer 2 '.$s[2]['label'];
+        $line = fn (array $s) => $name.': Printing Operator 1 '.$s[1]['label'].'; Printing Operator 2 '.$s[2]['label'];
         PrintingEvent::query()->create([
             'action' => $action, 'previous_value' => $line($before), 'new_value' => $line($after), 'reason' => $note,
             'user_id' => $user->id, 'user_name' => $user->name, 'user_role' => $user->role, 'created_at' => now(),
@@ -208,7 +208,7 @@ class ShiftScheduleService
                 default => null,
             };
             if ($error) {
-                $errors["printers.{$printer}"] = "Printer {$printer}: {$error}";
+                $errors["printers.{$printer}"] = "Printing Operator {$printer}: {$error}";
 
                 continue;
             }
@@ -226,7 +226,7 @@ class ShiftScheduleService
     {
         foreach ([[$previous, $shift, 'previous'], [$shift, $next, 'next']] as [$first, $second, $which]) {
             if ($first['overnight'] && ! $second['closed'] && $second['start'] !== null && $first['end'] > $second['start']) {
-                throw ValidationException::withMessages(["printers.{$printer}" => "Printer {$printer}: this timing overlaps with its shift on the {$which} day."]);
+                throw ValidationException::withMessages(["printers.{$printer}" => "Printing Operator {$printer}: this timing overlaps with its shift on the {$which} day."]);
             }
         }
     }

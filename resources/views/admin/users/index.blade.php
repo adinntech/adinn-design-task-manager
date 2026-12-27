@@ -55,7 +55,7 @@
                         <tr>
                             <td><strong>{{ $user->name }}</strong></td>
                             <td>{{ $user->email }}</td>
-                            <td><span class="badge badge-dark">{{ ucwords(str_replace('_',' ',$user->role)) }}</span></td>
+                            <td><span class="badge badge-dark">{{ \App\Models\User::ROLE_LABELS[$user->role] ?? ucwords(str_replace('_',' ',$user->role)) }}</span></td>
                             <td>
                                 <span class="badge {{ $user->is_active ? 'badge-success' : 'badge-danger' }}">
                                     {{ $user->is_active ? 'Active' : 'Inactive' }}

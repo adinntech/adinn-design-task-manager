@@ -86,7 +86,7 @@ class OperationsHeadService
         });
     }
 
-    /** Locks the job, runs the change in one transaction, then tells the vertical's Executives and, for a job in printing, the Printing Manager and the assigned Printer. */
+    /** Locks the job, runs the change in one transaction, then tells the vertical's Executives and, for a job in printing, the Printing Manager and the assigned Printing Operator. */
     private function apply(DesignTask $task, User $head, \Closure $change): void
     {
         if (! $head->isOperationsHead()) {

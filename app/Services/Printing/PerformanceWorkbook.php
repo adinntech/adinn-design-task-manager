@@ -23,7 +23,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Table\TableStyle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Printing performance workbook: a dynamic dashboard, then the Printer, Machine and Printing Manager
+ * Printing performance workbook: a dynamic dashboard, then the Printing Operator, Machine and Printing Manager
  * sheets, built from PrintingReportService::performanceRecords().
  *
  * The dashboard's filter cells (dropdowns) drive an "included" flag on every record of the hidden Data
@@ -34,7 +34,7 @@ class PerformanceWorkbook
 {
     public const DASHBOARD = 'Printing Performance Dashboard';
 
-    public const PRINTER = 'Printer Performance';
+    public const PRINTER = 'Printing Operator Performance';
 
     public const MACHINE = 'Machine Performance';
 
@@ -63,7 +63,7 @@ class PerformanceWorkbook
     /** Dashboard filter cells (column C) and the record field each one filters. */
     private const FILTERS = [
         5 => ['Date From', null], 6 => ['Date To', null], 7 => ['Task ID', 'task_id'], 8 => ['Task Name', 'task_name'],
-        9 => ['Material Name', 'material'], 10 => ['Machine Name', 'machine'], 11 => ['Printing Manager', 'manager'], 12 => ['Printer Operator', 'operator'],
+        9 => ['Material Name', 'material'], 10 => ['Machine Name', 'machine'], 11 => ['Printing Manager', 'manager'], 12 => ['Printing Operator', 'operator'],
     ];
 
     /**
@@ -237,14 +237,14 @@ class PerformanceWorkbook
 
         // Data check: the material rows add up to the jobs' own printed Sq. Ft.
         $recordSq = round(array_sum(array_column($this->records, 'sq_ft')), 2);
-        $check = $scope === 'All printers'
+        $check = $scope === 'All Printing Operators'
             ? (abs($recordSq - $data['printed_sq_ft']) < 0.01 ? 'Data check: material rows total '.number_format($recordSq, 2).' sq. ft., matching the '.$data['jobs'].' completed jobs.' : 'Data check: material rows total '.number_format($recordSq, 2).' sq. ft. but the jobs record '.number_format($data['printed_sq_ft'], 2).' sq. ft.')
             : 'Your share of '.$data['jobs'].' completed job(s) in the period: '.number_format($recordSq, 2).' sq. ft.';
         $s->setCellValue('E5', $check);
         $s->setCellValue('E6', 'Run and pause time of a job are shared over its materials by Sq. Ft.; its Sq. Ft. over its operators and machines by running time.');
         $s->setCellValue('E7', 'Paused time is never counted as running time. Missing names or times show as "Not recorded".');
         $s->getStyle('E5:E7')->getFont()->setSize(9)->getColor()->setRGB('555555');
-        $s->getStyle('E5')->getFont()->setBold(true)->getColor()->setRGB(abs($recordSq - $data['printed_sq_ft']) < 0.01 || $scope !== 'All printers' ? self::GREEN : self::RED);
+        $s->getStyle('E5')->getFont()->setBold(true)->getColor()->setRGB(abs($recordSq - $data['printed_sq_ft']) < 0.01 || $scope !== 'All Printing Operators' ? self::GREEN : self::RED);
 
         // KPI cards
         $kpis = [
@@ -308,7 +308,7 @@ class PerformanceWorkbook
 
         // 4. Employee performance
         $operators = $this->ranked('operator');
-        $row = $this->section($s, $row, 'Chart 4 · Employee Performance (Printer Operators)', ['Printer Operator', 'Printed Sq.Ft', 'Tasks Handled', 'Materials Handled'], $operators,
+        $row = $this->section($s, $row, 'Chart 4 · Employee Performance (Printing Operators)', ['Printing Operator', 'Printed Sq.Ft', 'Tasks Handled', 'Materials Handled'], $operators,
             fn ($o, $r) => [$o, "=SUMIFS({$range('I')},{$range('G')},B{$r},{$inc},1)", "=SUMIFS({$range('Z')},{$range('G')},B{$r})", "=SUMIFS({$range('AA')},{$range('G')},B{$r})"],
             ['C' => self::SQ_FT, 'D' => '#,##0', 'E' => '#,##0'],
             [['Printed Sq.Ft', 'C', self::INK]], 'Employee-wise printed Sq.Ft', false);
@@ -401,8 +401,8 @@ class PerformanceWorkbook
     private function printerSheet(Worksheet $s, CarbonImmutable $from, CarbonImmutable $to, string $scope): void
     {
         $rows = $this->sorted(['task_id', 'material', 'machine', 'operator']);
-        $headers = ['S.No', 'Task ID', 'Task Name', 'Client Name', 'Material Name', 'Machine Name', 'Total Printed Sq.Ft', 'Print Start Time', 'Print End Time', 'Total Run Time', 'Printer Employee'];
-        $end = $this->detail($s, 'PrinterPerformance', 'Printer Performance', 'Task-wise material consumption: one row per task, material, machine and printer employee.', $from, $to, $scope, $headers, $rows,
+        $headers = ['S.No', 'Task ID', 'Task Name', 'Client Name', 'Material Name', 'Machine Name', 'Total Printed Sq.Ft', 'Print Start Time', 'Print End Time', 'Total Run Time', 'Printing Operator'];
+        $end = $this->detail($s, 'PrintingOperatorPerformance', 'Printing Operator Performance', 'Task-wise material consumption: one row per task, material, machine and Printing Operator.', $from, $to, $scope, $headers, $rows,
             fn ($r, $i) => [$i, $r['task_id'], $r['task_name'], $r['client'], $r['material'], $r['machine'], $r['sq_ft'], $this->time($r['start']), $this->time($r['end']), $r['run'] / 86400, $r['operator']],
             ['G' => self::SQ_FT, 'H' => self::DATE_TIME, 'I' => self::DATE_TIME, 'J' => self::HOURS], ['G', 'J'], self::INK);
 
@@ -442,14 +442,14 @@ class PerformanceWorkbook
     {
         $rows = $this->sorted(['manager', 'task_id', 'machine', 'material', 'operator']);
         $headers = ['S.No', 'Printing Manager Name', 'Employee ID', 'Task ID', 'Task Name', 'Client Name', 'Machine Name', 'Material Name', 'Number of Materials', 'Operator Name', 'Operator Employee ID', 'Printed Sq.Ft', 'Task Start Date', 'Task Completion Date', 'Task Status'];
-        $end = $this->detail($s, 'ManagerPerformance', 'Printing Manager Performance', 'Printing Manager = who allocated the job to the machine; Operator = the printer employee who actually ran it.', $from, $to, $scope, $headers, $rows,
+        $end = $this->detail($s, 'ManagerPerformance', 'Printing Manager Performance', 'Printing Manager = who allocated the job to the machine; Operator = the Printing Operator who actually ran it.', $from, $to, $scope, $headers, $rows,
             fn ($r, $i) => [$i, $r['manager'], $r['manager_code'], $r['task_id'], $r['task_name'], $r['client'], $r['machine'], $r['material'], $r['materials_in_task'], $r['operator'], $r['operator_code'], $r['sq_ft'], $this->time($r['task_start']), $this->time($r['task_end']), $r['status']],
             ['I' => '#,##0', 'L' => self::SQ_FT, 'M' => self::DATE_TIME, 'N' => self::DATE_TIME], ['L'], 'B26B00');
 
         $next = $this->groupTable($s, $end + 3, 'Manager-wise production', ['Printing Manager', 'Tasks Handled', 'Materials Used', 'Printed Sq.Ft'], $this->ranked('manager'),
             fn ($m, $r) => [$m, "=SUMIFS(Data!\$AM\$2:\$AM\${$this->last},Data!\$H\$2:\$H\${$this->last},B{$r})", "=SUMIFS(Data!\$AN\$2:\$AN\${$this->last},Data!\$H\$2:\$H\${$this->last},B{$r})", "=SUMIFS(\$L\$4:\$L\${$end},\$B\$4:\$B\${$end},B{$r})"],
             ['C' => '#,##0', 'D' => '#,##0', 'E' => self::SQ_FT], ['C', 'D', 'E'], 'B26B00');
-        $this->groupTable($s, $next + 1, 'Employee-wise production (Printer Operators)', ['Printer Operator', 'Tasks Handled', 'Materials Handled', 'Printed Sq.Ft'], $this->ranked('operator'),
+        $this->groupTable($s, $next + 1, 'Employee-wise production (Printing Operators)', ['Printing Operator', 'Tasks Handled', 'Materials Handled', 'Printed Sq.Ft'], $this->ranked('operator'),
             fn ($o, $r) => [$o, "=SUMIFS(Data!\$AK\$2:\$AK\${$this->last},Data!\$G\$2:\$G\${$this->last},B{$r})", "=SUMIFS(Data!\$AL\$2:\$AL\${$this->last},Data!\$G\$2:\$G\${$this->last},B{$r})", "=SUMIFS(\$L\$4:\$L\${$end},\$J\$4:\$J\${$end},B{$r})"],
             ['C' => '#,##0', 'D' => '#,##0', 'E' => self::SQ_FT], ['C', 'D', 'E'], 'B26B00');
     }

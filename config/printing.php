@@ -23,7 +23,7 @@ return [
         ],
     ],
 
-    /* Weekly timings until the Printing Manager saves others: [Printer 1, Printer 2]; null = closed. */
+    /* Weekly timings until the Printing Manager saves others: [Printing Operator 1, Printing Operator 2]; null = closed. */
     'default_shifts' => [
         'mon' => [['07:00', '15:00'], ['15:00', '23:00']],
         'tue' => [['07:00', '15:00'], ['15:00', '23:00']],

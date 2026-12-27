@@ -4,7 +4,7 @@
     $intro = match (true) {
         $canAdd => 'Add an entry when a printed job is collected.',
         auth()->user()->role === 'operations' => 'Collected jobs of your verticals. The list is read only. You can edit the Collection Person of each vertical.',
-        default => 'Collected jobs of both printers. This page is read only.',
+        default => 'Collected jobs of both Printing Operators. This page is read only.',
     };
     $filtered = array_filter($filters, fn ($f) => $f !== '') !== [];
     $when = fn ($at) => $at?->format('d M Y, h:i A');
@@ -55,7 +55,7 @@
         {{-- Operational Team: who collects the printed jobs of each vertical by default (one person per vertical). --}}
         @php $editing = $errors->collector->any() ? old('_vertical') : null; @endphp
         <section class="sj-card pc-collectors" aria-labelledby="pcCollectorsTitle" data-testid="pc-collectors">
-            <header class="sj-jobs-head"><div><h2 id="pcCollectorsTitle">Collection Person</h2><p class="pc-collectors-sub">The person who collects printed jobs for each vertical. The Printer Operators see this name and ID filled in when they add a collection entry.</p></div></header>
+            <header class="sj-jobs-head"><div><h2 id="pcCollectorsTitle">Collection Person</h2><p class="pc-collectors-sub">The person who collects printed jobs for each vertical. The Printing Operators see this name and ID filled in when they add a collection entry.</p></div></header>
             <ul class="pc-collector-list">
                 @foreach($collectors as $key => $c)
                     <li class="pc-collector" x-data="{ edit: @js($editing === $key) }" data-vertical="{{ $key }}">
@@ -164,7 +164,7 @@
         </section>
     @endif
 
-    {{-- Collection entries: Printing Manager only (the Printer works from the job list above). --}}
+    {{-- Collection entries: Printing Manager only (the Printing Operator works from the job list above). --}}
     @unless($canAdd)
     @if($statusCounts !== [])
         {{-- Printing Manager: Partially Collected and Fully Collected; a card filters the entries below (click again to clear). --}}
@@ -186,7 +186,7 @@
                 <select name="vertical" aria-label="Vertical" onchange="this.form.submit()"><option value="">All verticals</option>@foreach($verticals as $key => $label)<option value="{{ $key }}" @selected($filters['vertical'] === $key)>{{ $label }}</option>@endforeach</select>
             @endif
             @if(! $canAdd && $printers->count() > 1)
-                <select name="printer" aria-label="Submitted By" onchange="this.form.submit()"><option value="">All printers</option>@foreach($printers as $id => $name)<option value="{{ $id }}" @selected($filters['printer'] === (string) $id)>{{ $name }}</option>@endforeach</select>
+                <select name="printer" aria-label="Submitted By" onchange="this.form.submit()"><option value="">All Printing Operators</option>@foreach($printers as $id => $name)<option value="{{ $id }}" @selected($filters['printer'] === (string) $id)>{{ $name }}</option>@endforeach</select>
             @endif
             <input type="search" name="search" value="{{ $filters['search'] }}" placeholder="Search task or employee" aria-label="Search by Task ID, Task Name, Employee Name or Employee ID" maxlength="100" autocomplete="off">
             @if($filtered)<a href="{{ url()->current() }}">Clear</a>@endif
@@ -209,7 +209,7 @@
                     @empty
                         <tr class="sj-empty-row"><td colspan="{{ $canAdd ? 7 : 8 }}"><div class="sj-empty">
                             <strong>{{ $filtered ? 'No entries match these filters.' : 'No collection entries yet.' }}</strong>
-                            <span>{{ $filtered ? 'Clear the filters to see every entry.' : ($canAdd ? 'Use Add Entry when a printed job is collected.' : 'Entries appear here once a Printer Operator confirms them.') }}</span>
+                            <span>{{ $filtered ? 'Clear the filters to see every entry.' : ($canAdd ? 'Use Add Entry when a printed job is collected.' : 'Entries appear here once a Printing Operator confirms them.') }}</span>
                         </div></td></tr>
                     @endforelse
                 </tbody>

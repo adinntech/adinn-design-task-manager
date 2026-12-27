@@ -27,7 +27,7 @@ Route::middleware(['auth', 'role:operations'])
         // Calendar of Flex Ready Deadlines (the same page is shared with the Printing Team).
         Route::get('/calendar', CalendarController::class)->name('calendar');
         Route::get('/calendar/version', [CalendarController::class, 'version'])->name('calendar.version'); // live updates of the calendar page
-        // Collection entries confirmed by the Printer Operators (the Printing Manager sees the same page).
+        // Collection entries confirmed by the Printing Operators (the Printing Manager sees the same page).
         Route::get('/collection-monitoring', [CollectionController::class, 'index'])
             ->middleware(EnsurePrintingReady::class.':collections')->name('collection.index');
         // Default collector (Employee ID and Name) of one of the user's verticals.

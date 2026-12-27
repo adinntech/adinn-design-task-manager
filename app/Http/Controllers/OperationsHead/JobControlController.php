@@ -22,21 +22,21 @@ class JobControlController extends Controller
     {
         $this->control->hold($this->task($request, $printJobId), $request->user(), $this->text($request));
 
-        return response()->json(['message' => 'The job is On Hold. The Printing Manager and Printer are notified.']);
+        return response()->json(['message' => 'The job is On Hold. The Printing Manager and Printing Operator are notified.']);
     }
 
     public function resume(Request $request, string $printJobId): JsonResponse
     {
         $this->control->release($this->task($request, $printJobId), $request->user());
 
-        return response()->json(['message' => 'The job continues. The Printing Manager and Printer are notified.']);
+        return response()->json(['message' => 'The job continues. The Printing Manager and Printing Operator are notified.']);
     }
 
     public function abort(Request $request, string $printJobId): JsonResponse
     {
         $this->control->abort($this->task($request, $printJobId), $request->user(), $this->text($request));
 
-        return response()->json(['message' => 'The job is aborted. The Printing Manager and Printer are notified.']);
+        return response()->json(['message' => 'The job is aborted. The Printing Manager and Printing Operator are notified.']);
     }
 
     private function task(Request $request, string $printJobId): DesignTask

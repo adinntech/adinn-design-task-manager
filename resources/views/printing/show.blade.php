@@ -279,14 +279,14 @@
                                     @error('reason_key')<small class="pt-err" role="alert">{{ $message }}</small>@enderror</label>
                                 <template x-if="why === 'shift_over'">
                                     <label class="pt-field"><span>Hand over to <i>*</i></span>
-                                        <select name="hand_over_to" required data-testid="pt-hand-over"><option value="">Select the printer who continues</option>@foreach($printers as $pid => $pname)<option value="{{ $pid }}" @selected((string) old('hand_over_to') === (string) $pid)>{{ $pname }}</option>@endforeach</select>
-                                        <small>The job goes first in this printer's Printing Jobs. The job still counts for the printer who started it.</small>
-                                        @if($printers === [])<small class="pt-err">No other active printer. Ask the Printing Manager.</small>@endif
+                                        <select name="hand_over_to" required data-testid="pt-hand-over"><option value="">Select the Printing Operator who continues</option>@foreach($printers as $pid => $pname)<option value="{{ $pid }}" @selected((string) old('hand_over_to') === (string) $pid)>{{ $pname }}</option>@endforeach</select>
+                                        <small>The job goes first in this Printing Operator's Printing Jobs. The job still counts for the Printing Operator who started it.</small>
+                                        @if($printers === [])<small class="pt-err">No other active Printing Operator. Ask the Printing Manager.</small>@endif
                                     </label>
                                 </template>
                                 @error('hand_over_to')<small class="pt-err" role="alert">{{ $message }}</small>@enderror
                                 <label class="pt-field" x-show="why !== ''"><span x-text="why === 'other' ? 'Details' : 'Details (optional)'">Details</span><i x-show="why === 'other'" style="display:none">*</i>
-                                    <textarea name="reason" rows="2" maxlength="2000" :required="why === 'other'" placeholder="Add any detail for the next printer" data-testid="pt-pause-details">{{ old('reason') }}</textarea>
+                                    <textarea name="reason" rows="2" maxlength="2000" :required="why === 'other'" placeholder="Add any detail for the next Printing Operator" data-testid="pt-pause-details">{{ old('reason') }}</textarea>
                                     @error('reason')<small class="pt-err" role="alert">{{ $message }}</small>@enderror</label>
                             </div>
                         @else

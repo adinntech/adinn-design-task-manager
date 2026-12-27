@@ -80,7 +80,7 @@ class IncomingSubmissionService
             $query->where(fn (Builder $q) => $q->whereNull('head_control')->orWhere('head_control', '!=', 'rejected'));
         }
 
-        // Printer Operators see an approved In-house job once the Printing Manager allocated a machine to
+        // Printing Operators see an approved In-house job once the Printing Manager allocated a machine to
         // it: both operators see every such job, and never an Outsource job.
         if ($user->role === 'printer') {
             return PrintingSetup::ready()

@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 use Tests\TestCase;
 
-/** Printing Manager and Printer Operator: allocation, outsource, production, shifts, performance. Scratch DB only. */
+/** Printing Manager and Printing Operator: allocation, outsource, production, shifts, performance. Scratch DB only. */
 class PrintingProductionTest extends TestCase
 {
     use DatabaseTransactions;

@@ -79,7 +79,7 @@ class PrintingReportService
 
         return PrintingAllocation::query()->with(['task.designer:id,name', 'events', 'starter:id,name', 'completer:id,name', ...PrintingAllocation::shown()])
             ->whereNotNull('started_at')->live()
-            // A Printer Operator sees only the jobs they printed themselves (started, paused, resumed or completed).
+            // A Printing Operator sees only the jobs they printed themselves (started, paused, resumed or completed).
             ->when($user->role === 'printer', fn ($q) => $q->whereHas('events', fn ($e) => $e->where('user_id', $user->id)->whereIn('action', PrintingEvent::PRODUCTION)))
             ->when($filters['status'] !== 'all', fn ($q) => $q->where('status', $filters['status']))
             ->when($filters['machine'] !== '', fn ($q) => $q->where('machine', $filters['machine']))
@@ -138,7 +138,7 @@ class PrintingReportService
 
             return [
                 'key' => (string) $key, 'name' => $name, 'completed' => $own->count(), 'sq_ft' => round($own->sum('sq_ft'), 2),
-                // Printer tab: the different machines the operator printed on in the period.
+                // Printing Operator tab: the different machines the operator printed on in the period.
                 'machines' => $machinesUsed->get((string) $key, []),
                 'trend' => $trend(fn ($jobs) => $jobs->count()),
                 'sq_ft_trend' => $trend(fn ($jobs) => round($jobs->sum('sq_ft'), 2)),
@@ -423,7 +423,7 @@ class PrintingReportService
             $end = $events->slice($i + 1)->first(fn ($e) => in_array($e->action, ['resumed', 'completed'], true));
             $out[] = [
                 'at' => $event->created_at, 'by' => $event->user_name, 'reason' => $event->reason,
-                'handed_to' => $event->handedOverTo() ? ($names[$event->handedOverTo()] ?? 'Another printer') : null,
+                'handed_to' => $event->handedOverTo() ? ($names[$event->handedOverTo()] ?? 'Another Printing Operator') : null,
                 'resumed_at' => $end?->created_at, 'resumed_by' => $end?->user_name,
                 'duration' => Duration::format(($end?->created_at ?? now())->getTimestamp() - $event->created_at->getTimestamp()),
             ];

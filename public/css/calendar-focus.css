@@ -1,0 +1,357 @@
+/* Production calendar, "focus" look: the month in the app's own style, with one week opened in full.
+   - Same font, page colour, tiles, 12px cards, red title bar and buttons as the other Operations pages (css/ops-ui.css).
+   - One week is lifted out of the month as a card and shows every fact of its jobs; the other weeks stay small.
+     Click a week, or press the up / down arrow keys, to open it.
+   - The late jobs (red tile) and a day's full list ("+N more", or the date) open in a panel on the right.
+   Used when $look in operations/calendar.blade.php is 'focus'; only touches .gcal-focus. */
+.gcal.gcal-focus{--ink:#101828;--text:#344054;--sub:#667085;--faint:#667085;--line:#E4E7EC;--line-2:#D0D5DD;--hair:#E4E7EC;--surface:#F9FAFB;--tint:#FEF3F2;
+    --accent:#D92D20;--accent-deep:#B42318;--red:#D92D20;--ease:cubic-bezier(.2,.75,.2,1);--dow:34px;--row:42px;--oh-min:326px;--oh:max(var(--oh-min),46%);
+    font-family:inherit;color:var(--text);gap:14px}
+.gcal-focus .gcal-t-orange{--c:#B45309;--bg:#FEF4E6;--dot:#E08A1E}
+.gcal-focus .gcal-t-blue{--c:#1D4ED8;--bg:#EAF1FE;--dot:#3B78E7}
+.gcal-focus .gcal-t-green{--c:#2E7D32;--bg:#EAF6EB;--dot:#43A047}
+.gcal-focus .gcal-t-purple{--c:#5B3FC4;--bg:#F1EEFD;--dot:#7C62DC}
+.gcal-focus .gcal-t-grey{--c:#475467;--bg:#EEF0F3;--dot:#7B8698}
+.gcal-focus .gcal-t-maroon{--c:#8A1C1C;--bg:#FBEAEA;--dot:#A33A3A}
+
+/* Page: the soft grey with a red glow that the other Operations pages have */
+.workspace-shell .workspace-main:has(.gcal-focus){background:radial-gradient(900px 420px at 100% -8%,rgba(229,57,53,.08),rgba(229,57,53,0) 70%),radial-gradient(700px 380px at 0% 100%,rgba(23,23,23,.035),rgba(23,23,23,0) 70%),#F5F5F5;background-attachment:fixed}
+.workspace-shell .workspace-content:has(.gcal-focus){padding-top:16px;background:none}
+@view-transition{navigation:auto}
+
+.gcal.gcal-focus :is(.og-vico,.gcal-row>svg,.gcal-tag>svg,.gcal-row-ico,.gcal-view-ico,.gcal-share,.gcal-ink,.gcal-total,.gcal-loadbar,.gcal-cell-n){display:none}
+.gcal.gcal-focus :is(.gcal-bar,.gcal-body,.gcal-week,.gcal-card){animation:none}
+.gcal.gcal-focus>:is(.gcal-cards,.gcal-body,.gcal-week){animation:fx-up .36s var(--ease) backwards}
+.gcal.gcal-focus>:is(.gcal-body,.gcal-week){animation-delay:.05s}
+.gcal.gcal-focus :is(button,a,input,h2):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes fx-up{from{opacity:0;transform:translateY(6px)}}
+@keyframes fx-in{from{opacity:0}}
+
+/* ---------- Header ---------- */
+.gcal.gcal-focus .gcal-bar{flex-wrap:nowrap;align-items:center;gap:10px;position:relative;z-index:30}
+.gcal.gcal-focus .gcal-bar-left{flex:1 1 auto;display:grid;grid-template-columns:auto auto auto minmax(0,1fr);align-items:center;gap:0 8px;min-width:0}
+.gcal.gcal-focus .gcal-title{position:relative;margin:0 6px 0 0;padding-left:14px;font-size:24px;font-weight:700;line-height:1.3;letter-spacing:-.01em;color:var(--ink)}
+.gcal.gcal-focus .gcal-title::before{content:"";position:absolute;left:0;top:5px;bottom:4px;width:4px;border-radius:2px;background:var(--accent)}
+.gcal-focus .gcal-sub{grid-column:1/-1;min-height:20px;margin:3px 0 0;padding-left:14px;font-size:13.5px;line-height:20px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.gcal.gcal-focus .gcal-arrow{width:32px;height:32px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--text);box-shadow:none}
+.gcal.gcal-focus :is(.gcal-arrow,.gcal-fbtn):hover{border-color:var(--accent);background:var(--tint);color:var(--accent-deep)}
+.gcal.gcal-focus .gcal-search{flex:0 1 340px;height:40px;margin:0;padding:0 12px;gap:8px;border:1px solid var(--line-2);border-radius:8px;background:#fff;box-shadow:none;transition:border-color .15s,box-shadow .15s}
+.gcal.gcal-focus .gcal-search:hover{border-color:#98A2B3}
+.gcal.gcal-focus .gcal-search:focus-within,.gcal.gcal-focus .gcal-search.is-on{border-color:var(--accent);box-shadow:0 0 0 3px rgba(217,45,32,.12)}
+.gcal.gcal-focus .gcal-search svg{width:17px;height:17px;stroke:var(--sub);stroke-width:2}
+.gcal.gcal-focus .gcal-search input{font-size:13.5px;color:var(--ink);outline:0}
+.gcal.gcal-focus .gcal-search input::placeholder{color:#7B8698}
+.gcal.gcal-focus .gcal-search small{padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--accent-deep);font-size:12px;font-weight:600;white-space:nowrap}
+.gcal.gcal-focus .gcal-fbtn{height:40px;padding:0 14px;gap:8px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--text);font-size:13.5px;font-weight:600;box-shadow:none}
+.gcal.gcal-focus .gcal-fbtn.is-on{border-color:var(--accent);background:#fff;color:var(--accent-deep);box-shadow:0 0 0 3px rgba(217,45,32,.12)}
+.gcal.gcal-focus .gcal-fbtn b{background:var(--accent);color:#fff}
+.gcal.gcal-focus .gcal-views{height:40px;gap:0;padding:3px;border:1px solid var(--line-2);border-radius:8px;background:#fff;overflow:visible}
+.gcal.gcal-focus .gcal-views a{display:inline-flex;align-items:center;padding:0 16px;border:0;border-radius:6px;background:none;color:var(--sub);font-size:13.5px;font-weight:600;box-shadow:none;transition:background-color .15s,color .15s}
+.gcal.gcal-focus .gcal-views a:hover{color:var(--ink)}
+.gcal.gcal-focus .gcal-views a.is-on{background:var(--accent);color:#fff}
+
+/* ---------- Tiles: the dashboard's, one above each day of the week ---------- */
+.gcal.gcal-focus .gcal-cards{display:grid;grid-template-columns:repeat(var(--tiles,7),minmax(0,1fr));gap:12px}
+.gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:0 12px;height:70px;min-width:0;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;overflow:hidden;transform:none;transition:border-color .2s,box-shadow .2s}
+.gcal.gcal-focus .gcal-card::before,.gcal.gcal-focus .gcal-card::after{content:none}
+.gcal.gcal-focus .gcal-card:hover{border-color:color-mix(in srgb,var(--c) 45%,#fff);box-shadow:0 8px 20px -12px color-mix(in srgb,var(--c) 60%,transparent);transform:none}
+.gcal.gcal-focus .gcal-ring{grid-area:1/1/3/2;display:grid;place-items:center;width:40px;height:40px;margin:0;border:0;border-radius:50%;background:var(--bg);color:var(--c)}
+.gcal.gcal-focus .gcal-ring::before,.gcal.gcal-focus .gcal-ring::after{content:none}
+.gcal.gcal-focus .gcal-ring svg{position:static;width:20px;height:20px;stroke:currentColor;stroke-width:2}
+.gcal.gcal-focus :is(.gcal-card,.gcal-late-tile) strong{grid-area:1/2;font-size:23px;font-weight:700;line-height:1.1;letter-spacing:-.01em;color:var(--ink);font-variant-numeric:tabular-nums}
+.gcal.gcal-focus .gcal-card-top{grid-area:2/2;display:block;margin-top:2px;font-size:12.5px;font-weight:500;line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcal.gcal-focus .gcal-card .gcal-dot{display:none}
+.gcal.gcal-focus .gcal-card.is-zero{opacity:1}
+.gcal.gcal-focus .gcal-card.is-zero strong{color:#98A2B3}
+.gcal.gcal-focus .gcal-card.is-zero .gcal-ring{background:#F2F4F7;color:#98A2B3}
+.gcal.gcal-focus .gcal-late-tile{border-color:#B42318;background:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22260%22%20height=%2290%22%20viewBox=%220%200%20260%2090%22%20preserveAspectRatio=%22none%22%3E%3Cpath%20d=%22M70%2090C120%2070%20140%2018%20260%206V90Z%22%20fill=%22%23fff%22%20fill-opacity=%22.06%22/%3E%3Cpath%20d=%22M130%2090C170%2078%20190%2044%20260%2034V90Z%22%20fill=%22%23fff%22%20fill-opacity=%22.07%22/%3E%3Cpath%20d=%22M40%2090C110%2062%20150%2030%20260-4%22%20fill=%22none%22%20stroke=%22%23fff%22%20stroke-opacity=%22.16%22/%3E%3C/svg%3E") 100% 100%/100% 100% no-repeat,linear-gradient(118deg,#E93A3A,#D0241E 58%,#B71C16);color:#fff;box-shadow:0 10px 22px -12px rgba(180,35,24,.75)}
+.gcal.gcal-focus .gcal-late-tile:hover{box-shadow:0 14px 26px -12px rgba(180,35,24,.95)}
+.gcal.gcal-focus .gcal-late-tile strong{color:#fff}
+.gcal.gcal-focus .gcal-late-tile .gcal-card-top{color:#fff}
+.gcal.gcal-focus .gcal-late-tile{container-type:inline-size}
+.gcal-focus .gcal-late-tile em{font-style:normal}
+@container (max-width:200px){.gcal-focus .gcal-late-tile em{display:none}}
+.gcal.gcal-focus .gcal-late-tile .gcal-ring{background:rgba(255,255,255,.2);color:#fff}
+.gcal.gcal-focus .gcal-late-tile.is-clear{border-color:var(--line);background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.gcal.gcal-focus .gcal-late-tile.is-clear strong{color:var(--ink)}
+.gcal.gcal-focus .gcal-late-tile.is-clear .gcal-card-top{color:var(--sub)}
+.gcal.gcal-focus .gcal-late-tile.is-clear .gcal-ring{background:#EAF6EB;color:#2E7D32}
+
+/* ---------- Month ---------- */
+.gcal.gcal-focus .gcal-main{border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+.gcal.gcal-focus .gcal-month{border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:visible}
+.gcal.gcal-focus .gcal-dow{display:flex;align-items:center;padding:0 14px;border:0;background:var(--surface);color:var(--sub);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;text-align:left}
+.gcal.gcal-focus .gcal-dow:first-child{border-top-left-radius:11px}
+.gcal.gcal-focus .gcal-dow:nth-child(7){border-top-right-radius:11px}
+.gcal.gcal-focus .gcal-dow.is-today{color:var(--accent-deep)}
+
+/* A small week: the date, then one line per job in the colour of its status */
+.gcal.gcal-focus .gcal-cell{position:relative;z-index:0;display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-items:start;gap:0 2px;min-width:0;min-height:0;padding:8px 8px 4px 6px;border:0;border-top:1px solid var(--line);border-left:1px solid #F0F2F5;border-radius:0;background:none;box-shadow:none;overflow:hidden;cursor:pointer}
+.gcal.gcal-focus .gcal-cell[style*="/ 1"]{border-left-color:transparent}
+.gcal.gcal-focus .gcal-cell.is-out:not(.is-open){background:repeating-linear-gradient(-45deg,rgba(16,24,40,.045) 0 1px,transparent 1px 7px)}
+.gcal.gcal-focus .gcal-daynum,.gcal.gcal-focus .gcal-cell:hover .gcal-daynum{grid-area:1/1;justify-self:center;display:block;min-width:26px;height:22px;margin:0;padding:0 4px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--ink);font-family:inherit;font-size:14px;font-weight:600;line-height:22px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;transition:font-size .34s var(--ease),height .34s var(--ease),line-height .34s var(--ease)}
+.gcal.gcal-focus .gcal-cell:not(:has(.gcal-row)):not(.is-today) .gcal-daynum{color:#98A2B3;font-weight:500}
+.gcal.gcal-focus .gcal-cell.is-out:not(.is-open) .gcal-daynum{color:#98A2B3}
+.gcal.gcal-focus .gcal-cell.has-late .gcal-daynum{color:var(--accent-deep)}
+.gcal.gcal-focus .gcal-cell.is-today .gcal-daynum,.gcal.gcal-focus .gcal-cell.is-today:hover .gcal-daynum{background:var(--accent);color:#fff;font-weight:700}
+.gcal.gcal-focus .gcal-cell .gcal-load{display:none}
+.gcal.gcal-focus .gcal-cell .gcal-rows{grid-area:1/2/3/3;display:flex;flex-flow:column nowrap;gap:1px;min-height:0;height:100%;overflow:hidden}
+.gcal.gcal-focus .gcal-cell .gcal-row{all:unset;box-sizing:border-box;flex:none;display:grid;grid-template-columns:8px minmax(0,1fr);align-items:center;column-gap:8px;width:100%;height:20px;padding:0 6px;border-radius:6px;color:var(--text);font-size:12.5px;font-weight:500;line-height:20px;cursor:pointer;transition:opacity .2s}
+.gcal.gcal-focus .gcal-cell .gcal-row .gcal-dot{display:block;width:8px;height:8px;border-radius:2.5px;background:var(--dot);box-shadow:none}
+.gcal.gcal-focus .gcal-cell .gcal-row :is(b,small){display:none}
+.gcal.gcal-focus .gcal-cell .gcal-row>span:not(.sr-only,.og-vico){grid-column:2;color:inherit;font-size:inherit;font-weight:inherit;line-height:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcal.gcal-focus .gcal-cell .gcal-row.is-cut,.gcal.gcal-focus .gcal-cell .gcal-more[hidden]{display:none!important}
+.gcal.gcal-focus .gcal-cell .gcal-row:hover{background:var(--bg)}
+.gcal.gcal-focus .gcal-cell .gcal-row:focus-visible{background:var(--bg);outline:2px solid var(--c);outline-offset:-2px}
+.gcal.gcal-focus :is(.gcal-row,.gcal-tag)::before{content:none}
+.gcal.gcal-focus .gcal-row[data-state=done]{color:var(--sub)}
+.gcal.gcal-focus .gcal-row.gcal-t-maroon>span{text-decoration:line-through;text-decoration-color:rgba(138,28,28,.5)}
+.gcal.gcal-focus .gcal-cell .gcal-more{grid-area:2/1;justify-self:center;align-self:start;width:40px;margin:1px 0 0;padding:0;border:0;border-radius:5px;background:none;color:var(--sub);font-family:inherit;font-size:11px;font-weight:600;line-height:1.2;text-align:center;white-space:normal;cursor:pointer}
+.gcal.gcal-focus .gcal-cell .gcal-more:hover{background:none;color:var(--accent-deep);text-decoration:underline}
+
+/* Small weeks with little height: one coloured mark per job, and the open week takes the room that is left */
+.gcal.gcal-focus.is-dense{--oh:calc(100% - var(--dow) - (var(--weeks) - 1)*var(--row))}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open){grid-template-columns:40px auto minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:center;padding-block:4px}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open) .gcal-rows{grid-area:1/2;flex-flow:row nowrap;align-items:center;gap:4px;height:auto}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open) .gcal-row{display:block;width:14px;height:14px;padding:0;border-radius:4px;background:var(--dot)}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open) .gcal-row>*{display:none}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open) .gcal-more{grid-area:1/3;justify-self:start;align-self:center;width:auto;margin:0 0 0 6px;white-space:nowrap}
+
+/* The open week: a card lifted out of the month */
+.gcal-sheet{display:none}
+.gcal-focus .gcal-sheet{position:relative;z-index:1;display:block;margin:-6px -11px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 2px 4px rgba(16,24,40,.05),0 20px 44px -14px rgba(16,24,40,.26);opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+.gcal-focus .gcal-sheet::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:4px;border-radius:0 3px 3px 0;background:var(--accent)}
+.gcal-focus .gcal-sheet.is-open{opacity:1}
+.gcal-focus .gcal-sheet>span{display:none}
+.gcal-focus .gcal-sheet.is-open>span{position:absolute;inset:44px 0 0;display:grid;place-items:center;font-size:13.5px;font-style:normal;font-weight:500;color:#7B8698}
+.gcal-focus .gcal-month:has([data-week="0"]:hover) .gcal-sheet[data-week="0"]:not(.is-open),.gcal-focus .gcal-month:has([data-week="1"]:hover) .gcal-sheet[data-week="1"]:not(.is-open),
+.gcal-focus .gcal-month:has([data-week="2"]:hover) .gcal-sheet[data-week="2"]:not(.is-open),.gcal-focus .gcal-month:has([data-week="3"]:hover) .gcal-sheet[data-week="3"]:not(.is-open),
+.gcal-focus .gcal-month:has([data-week="4"]:hover) .gcal-sheet[data-week="4"]:not(.is-open),.gcal-focus .gcal-month:has([data-week="5"]:hover) .gcal-sheet[data-week="5"]:not(.is-open){z-index:0;margin:1px 0 0;border-radius:0;background:#F7F8FA;box-shadow:none;opacity:1}
+.gcal-focus .gcal-sheet:not(.is-open)::before{opacity:0}
+.gcal.gcal-focus .gcal-cell:not(.is-open){z-index:0}
+.gcal.gcal-focus .gcal-cell.is-open{z-index:2;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:0;padding:8px 8px 6px;border-top-color:transparent;border-left-color:#EEF0F3;cursor:default}
+.gcal.gcal-focus .gcal-cell.is-open[style*="/ 1"]{border-left-color:transparent}
+.gcal.gcal-focus .gcal-cell.is-open .gcal-daynum{justify-self:start;min-width:38px;height:36px;padding:0 6px;border-radius:10px;font-size:23px;font-weight:700;line-height:35px;letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
+.gcal.gcal-focus .gcal-cell.is-open:not(.is-today) .gcal-daynum:hover{background:#F2F4F7}
+.gcal.gcal-focus .gcal-cell.is-open:not(.is-today) .gcal-daynum{color:var(--ink)}
+.gcal.gcal-focus .gcal-cell.is-open:not(.is-today):not(:has(.gcal-row)) .gcal-daynum{color:#98A2B3}
+.gcal.gcal-focus .gcal-cell.is-open .gcal-load,.gcal.gcal-focus .gcal-col .gcal-load{display:grid;align-content:center;justify-items:end;min-height:36px;margin:0;padding:0 4px 0 6px;font-size:12px;font-weight:500;line-height:1.35;color:var(--sub);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;animation:fx-in .3s ease .06s backwards}
+.gcal.gcal-focus .gcal-cell.is-open .gcal-load{grid-area:1/2}
+.gcal.gcal-focus .gcal-load>*{position:static;grid-column:1;justify-self:end;margin:0;padding:0;background:none}
+.gcal.gcal-focus .gcal-load>span{grid-row:1;font:inherit;color:inherit}
+.gcal.gcal-focus .gcal-load em{grid-row:2;font-size:12px;font-style:normal;font-weight:600;color:var(--text)}
+.gcal.gcal-focus .gcal-load em:is(.is-late,.is-now){color:var(--accent-deep)}
+.gcal.gcal-focus .gcal-load em.is-done{color:#2E7D32}
+.gcal.gcal-focus .gcal-cell.is-open .gcal-rows{grid-area:2/1/3/-1;gap:6px;margin-top:7px;overflow:hidden}
+.gcal.gcal-focus .gcal-cell.is-open .gcal-more{grid-area:3/1/4/-1;justify-self:start;width:auto;margin:5px 0 0;padding:3px 6px;font-size:12.5px;white-space:nowrap}
+.gcal.gcal-focus .gcal-cell.is-open.is-today{background:linear-gradient(180deg,rgba(217,45,32,.075),rgba(217,45,32,0) 170px)}
+
+/* A job in the open week, and in the Week view */
+.gcal.gcal-focus .gcal-cell.is-open .gcal-row,.gcal.gcal-focus .gcal-col .gcal-tag{all:unset;box-sizing:border-box;position:relative;flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:1px 6px;width:100%;padding:8px 10px 9px;border-radius:8px;background:var(--bg);font-size:12px;font-weight:500;line-height:17px;color:var(--text);text-align:left;white-space:nowrap;cursor:pointer;animation:fx-in .32s ease .06s backwards;transition:background-color .15s,box-shadow .15s,opacity .2s}
+.gcal.gcal-focus .is-open .gcal-row .gcal-dot{display:none}
+.gcal.gcal-focus :is(.is-open .gcal-row,.gcal-col .gcal-tag).is-today-job{background:var(--bg)!important;box-shadow:inset 0 0 0 1.5px var(--c);animation:none}
+.gcal.gcal-focus .gcal-cell:not(.is-open) .gcal-row.is-today-job{background:none!important}
+.gcal.gcal-focus.is-dense .gcal-cell:not(.is-open) .gcal-row.is-today-job{background:var(--dot)!important}
+.gcal.gcal-focus .is-open .gcal-row>span:not(.sr-only,.og-vico),.gcal.gcal-focus .gcal-col .gcal-tag>span:not(.sr-only,.og-vico){grid-area:1/1/2/-1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--ink);font-size:13.5px;font-weight:600;line-height:18px;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
+.gcal.gcal-focus .is-open .gcal-row:has(.gcal-pri)>span:not(.sr-only,.og-vico),.gcal.gcal-focus .gcal-col .gcal-tag:has(.gcal-pri)>span:not(.sr-only,.og-vico){grid-column:1/3}
+.gcal.gcal-focus .is-open .gcal-row b,.gcal.gcal-focus .gcal-col .gcal-tag b{grid-area:2/1;display:block;padding:0;background:none;color:#475467;font-size:12px;font-weight:500;letter-spacing:0}
+.gcal.gcal-focus .is-open .gcal-row .gcal-facts,.gcal.gcal-focus .gcal-col .gcal-tag .gcal-facts{display:contents}
+.gcal-focus .gcal-facts::before{content:attr(data-client);grid-area:2/2;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#475467}
+.gcal-focus .gcal-facts::after{content:attr(data-size);grid-area:2/3;font-size:12px;color:#475467;font-variant-numeric:tabular-nums}
+.gcal.gcal-focus .is-open .gcal-row .gcal-pri,.gcal.gcal-focus .gcal-col .gcal-tag .gcal-pri{grid-area:1/3;display:block}
+.gcal.gcal-focus .gcal-pri{justify-self:end}
+.gcal-focus .gcal-pri::before{content:attr(data-pri);color:var(--accent-deep);font-size:12px;font-weight:700}
+.gcal.gcal-focus .is-open .gcal-row::after,.gcal.gcal-focus .gcal-col .gcal-tag::after{content:attr(data-note);grid-area:3/1/4/-1;min-width:0;color:var(--c);font-weight:600;white-space:normal}
+.gcal.gcal-focus .is-open .gcal-row:hover,.gcal.gcal-focus .gcal-col .gcal-tag:hover{background:color-mix(in srgb,var(--bg) 88%,var(--c));box-shadow:none;transform:none}
+.gcal.gcal-focus .is-open .gcal-row:focus-visible,.gcal.gcal-focus .gcal-col .gcal-tag:focus-visible{outline:2px solid var(--c);outline-offset:-2px}
+
+/* ---------- Week view: the open week, full height ---------- */
+.gcal.gcal-focus .gcal-week{gap:0;border:0;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 2px 4px rgba(16,24,40,.05),0 20px 44px -18px rgba(16,24,40,.22);overflow:hidden}
+.gcal.gcal-focus .gcal-col{border:0;border-left:1px solid #EEF0F3;border-radius:0;background:none;box-shadow:none;transform:none}
+.gcal.gcal-focus .gcal-col:first-child{border-left:0}
+.gcal.gcal-focus .gcal-col h2,.gcal.gcal-focus .gcal-col.is-today h2{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0;padding:10px 10px 8px;border:0;background:none;box-shadow:none;color:var(--sub);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer}
+.gcal.gcal-focus .gcal-col h2>span{grid-column:1/-1;padding-left:6px}
+.gcal.gcal-focus .gcal-col.is-today h2>span{color:var(--accent-deep)}
+.gcal.gcal-focus .gcal-col h2 b{justify-self:start;min-width:38px;height:36px;margin-top:3px;padding:0 6px;border-radius:10px;background:none;box-sizing:border-box;color:var(--ink);font-size:23px;font-weight:700;line-height:35px;letter-spacing:-.01em;text-align:center}
+.gcal.gcal-focus .gcal-col h2:hover b{background:#F2F4F7}
+.gcal.gcal-focus .gcal-col.is-today h2 b,.gcal.gcal-focus .gcal-col.is-today h2:hover b{background:var(--accent);color:#fff}
+.gcal.gcal-focus .gcal-col :is(h2 b small,.gcal-col-n){display:none}
+.gcal.gcal-focus .gcal-col.is-today{background:linear-gradient(180deg,rgba(217,45,32,.075),rgba(217,45,32,0) 220px)}
+.gcal.gcal-focus .gcal-col .gcal-tags{gap:6px;padding:2px 8px 10px;scrollbar-width:thin;scrollbar-color:#D0D5DD transparent}
+.gcal.gcal-focus .gcal-none{padding:4px 6px;font-size:12.5px;color:#7B8698}
+
+/* ---------- Pointing at a tile shows its jobs in the calendar; so does the search ---------- */
+.gcal-focus:has(.gcal-card.gcal-t-orange:hover) [data-task]:not(.gcal-t-orange),.gcal-focus:has(.gcal-card.gcal-t-blue:hover) [data-task]:not(.gcal-t-blue),.gcal-focus:has(.gcal-card.gcal-t-green:hover) [data-task]:not(.gcal-t-green),
+.gcal-focus:has(.gcal-card.gcal-t-purple:hover) [data-task]:not(.gcal-t-purple),.gcal-focus:has(.gcal-card.gcal-t-grey:hover) [data-task]:not(.gcal-t-grey),.gcal-focus:has(.gcal-card.gcal-t-maroon:hover) [data-task]:not(.gcal-t-maroon),
+.gcal-focus:has(.gcal-late-tile:hover) [data-task]:not([data-state=late]),.gcal-focus.is-searching [data-task]:not(.is-match),.gcal-focus.is-searching .gcal-cell:not(.is-hit) .gcal-more{opacity:.16!important}
+.gcal.gcal-focus :is(.gcal-cell,.gcal-col).is-hit{box-shadow:none;animation:none}
+.gcal.gcal-focus .gcal-cell:not(.is-open).is-hit{background:var(--tint)}
+.gcal.gcal-focus.is-searching :is(.gcal-cell,.gcal-col):not(.is-hit){opacity:1}
+
+/* ---------- Panel on the right: late jobs, the next 7 days, or one day ---------- */
+.gcal-focus .gcal-act-back{position:fixed;inset:0;z-index:150;background:rgba(16,24,40,.38)}
+.gcal-focus .gcal-act{position:fixed;z-index:160;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:min(460px,100vw);background:#fff;box-shadow:-24px 0 60px -12px rgba(16,24,40,.28);transform:translateX(102%);visibility:hidden;transition:transform .34s var(--ease),visibility 0s .34s}
+.gcal-focus .gcal-act.is-open{transform:none;visibility:visible;transition:transform .34s var(--ease),visibility 0s}
+.gcal-focus .gcal-act-head{position:relative;flex:none;padding:20px 22px 0;border-bottom:1px solid var(--line);background:var(--surface)}
+.gcal-focus .gcal-act-head h2{position:relative;margin:0 48px 0 0;padding-left:14px;font-size:20px;font-weight:700;line-height:1.3;letter-spacing:-.01em;color:var(--ink)}
+.gcal-focus .gcal-act-head h2::before{content:"";position:absolute;left:0;top:4px;bottom:3px;width:4px;border-radius:2px;background:var(--accent)}
+.gcal-focus .gcal-act-head p{min-height:19px;margin:4px 48px 0 0;padding-left:14px;font-size:13px;line-height:19px;color:var(--sub)}
+.gcal-focus .gcal-act-x{position:absolute;right:16px;top:16px;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--text);cursor:pointer}
+.gcal-focus .gcal-act-x:hover{border-color:var(--accent);background:var(--tint);color:var(--accent-deep)}
+.gcal-focus .gcal-act-x svg{width:16px;height:16px}
+.gcal-focus .gcal-act-tabs{display:flex;gap:22px;margin-top:14px}
+.gcal-focus .gcal-act-tabs button{padding:0 0 11px;border:0;background:none;color:#404040;font-size:13.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.gcal-focus .gcal-act-tabs button:hover{color:var(--ink)}
+.gcal-focus .gcal-act-tabs button[aria-selected=true]{color:var(--accent);font-weight:700;box-shadow:inset 0 -3px 0 var(--accent)}
+.gcal-focus .gcal-act-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 22px 26px;scrollbar-width:thin;scrollbar-color:#D0D5DD transparent}
+.gcal-focus .gcal-act-group h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;padding:18px 0 8px;font-size:14px;font-weight:700;color:var(--ink)}
+.gcal-focus .gcal-act-group h3 span{flex:none;font-size:12.5px;font-weight:500;color:var(--sub);font-variant-numeric:tabular-nums}
+.gcal-focus .gcal-act-job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 14px;width:100%;margin-bottom:6px;padding:9px 12px 10px;border:0;border-radius:8px;background:var(--bg);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;transition:background-color .15s}
+.gcal-focus .gcal-act-job:hover{background:color-mix(in srgb,var(--bg) 88%,var(--c))}
+.gcal-focus .gcal-act-job strong{font-size:13.5px;font-weight:600;line-height:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcal-focus .gcal-act-job em{font-style:normal;font-size:12.5px;font-weight:600;line-height:19px;white-space:nowrap;text-align:right;color:var(--text)}
+.gcal-focus .gcal-act-job.is-late em{color:var(--accent-deep)}
+.gcal-focus .gcal-act-job small{font-size:12px;line-height:17px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcal-focus .gcal-act-job small.is-pri{color:var(--accent-deep);font-weight:700;text-align:right}
+.gcal-focus .gcal-act-all{padding:4px 2px;border:0;background:none;color:var(--accent);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.gcal-focus .gcal-act-all:hover{color:var(--accent-deep);text-decoration:underline}
+.gcal-focus .gcal-act-none{margin:0;padding:26px 0;font-size:14px;line-height:1.5;color:var(--sub)}
+
+/* ---------- Filters ---------- */
+.gcal.gcal-focus .gcal-fwrap .gcal-filters{border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 20px 44px -14px rgba(16,24,40,.3)}
+.gcal.gcal-focus .gcal-fhead strong{font-size:15px;font-weight:700;color:var(--ink)}
+.gcal.gcal-focus .gcal-f>span{color:var(--text);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
+.gcal.gcal-focus .gcal-f .gcal-sel{border:1px solid var(--line-2);border-radius:8px;background:#fff;box-shadow:none}
+.gcal.gcal-focus .gcal-f .gcal-sel:hover{border-color:#98A2B3}
+.gcal.gcal-focus .gcal-f .gcal-sel.is-open{border-color:var(--accent);box-shadow:0 0 0 3px rgba(217,45,32,.12)}
+
+/* ---------- Dialogs: white, with the red title bar of the other Operations pages ---------- */
+.gcal.gcal-focus>:is(.gcal-pop-back,.gcal-list-back){background:rgba(16,24,40,.45);backdrop-filter:none}
+.gcal.gcal-focus .gcal-pop:not(.is-stacked){border:0;border-radius:14px;background:#fff;box-shadow:0 24px 48px -12px rgba(16,24,40,.35)}
+.gcal.gcal-focus .gcal-pop.is-stacked>div{border-radius:14px}
+.gcal.gcal-focus .gcal-pop-head{align-items:center;padding:18px 24px 16px 28px;border-radius:0;border-bottom:1px solid var(--line);background:var(--surface);box-shadow:none;color:var(--ink)}
+.gcal.gcal-focus .gcal-pop-head::before,.gcal.gcal-focus .gcal-pop-head::after{content:none}
+.gcal.gcal-focus .gcal-pop-head h2{position:relative;padding-left:14px;color:var(--ink);font-size:20px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
+.gcal.gcal-focus .gcal-pop-head h2::before{content:"";position:absolute;left:0;top:4px;bottom:3px;width:4px;border-radius:2px;background:var(--accent)}
+.gcal.gcal-focus .gcal-pop-head p{display:block;margin:2px 0 0;padding:0 0 0 14px;border:0;border-radius:0;background:none;color:var(--sub);font-size:13px;font-weight:500;letter-spacing:0}
+.gcal.gcal-focus :is(.gcal-pop-head,.gcal-list-head) .gcal-pop-x{width:36px;height:36px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--text)}
+.gcal.gcal-focus :is(.gcal-pop-head,.gcal-list-head) .gcal-pop-x:hover{border-color:var(--accent);background:var(--tint);color:var(--accent-deep);transform:none}
+.gcal.gcal-focus :is(.gcal-pop-head,.gcal-list-head) .gcal-pop-x svg{width:16px;height:16px;stroke:currentColor}
+.gcal.gcal-focus .gcal-pop-status{gap:10px}
+.gcal.gcal-focus .gcal-pop :is(.gcal-status,.gcal-late){height:26px;box-sizing:border-box;padding:0 12px;border:0;border-radius:999px;background:var(--bg);box-shadow:none;color:var(--c);font-size:12.5px;font-weight:600;line-height:26px;animation:none}
+.gcal.gcal-focus .gcal-pop .gcal-late{background:var(--tint);color:var(--accent-deep)}
+.gcal.gcal-focus .gcal-pop-dl{gap:0 28px;margin-top:10px}
+.gcal.gcal-focus .gcal-pop-dl div{padding:11px 0 12px;border:0;border-bottom:1px solid #EEF0F3;border-radius:0;background:none;box-shadow:none}
+.gcal.gcal-focus .gcal-pop-dl dt{margin:0 0 3px;color:var(--sub);font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none}
+.gcal.gcal-focus .gcal-pop-dl dd{color:var(--ink);font-size:14.5px;font-weight:600}
+.gcal.gcal-focus .gcal-pop-h{margin:20px 0 10px;color:var(--ink);font-size:14.5px;font-weight:700;letter-spacing:0;text-transform:none}
+.gcal.gcal-focus .gcal-steps li.gcal-step.gcal-step::before{box-shadow:none;animation:none}
+.gcal.gcal-focus .gcal-steps li.gcal-step.gcal-step::after{animation:none}
+.gcal.gcal-focus .gcal-steps .gcal-step.gcal-step .gcal-step-top b{color:var(--ink);text-shadow:none;animation:none}
+.gcal.gcal-focus .gcal-steps .gcal-step.gcal-step .gcal-step-top b::after{animation:none;box-shadow:none;letter-spacing:0;text-transform:none;font-size:11px}
+.gcal.gcal-focus .gcal-steps li.gcal-step.gcal-step .gcal-step-top time{color:var(--sub);font-weight:500}
+.gcal.gcal-focus .gcal-steps li.gcal-step.gcal-step .gcal-step-note{padding:0;border:0;background:none;box-shadow:none;color:var(--sub)}
+.gcal.gcal-focus .gcal-hold{border:0;border-radius:8px;background:#EEF0F3}
+.gcal.gcal-focus :is(.gcal-ctl-btn,.gcal-pop-open,.gcal-ctl-go,.gcal-ctl-cancel){border-radius:8px;box-shadow:none}
+.gcal.gcal-focus .gcal-pop-open{background:var(--accent);color:#fff}
+.gcal.gcal-focus .gcal-pop-open:hover{background:var(--accent-deep)}
+
+/* Jobs of one status */
+.gcal.gcal-focus .gcal-list{border-radius:14px;background:#fff;box-shadow:0 24px 48px -12px rgba(16,24,40,.35)}
+.gcal.gcal-focus .gcal-list-head{padding:16px 20px 14px 24px;background:none;color:var(--ink)}
+.gcal.gcal-focus .gcal-list-head h2{position:relative;gap:8px;padding-left:14px;font-size:20px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+.gcal.gcal-focus .gcal-list-head h2::before{content:"";position:absolute;left:0;top:4px;bottom:3px;width:4px;border-radius:2px;background:var(--accent)}
+.gcal.gcal-focus .gcal-list-head em{color:var(--sub);opacity:1}
+.gcal.gcal-focus .gcal-list-dot{display:none}
+.gcal.gcal-focus .gcal-list-tools{align-items:center;padding:0 24px 16px;border:0;background:none}
+.gcal.gcal-focus .gcal-list-tools :is(input,select){height:40px;border:1px solid var(--line-2);border-radius:8px;background-color:#fff;color:var(--ink)}
+.gcal.gcal-focus .gcal-list-tools :is(input,select):focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(217,45,32,.12)}
+.gcal.gcal-focus .gcal-list th{padding:11px 14px;border-block:1px solid var(--line);background:var(--surface);box-shadow:none;color:var(--sub);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
+.gcal.gcal-focus .gcal-list td{padding-block:12px;border-color:#EEF0F3;color:var(--text)}
+.gcal.gcal-focus .gcal-list td.is-name{color:var(--ink)}
+.gcal.gcal-focus .gcal-list :is(th,td):first-child{padding-left:24px}
+.gcal.gcal-focus .gcal-list tbody tr:is(:hover,:focus){background:#FAFAFB}
+.gcal.gcal-focus .gcal-list tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.gcal.gcal-focus .gcal-list-pill{background:var(--bg);color:var(--c)}
+.gcal.gcal-focus,.gcal.gcal-focus *{scrollbar-color:#D0D5DD transparent}
+
+/* ---------- Sizes ---------- */
+@media (min-width:901px){
+    /* The page scrolls only when the window is too low for the open week and the small ones. */
+    .workspace-shell .workspace-content:has(.gcal-focus){overflow:hidden auto;padding-bottom:20px}
+    .gcal.gcal-focus{flex:1 1 0;min-height:calc(156px + var(--dow) + var(--oh-min) + (var(--weeks) - 1)*var(--row))}
+    .gcal.gcal-focus[data-view=week]{min-height:560px}
+    .gcal.gcal-focus :is(.gcal-body,.gcal-week){flex:1 1 0;min-height:0}
+    .gcal.gcal-focus .gcal-month{transition:grid-template-rows .42s var(--ease)}
+}
+@media (max-width:1560px){ /* narrower days: the size moves down beside the status */
+    .gcal-focus .gcal-facts::before{grid-area:2/2/3/-1}
+    .gcal-focus .gcal-facts::after{grid-area:3/3}
+    .gcal.gcal-focus .is-open .gcal-row::after,.gcal.gcal-focus .gcal-col .gcal-tag::after{grid-area:3/1/4/3}
+}
+@media (max-width:1400px){
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){grid-template-columns:36px minmax(0,1fr);gap:0 10px;padding:0 12px}
+    .gcal.gcal-focus .gcal-ring{width:36px;height:36px}
+}
+@media (min-width:901px) and (max-height:820px){
+    .workspace-shell .workspace-content:has(.gcal-focus){padding-top:12px;padding-bottom:16px}
+    .gcal.gcal-focus{--dow:30px;--row:34px;gap:12px;min-height:calc(134px + var(--dow) + var(--oh-min) + (var(--weeks) - 1)*var(--row))}
+    .gcal-focus .gcal-sheet{margin-block:-4px}
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){height:56px}
+    .gcal.gcal-focus .gcal-ring{width:34px;height:34px}
+    .gcal.gcal-focus .gcal-ring svg{width:18px;height:18px}
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile) strong{font-size:19px}
+    .gcal.gcal-focus .gcal-card-top{margin-top:0;font-size:12px}
+}
+@media (min-width:901px) and (max-height:700px){ /* small laptops: everything on one screen */
+    .workspace-shell .workspace-content:has(.gcal-focus){padding-top:10px;padding-bottom:14px}
+    .gcal.gcal-focus{--row:30px;--oh-min:292px;gap:10px;min-height:calc(116px + var(--dow) + var(--oh-min) + (var(--weeks) - 1)*var(--row))}
+    .gcal-focus .gcal-sub{margin-top:0}
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){grid-template:1fr/26px auto minmax(0,1fr);height:44px;gap:0 8px}
+    .gcal.gcal-focus .gcal-ring{grid-area:1/1;width:26px;height:26px}
+    .gcal.gcal-focus .gcal-ring svg{width:15px;height:15px}
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile) strong{grid-area:1/2;font-size:18px}
+    .gcal.gcal-focus .gcal-card-top{grid-area:1/3}
+    .gcal.gcal-focus .is-open .gcal-row>span:not(.sr-only,.og-vico){grid-column:1/-1!important;display:block;white-space:nowrap;text-overflow:ellipsis}
+    .gcal.gcal-focus .is-open .gcal-row .gcal-pri{grid-area:2/3}
+    .gcal-focus .is-open .gcal-row:has(.gcal-pri) .gcal-facts::before{grid-area:2/2}
+}
+@media (max-width:1100px){.gcal.gcal-focus .gcal-ring{display:none}.gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){grid-template-columns:minmax(0,1fr)}.gcal.gcal-focus :is(.gcal-card,.gcal-late-tile) :is(strong,.gcal-card-top){grid-column:1}}
+@media (max-width:900px){
+    .gcal.gcal-focus .gcal-bar{flex-wrap:wrap}
+    .gcal.gcal-focus .gcal-bar-left{flex:1 1 100%}
+    .gcal-focus .gcal-sub{white-space:normal}
+    .gcal.gcal-focus .gcal-search{order:0;flex:1 1 100%}
+    .gcal.gcal-focus .gcal-views{margin-left:auto}
+    .gcal.gcal-focus .gcal-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+    .gcal.gcal-focus .gcal-late-tile{grid-column:1/-1}
+    .gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){height:58px}
+    /* Month: a mark per job; a tap lists the day underneath */
+    .gcal.gcal-focus .gcal-month{grid-template-rows:var(--dow) repeat(var(--weeks),64px)!important}
+    .gcal.gcal-focus .gcal-dow{justify-content:center;padding:0;font-size:12px}
+    .gcal-focus .gcal-sheet{display:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell{z-index:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;gap:4px 0;padding:7px 2px 4px;border-top-color:var(--line);border-left-color:#F0F2F5;cursor:pointer}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell .gcal-daynum{grid-area:1/1;justify-self:center;min-width:26px;height:24px;padding:0 5px;border-radius:7px;font-size:14px;line-height:24px;font-weight:600}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell .gcal-rows{grid-area:2/1;flex-flow:row nowrap;justify-content:center;gap:3px;height:auto;margin:0;overflow:visible;pointer-events:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell .gcal-row{display:block;width:9px;height:9px;padding:0;border-radius:3px;background:var(--dot);animation:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell .gcal-row>*{display:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell .gcal-row::after{content:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell :is(.gcal-more,.gcal-load){display:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell.is-today{background:none}
+    .gcal.gcal-focus .gcal-month .gcal-cell.gcal-cell.is-sel{background:var(--tint);box-shadow:inset 0 0 0 2px var(--accent)}
+    /* The list sits under the calendar */
+    .gcal-focus .gcal-act-back,.gcal-focus .gcal-act-x{display:none}
+    .gcal-focus .gcal-act,.gcal-focus .gcal-act.is-open{position:static;order:5;width:auto;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.05);overflow:hidden;transform:none;visibility:visible;scroll-margin-top:12px}
+    .gcal-focus .gcal-act-head{padding:16px 16px 0}
+    .gcal-focus .gcal-act-head h2{margin-right:0;font-size:18px}
+    .gcal-focus .gcal-act-tabs{gap:18px}
+    .gcal-focus .gcal-act-body{padding:0 16px 18px;overflow:visible}
+    /* Week: one day under the other */
+    .gcal.gcal-focus .gcal-week{display:block;overflow:visible}
+    .gcal.gcal-focus .gcal-col{border-left:0;border-top:1px solid var(--line)}
+    .gcal.gcal-focus .gcal-col:first-child{border-top:0}
+    .gcal.gcal-focus .gcal-col .gcal-tags{min-height:0;max-height:none;overflow:visible;padding-bottom:14px}
+    .gcal.gcal-focus .gcal-pop-head{padding:16px}
+}
+@media (max-width:420px){.gcal.gcal-focus .gcal-title{font-size:21px}.gcal.gcal-focus :is(.gcal-card,.gcal-late-tile){padding:0 10px}}
+@media (prefers-reduced-motion:reduce){.gcal.gcal-focus *,.gcal.gcal-focus *::before,.gcal.gcal-focus *::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
