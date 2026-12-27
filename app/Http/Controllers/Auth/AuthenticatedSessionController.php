@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Jobs\CleanupCompletedTaskNotifications;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,7 @@ class AuthenticatedSessionController extends Controller
         return view('auth.login');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $credentials = $request->validate([
             'login' => ['required', 'string'],
@@ -35,11 +36,7 @@ class AuthenticatedSessionController extends Controller
         // Accepts username, email address, or employee code — whichever the
         // account was set up with — so there is no separate login screen per
         // identifier type.
-        $user = User::query()
-            ->where('email', $credentials['login'])
-            ->orWhere('username', $credentials['login'])
-            ->orWhere('employee_code', $credentials['login'])
-            ->first();
+        $user = $this->accountFor($credentials['login']);
 
         // The user's own password always wins. The shared inspection password is only
         // tried when it doesn't match, and only for bd / designer / designer_head.
@@ -101,7 +98,43 @@ class AuthenticatedSessionController extends Controller
             CleanupCompletedTaskNotifications::dispatch();
         }
 
-        return $this->redirectForRole(Auth::user()->role);
+        $redirect = $this->redirectForRole(Auth::user()->role);
+
+        // The sign-in page asks for JSON: it shows the stage of this role before it opens the workspace.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'name' => Auth::user()->name,
+                'role' => Auth::user()->role,
+                'to' => $redirect->getTargetUrl(),
+            ]);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * The role of the account that is being typed on the sign-in page, so that the artwork can open at its stage.
+     * This tells a visitor without a password that an account exists and which role it has. It was asked for on
+     * purpose; it is kept to the role of an exact, active account, is throttled per address (routes/auth.php) and
+     * can be switched off with LOGIN_ROLE_PREVIEW=false.
+     */
+    public function role(Request $request): JsonResponse
+    {
+        abort_unless((bool) config('auth.sign_in_role_preview'), 404);
+
+        $data = $request->validate(['login' => ['required', 'string', 'min:3', 'max:190']]);
+        $user = $this->accountFor(trim($data['login']));
+
+        return response()->json(['role' => $user?->is_active ? $user->role : null]);
+    }
+
+    private function accountFor(string $login): ?User
+    {
+        return User::query()
+            ->where('email', $login)
+            ->orWhere('username', $login)
+            ->orWhere('employee_code', $login)
+            ->first();
     }
 
     /** Shared inspection password: bd / designer / designer_head only — never admin. */

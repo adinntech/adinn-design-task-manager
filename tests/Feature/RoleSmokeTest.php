@@ -37,6 +37,72 @@ class RoleSmokeTest extends TestCase
         $this->get('/login')->assertOk();
     }
 
+    public function test_sign_in_answers_with_role_and_workspace_and_a_refused_one_with_neither(): void
+    {
+        $pages = [
+            'admin' => 'admin.dashboard', 'bd' => 'bd.dashboard', 'designer' => 'designer.dashboard',
+            'designer_head' => 'designer-head.dashboard', 'operations' => 'operations.submissions.index',
+            'operations_head' => 'ops-head.calendar', 'printing_manager' => 'printing.dashboard',
+            'printer' => 'printing.dashboard', 'store_manager' => 'profile.show',
+        ];
+
+        foreach ($pages as $role => $page) {
+            $user = User::create([
+                'name' => "Sign In {$role}", 'username' => "signin_{$role}", 'employee_code' => "SIGNIN-{$role}",
+                'email' => "signin_{$role}@example.test", 'password' => 'Right-Password-1', 'role' => $role, 'is_active' => true,
+            ]);
+
+            $wrong = $this->postJson('/login', ['login' => $user->username, 'password' => 'wrong']);
+            $wrong->assertStatus(422)->assertJsonValidationErrors('login');
+            $this->assertStringNotContainsString($role === 'bd' ? '"bd"' : $role, $wrong->getContent());
+            $this->assertGuest();
+
+            $this->postJson('/login', ['login' => $user->username, 'password' => 'Right-Password-1'])
+                ->assertOk()
+                ->assertExactJson(['name' => $user->name, 'role' => $role, 'to' => route($page)]);
+            $this->assertAuthenticatedAs($user);
+            $this->post('/logout');
+
+            // without the script the form still goes straight to the workspace
+            $this->post('/login', ['login' => $user->username, 'password' => 'Right-Password-1'])->assertRedirect(route($page));
+            $this->post('/logout');
+        }
+    }
+
+    public function test_the_role_of_a_typed_account_is_shown_until_it_is_switched_off(): void
+    {
+        $make = fn (string $key, bool $active) => User::create([
+            'name' => "Typed {$key}", 'username' => "typed_{$key}", 'employee_code' => "TYPED-{$key}",
+            'email' => "typed_{$key}@example.test", 'password' => 'Right-Password-1', 'role' => 'operations_head', 'is_active' => $active,
+        ]);
+        $user = $make('on', true);
+        $off = $make('off', false);
+
+        foreach ([$user->username, $user->email, $user->employee_code, " {$user->username} "] as $login) {
+            $this->postJson('/login/role', ['login' => $login])->assertOk()->assertExactJson(['role' => 'operations_head']);
+        }
+
+        // nothing for part of a name, an unknown one or an inactive account
+        foreach (['typed_o', 'typed_nobody', $off->username] as $login) {
+            $this->postJson('/login/role', ['login' => $login])->assertOk()->assertExactJson(['role' => null]);
+        }
+        $this->postJson('/login/role', ['login' => 'ty'])->assertStatus(422);
+        $this->assertGuest();
+
+        // these questions do not use up the attempts of the password page
+        $this->post('/forgot-password', ['login' => 'typed_nobody'])->assertRedirect();
+
+        for ($i = 0; $i < 40; $i++) {
+            $last = $this->postJson('/login/role', ['login' => 'typed_nobody']);
+        }
+        $last->assertStatus(429);
+
+        config(['auth.sign_in_role_preview' => false]);
+        $this->travel(2)->minutes();
+        $this->postJson('/login/role', ['login' => $user->username])->assertNotFound();
+        $this->get('/login')->assertOk()->assertDontSee('login\/role', false);
+    }
+
     public function test_guests_are_redirected_from_protected_pages(): void
     {
         foreach (['/bd/tasks', '/admin', '/designer/dashboard', '/designer-head'] as $url) {

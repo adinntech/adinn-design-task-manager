@@ -1,0 +1,45 @@
+{{-- The sign-in artwork: the site logo in the five stages every task goes through, one band per stage, and the admin under them all.
+     Every layer holds the same drawing in the same place; auth-studio.css moves only the edges between them.
+     The printed layer is images/login-print.svg. --}}
+@php($print = asset('images/login-print.svg').'?v='.@filemtime(public_path('images/login-print.svg')))
+<svg class="au-defs" width="0" height="0" aria-hidden="true"><defs>
+    <path vector-effect="non-scaling-stroke" id="auA" d="M449 613C436 611 424 610 411 610C377 611 337 627 316 653C360 638 384 630 431 639C429 644 428 644 425 648C399 689 352 735 311 762C296 772 259 790 250 801C234 822 248 850 273 855C283 857 294 854 303 850C361 822 431 706 469 652C516 672 564 712 599 749C675 831 749 955 879 944C870 934 857 925 846 916C823 896 801 875 781 851C686 738 639 548 628 403C626 380 625 356 625 333C625 317 626 300 625 284C611 305 597 337 586 360C558 416 530 471 500 525C485 552 467 588 449 613Z"/>
+    <g id="auPen"><path vector-effect="non-scaling-stroke" d="M486.6 624.6C537 649.6 566.7 668.4 607.6 708.4C617.6 718.1 627.9 731 637.9 739.6C630.5 715.5 620.6 691.3 613.1 666.6C592.4 597.5 581.5 538.2 576.1 466.4C563.3 485.5 548.6 519 536.3 540.9C520.6 568.7 501.3 597.2 486.6 624.6Z"/><circle vector-effect="non-scaling-stroke" cx="762.5" cy="372" r="62.3"/><path vector-effect="non-scaling-stroke" d="M898.9 516.4L913 497A38 38 0 0 1 965 487L993 507A38 38 0 0 1 1002 560L986.4 581.1Z"/><path vector-effect="non-scaling-stroke" d="M885.6 534.3L783.4 675.2L869.8 738.8L972.6 598.2Z"/><path vector-effect="non-scaling-stroke" d="M777 698.2L853.4 754.6L777 793.6Q768 797 768.5 788Z"/></g>
+</defs></svg>
+<aside class="au-art" aria-label="Every task goes from brief to design, review, plan and print.">
+    <div class="au-stage is-brief">
+        <div class="au-hold"><svg viewBox="92 152 944 870">
+            <g class="au-size"><path stroke-dasharray="5 5" d="M400 284H1036M400 944H1036"/><path d="M420 284V944M414 296l6-12 6 12M414 932l6 12 6-12"/><text x="433" y="323">10 ft</text></g>
+            <use href="#auA"/><use href="#auPen"/>
+        </svg></div>
+        <p><b>Brief</b>BD</p>
+    </div>
+    <div class="au-stage is-design">
+        <div class="au-hold"><svg viewBox="92 152 944 870">
+            <use href="#auA"/><use href="#auPen"/>
+            <g class="au-points"><path d="M539 453L510 508M539 453L567 398M640 496L626 414M640 496L653 579M691 691L666 626M691 691L717 757M243 822L243 856M243 822L243 788M390 693L354 733M390 693L427 653M638 794L684 846M638 794L592 741"/><path class="is-end" d="M510 508h0M567 398h0M626 414h0M653 579h0M666 626h0M717 757h0M243 856h0M243 788h0M354 733h0M427 653h0M684 846h0M592 741h0"/><path class="is-node" d="M620 279h10v10h-10zM757 305h10v10h-10zM695 367h10v10h-10zM820 367h10v10h-10zM757 429h10v10h-10zM534 448h10v10h-10zM571 461h10v10h-10zM635 491h10v10h-10zM894 511h10v10h-10zM881 529h10v10h-10zM981 576h10v10h-10zM968 593h10v10h-10zM444 608h10v10h-10zM482 620h10v10h-10zM426 634h10v10h-10zM464 647h10v10h-10zM311 648h10v10h-10zM778 670h10v10h-10zM686 686h10v10h-10zM385 688h10v10h-10zM772 693h10v10h-10zM865 734h10v10h-10zM633 735h10v10h-10zM848 750h10v10h-10zM633 789h10v10h-10zM238 817h10v10h-10zM874 939h10v10h-10z"/></g>
+        </svg></div>
+        <p><b>Design</b>Designer</p>
+    </div>
+    <div class="au-stage is-review">
+        <div class="au-hold"><svg viewBox="92 152 944 870">
+            <use href="#auA"/><use href="#auPen"/>
+            <path class="au-mark" pathLength="1" d="M770 792C742 806 662 822 604 800C548 778 556 716 622 700C692 684 764 708 762 752C760 800 668 824 598 792"/>
+        </svg></div>
+        <p><b>Review</b>BD<br>Designer Head</p>
+    </div>
+    <div class="au-stage is-plan">
+        <div class="au-hold"><svg viewBox="92 152 944 870">
+            <path class="au-days" d="M-616-300V1500M-557-300V1500M-498-300V1500M-439-300V1500M-380-300V1500M-321-300V1500M-262-300V1500M-203-300V1500M-144-300V1500M-85-300V1500M-26-300V1500M33-300V1500M92-300V1500M151-300V1500M210-300V1500M269-300V1500M328-300V1500M387-300V1500M446-300V1500M505-300V1500M564-300V1500M623-300V1500M682-300V1500M741-300V1500M800-300V1500M859-300V1500M918-300V1500M977-300V1500M1036-300V1500M1095-300V1500M1154-300V1500M1213-300V1500M1272-300V1500M1331-300V1500M1390-300V1500M1449-300V1500M1508-300V1500M1567-300V1500M1626-300V1500M1685-300V1500M1744-300V1500M1803-300V1500M1862-300V1500"/>
+            <g class="au-bars"><path d="M616 316H617M605 338H618M594 360H618M583 382H619M572 404H621M561 426H623M549 448H625M538 470H566M585 470H628M526 492H555M586 492H631M515 514H543M589 514H635M503 536H531M592 536H639M490 558H519M595 558H644M477 580H506M600 580H649M464 602H492M604 602H655M363 624H480M610 624H661M330 646h0M435 646H521M616 646H668M419 668H451M508 668H553M622 668H676M401 690H436M541 690H580M629 690H684M380 712H421M568 712H604M637 712H692M356 734H406M592 734H624M645 734H702M328 756H389M613 756H712M293 778H372M633 778H724M259 800H353M651 800H737M251 822H332M670 822H752M261 844H305M689 844H768M711 866H787M734 888H808M765 910H832M808 932H858"/><path d="M745 316H781M719 338H807M710 360H816M710 382H817M718 404H809M740 426H787M570 492h0M924 492H965M559 514H573M908 514H993M547 536H576M934 536H1003M535 558H579M876 558H910M963 558H997M522 580H584M860 580H940M508 602H588M844 602H963M496 624H594M828 624H946M537 646H600M813 646H930M569 668H606M797 668H914M596 690H613M812 690H898M620 712H621M784 712H789M842 712H882M782 734H819M868 734h0M780 756H842M778 778H799"/></g>
+        </svg></div>
+        <p><b>Plan</b>Operations Head</p>
+    </div>
+    <div class="au-stage is-print">
+        <div class="au-hold"><img src="{{ $print }}" alt=""></div>
+        <p><b>Print</b>Operations<br>Printing</p>
+    </div>
+    <div class="au-stage is-admin"><p><b>Admin</b>All stages</p></div>
+    {{-- who is signing in; filled by the sign-in page --}}
+    <p class="au-hi" aria-live="polite"><b></b><span></span></p>
+</aside>

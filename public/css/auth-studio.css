@@ -1,0 +1,179 @@
+/* Sign-in pages (components/auth-studio.blade.php): the site logo in its five stages, and a plain form beside it. */
+body:has(.au){background:#fff}
+.au{--ink:#1C1214;--text:#403437;--sub:#6E6265;--line:#D9D0CF;--accent:#C62828;--ease:cubic-bezier(.2,.75,.2,1);--sweep:cubic-bezier(.62,0,.12,1);
+    display:grid;grid-template-columns:minmax(0,1.12fr) minmax(400px,.88fr);min-height:100vh;min-height:100dvh;padding:14px;background:#fff;color:var(--text);font-family:"Mona Sans","Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.5}
+.au *{letter-spacing:normal}
+
+/* the artwork: layers with the same drawing, each showing from its own edge (--y) down to the next one.
+   A layer moves down by --y and its drawing moves back up by the same amount, so the logo stands still while the edges move. */
+.au-defs{position:absolute}
+.au-art{--y2:22%;--y3:40%;--y4:58%;--y5:76%;--y6:92%;position:relative;isolation:isolate;min-width:0;overflow:hidden;font-size:13px;font-weight:500;line-height:1.45;cursor:default}
+/* the round corners are laid over the layers, so no layer below shows along the curve */
+.au-art::after{content:"";position:absolute;inset:0;border-radius:28px;box-shadow:0 0 0 20px #fff;pointer-events:none}
+.au-stage{position:absolute;inset:0;overflow:hidden;background:var(--ground);color:var(--on)}
+.au-stage,.au-hold{transition:transform .8s var(--sweep);animation:.95s var(--sweep) var(--at,0s) backwards}
+.au-stage{--x:0%;transform:translate(var(--x),var(--y));animation-name:au-rise}
+.au-hold{position:absolute;inset:0;transform:translate(calc(var(--x)*-1),calc(var(--y)*-1)) scale(1);transform-origin:0 0;animation-name:au-stay}
+@keyframes au-rise{from{transform:translate(0%,100%)}}
+@keyframes au-stay{from{transform:translate(0%,-100%) scale(1)}}
+.au-hold :is(svg,img){position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:contain}
+.au-stage p{position:absolute;left:32px;top:24px;margin:0}
+.au-stage b{display:block;margin-bottom:2px;font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.02em}
+.is-brief{--y:0%;--ground:#F6EFEC;--on:#1C1214}
+.is-design{--y:var(--y2);--at:1s;--ground:#C62828;--on:#fff}
+.is-review{--y:var(--y3);--at:1.25s;--ground:#1D0F13;--on:#fff}
+.is-plan{--y:var(--y4);--at:1.5s;--ground:#66131A;--on:#fff}
+.is-print{--y:var(--y5);--at:1.75s;--ground:#F6EFEC;--on:#1C1214}
+.is-admin{--y:var(--y6);--at:2s;--ground:#1D0F13;--on:#fff}
+.is-admin p{top:auto;bottom:auto;display:flex;align-items:baseline;gap:12px;line-height:1.2;top:16px;transition:opacity .25s}
+.is-brief,.is-brief .au-hold{animation:none}
+
+.is-brief{background:linear-gradient(rgba(28,18,20,.07) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(28,18,20,.07) 1px,transparent 1px) 0 0/22px 22px,var(--ground)}
+.is-brief use{fill:none;stroke:#1C1214;stroke-width:1.5px;stroke-dasharray:3600;animation:au-draw 1.5s cubic-bezier(.5,0,.3,1) backwards}
+@keyframes au-draw{from{stroke-dashoffset:3600}}
+.au-size{fill:none;stroke:#C62828;stroke-width:1.2}
+.au-size text{fill:#C62828;stroke:none;font-size:15px;font-weight:600}
+.is-design use{fill:#1C1214}.is-design use+use{fill:#fff}
+.au-points{fill:none;stroke:#fff;stroke-width:1.4}
+.au-points .is-end{stroke-width:8;stroke-linecap:round}
+.au-points .is-node{fill:#fff;stroke:#1C1214;stroke-width:1.6}
+.is-review use{fill:#F6EFEC}.is-review use+use{fill:#E53935}
+.au-mark{fill:none;stroke:#E53935;stroke-width:6;stroke-linecap:round;stroke-dasharray:1;animation:au-mark .9s cubic-bezier(.5,0,.3,1) 2.5s backwards}
+.au-mark{transform:translate(-8px,-180px);transition:transform .8s var(--sweep)}
+:is([data-stage=review],[data-stage=all]) .au-mark{transform:none}
+@keyframes au-mark{from{stroke-dashoffset:1;opacity:0}1%{opacity:1}}
+
+/* the stage under the pointer opens; on the password pages the print runs over the whole sheet while the form is being sent */
+.au-art:has(.is-brief:hover){--y2:36%;--y3:50%;--y4:64%;--y5:78%}
+.au-art:has(.is-design:hover){--y2:14%;--y3:50%;--y4:64%;--y5:78%}
+.au-art:has(.is-review:hover){--y2:14%;--y3:28%;--y4:64%;--y5:78%}
+.au-art:has(.is-plan:hover){--y2:14%;--y3:28%;--y4:42%;--y5:78%}
+.au-art:has(.is-print:hover){--y2:14%;--y3:28%;--y4:42%;--y5:56%}
+.au:has(form:not(.is-live) .au-go:disabled) .au-art{--y5:0%;--y6:100%}
+/* the person signing in: their stage takes the whole sheet */
+.au .au-art[data-stage]{--y6:100%}
+.au .au-art[data-stage=brief]{--y2:100%;--y3:100%;--y4:100%;--y5:100%}
+.au .au-art[data-stage=design]{--y2:0%;--y3:100%;--y4:100%;--y5:100%}
+.au .au-art[data-stage=review]{--y3:0%;--y4:100%;--y5:100%}
+.au .au-art[data-stage=plan]{--y4:0%;--y5:100%}
+.au .au-art:is([data-stage=print],[data-stage=press]){--y5:0%}
+/* Printing: the same print, white on red flex */
+.is-print{transition:transform .8s var(--sweep),background-color .8s var(--sweep),color .8s var(--sweep)}
+.is-print img{transition:filter .8s var(--sweep)}
+[data-stage=press] .is-print{--ground:#C62828;--on:#fff}
+[data-stage=press] .is-print img{filter:invert(1) hue-rotate(180deg) brightness(1.08)}
+/* Operations Head: the plan */
+.is-plan svg{overflow:visible}
+.au-days{fill:none;stroke:#fff;stroke-opacity:.09}
+.au-bars{fill:none;stroke:#F6EFEC;stroke-width:13;stroke-linecap:round}.au-bars path+path{stroke:#F4645C}
+/* Admin: the bands part into sheets, each with the whole logo, and the last one is for the admin. A sheet covers everything
+   right of and below its own corner, and the next ones lie over it, so again only the edges and the drawings move. */
+.au-art[data-stage=all]{--mini:translate(18.5%,.8%) scale(.3)}
+.au-art[data-stage=all] .is-design{--x:50%;--y:0%}
+.au-art[data-stage=all] .is-review{--y:33.33%}
+.au-art[data-stage=all] .is-plan{--x:50%;--y:33.33%}
+.au-art[data-stage=all] .is-print{--y:66.67%}
+.au-art[data-stage=all] .is-admin{--x:50%;--y:66.67%}
+.au-art[data-stage=all] .au-hold{transform:var(--mini)}
+[data-stage=all] .is-admin p{opacity:0}
+.au-points{transition:opacity .25s}[data-stage=all] .au-points{opacity:0}
+.au-size{transition:opacity .25s}
+[data-stage=all] .au-size{opacity:0}
+.au-hi{position:absolute;z-index:1;left:32px;right:32px;bottom:26px;margin:0;font-size:14px;color:#1C1214;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none}
+.au-hi b{display:block;font-size:28px;font-weight:650;line-height:1.2;letter-spacing:-.025em}
+[data-stage] .au-hi{opacity:1;transform:none;transition:opacity .45s .5s,transform .6s .5s var(--ease)}
+:is([data-stage=design],[data-stage=review],[data-stage=press],[data-stage=plan],[data-stage=all]) .au-hi{color:#fff}
+[data-stage=all] .au-hi{left:calc(50% + 32px)}
+
+/* the form side: both names on top, the form in the middle */
+.au-side{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;min-width:0;padding:22px 30px 14px 44px}
+.au-top{display:flex;align-items:center;justify-content:space-between;gap:20px;width:100%}
+.au-brand{display:flex;align-items:center;gap:13px;font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+.au-brand span{letter-spacing:inherit;white-space:nowrap}
+.au-brand svg{flex:none;width:51px;height:44px;fill:#0B0708}.au-brand use+use{fill:#E3060F}
+.au-company{display:block;width:122px;height:auto}
+.au-form{position:relative;align-self:center;width:min(384px,100%);padding:28px 0;animation:au-in .6s var(--ease) backwards}
+@keyframes au-in{from{opacity:0;transform:translateY(10px)}}
+.au h1{margin:0 0 28px;font-size:42px;font-weight:700;line-height:1.08;letter-spacing:-.04em;color:var(--ink)}
+.au h1:has(+.au-text){margin-bottom:10px}
+.au-text{margin:0 0 30px;font-size:15px;color:var(--sub);text-wrap:balance}
+.au-group{margin:0 0 20px}
+.au-group>label{display:block;margin:0 0 11px;font-size:13.5px;font-weight:600;color:var(--ink)}
+.au a,.au-more button{color:var(--accent);font-size:13.5px;font-weight:600;text-decoration:none}
+.au :is(a,.au-more button,.is-pass button):hover{text-decoration:underline;text-underline-offset:3px}
+
+.au-field{position:relative;border-radius:12px;background:#F8F3F1;box-shadow:inset 0 0 0 1px #E2D7D3;transition:box-shadow .2s,background-color .2s}
+.au-field:hover{box-shadow:inset 0 0 0 1px #C3B4B0}
+.au-field:focus-within{background:#fff;box-shadow:inset 0 0 0 1px #C3B4B0}
+.au-field:has([aria-invalid=true]):not(:focus-within){box-shadow:inset 0 0 0 1.5px var(--accent)}
+.au .au-field input.au-in{display:block;width:100%;height:54px;margin:0;padding:0 16px!important;border:0!important;border-radius:12px!important;background:none!important;box-shadow:none!important;color:var(--ink)!important;caret-color:var(--accent);font-family:inherit!important;font-size:16px!important;font-weight:550!important;outline:0!important}
+.au-form:not(.has-pick) .au-field:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+.au .au-field input.au-in:-webkit-autofill{-webkit-text-fill-color:var(--ink);box-shadow:inset 0 0 0 1px #E2D7D3,inset 0 0 0 40px #F8F3F1!important}
+.au .is-pass input.au-in{padding-right:70px!important}
+.is-pass button{position:absolute;right:7px;top:8px;height:38px;padding:0 11px;border:0;border-radius:8px;background:none;color:var(--sub);font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
+/* the OTP is one field with a cell for each of its six digits; the input is wider so that the last digit does not scroll it */
+.au-field.is-otp{--cell:calc(min(384px,100vw - 48px)/6);overflow:clip;background-image:linear-gradient(90deg,#E2D7D3 1px,transparent 1px);background-size:var(--cell) 24px;background-position:-1px 50%;background-repeat:repeat-x}
+.au .is-otp input.au-in{width:calc(100% + var(--cell));padding:0 0 0 calc((var(--cell) - 1ch)/2)!important;font-size:22px!important;font-weight:650!important;letter-spacing:calc(var(--cell) - 1ch)!important;font-variant-numeric:tabular-nums}
+
+/* three fields and two links: the reset form is set a little closer */
+.au-form:has(.is-otp){padding-block:12px}.au-form:has(.is-otp) h1{font-size:34px}.au-form:has(.is-otp) :is(.au-text,.au-note){margin-bottom:18px}.au-form:has(.is-otp) .au-group{margin-bottom:16px}
+.au-form:has(.is-otp) .au-group>label{margin-bottom:9px}.au .au-form:has(.is-otp) input.au-in{height:50px}.au-form:has(.is-otp) .is-pass button{top:6px}
+
+/* the frame around the field in use, as the drawing in the Design band is selected */
+.au-pick{position:absolute;z-index:1;left:0;top:0;pointer-events:none;opacity:0;transition:transform .42s var(--ease),width .42s var(--ease),height .42s var(--ease),opacity .15s}
+.au-pick.is-on{opacity:1}.au-pick.is-still{transition:opacity .15s}
+.au-pick::before{content:"";position:absolute;inset:-6px;border:1.5px solid var(--accent)}
+.au-pick::after{--h:linear-gradient(#fff,#fff);--e:linear-gradient(var(--accent),var(--accent));content:"";position:absolute;inset:-10px;transition:inset .3s var(--ease);
+    background:var(--h) 1.5px 1.5px/6px 6px,var(--h) calc(100% - 1.5px) 1.5px/6px 6px,var(--h) 1.5px calc(100% - 1.5px)/6px 6px,var(--h) calc(100% - 1.5px) calc(100% - 1.5px)/6px 6px,var(--e) 0 0/9px 9px,var(--e) 100% 0/9px 9px,var(--e) 0 100%/9px 9px,var(--e) 100% 100%/9px 9px;background-repeat:no-repeat}
+
+.au-caps{margin:8px 0 0;font-size:13px;color:#A8540A}
+.au-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 26px}
+.au-check{position:relative;display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer}
+.au .au-check input{appearance:none;flex:none;width:20px;height:20px;margin:0;border:0;border-radius:6px;background:#F8F3F1;box-shadow:inset 0 0 0 1px #C3B4B0;cursor:pointer}
+.au-check:hover input{box-shadow:inset 0 0 0 1px var(--ink)}
+/* the tick is drawn with the red pencil and runs a little over the box */
+.au-check svg{position:absolute;left:1px;top:50%;width:22px;height:22px;margin-top:-13px;overflow:visible;pointer-events:none;fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.au-check path{stroke-dasharray:1 2;stroke-dashoffset:1.05;opacity:0;transition:stroke-dashoffset .3s var(--ease),opacity .1s}
+.au-check input:checked~svg path{stroke-dashoffset:0;opacity:1}
+
+@property --dots{syntax:"<length>";inherits:false;initial-value:0px}
+.au-go{--x:50%;--y:50%;position:relative;isolation:isolate;overflow:hidden;width:100%;height:56px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;transition:transform .2s var(--ease)}
+/* halftone: soft dots plus a soft circle, cut hard by the contrast, so the dots grow from nothing to solid ink behind the edge */
+.au-go::before{--dots:0px;content:"";position:absolute;z-index:-1;inset:0;mix-blend-mode:multiply;filter:contrast(14);transition:--dots .8s cubic-bezier(.35,0,.25,1);
+    background:radial-gradient(circle,rgba(20,20,20,.5),rgba(235,235,235,.5) 4.6px) 0 0/8px 8px,radial-gradient(circle at var(--x) var(--y),#000 calc(var(--dots) - 130px),#fff var(--dots))}
+@media (hover:hover){.au-go:hover:not(:disabled)::before{--dots:520px}}
+/* directly under a field it leaves room for the frame */
+.au-group+.au-go{margin-top:8px}
+.au-go:active{transform:scale(.985)}
+.au-go:disabled{background:var(--ink);cursor:default;transform:none}
+.au-more{margin:20px 0 0;font-size:13.5px;color:var(--sub)}
+.au-more+.au-more{margin-top:10px}.au-form:has(.is-otp) .au-more{margin-top:12px}
+.au-more button{padding:0;border:0;background:none;font-family:inherit;cursor:pointer}
+.au-note{margin:0 0 24px;padding:12px 15px;border-radius:12px;background:#FDEDEB;color:#8E1B1B;font-size:14px;font-weight:550}
+.au-note.is-good{background:#EAF5EC;color:#1F6B30}
+.au-foot{padding-top:16px;font-size:13px;color:var(--sub)}
+.au :is(a,button,.au-check input):focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.has-pick .au-go:focus-visible{outline:0}
+.au [x-cloak]{display:none}
+
+@media (max-width:860px){
+    .au{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;padding:10px}
+    .au-art{--y2:17%;--y3:34%;--y4:51%;--y5:68%;--y6:85%;height:222px}.au-art::after{border-radius:22px}
+    .au-stage p{left:18px;top:9px;font-size:0}.au-stage p br{display:none}.au-stage b{margin:0;font-size:15px}
+    /* an open sheet moves its drawing aside for the name */
+    .au-hold :is(svg,img){transition:transform .8s var(--sweep),filter .8s var(--sweep)}
+    .au-art[data-stage]:not([data-stage=all]) .au-hold :is(svg,img){transform:translateX(19%)}
+    .au-hi{left:18px;right:18px;bottom:12px;font-size:12px}.au-hi b{font-size:15px}[data-stage=all] .au-hi{left:calc(50% + 18px)}.au-art[data-stage=all]{--mini:translate(18%,1%) scale(.3)}
+    .au-size,.au-points{display:none}.au-mark{stroke-width:9}
+    .is-brief{background-size:11px 11px,11px 11px,auto}
+    .au-side{padding:16px 14px 10px}
+    .au-form{align-self:start;width:min(384px,100%);padding:30px 0 20px}
+    .au-brand{gap:10px;font-size:14px}.au-brand svg{width:42px;height:36px}.au-company{width:92px}.au h1{font-size:34px}.au-text{margin-bottom:26px}
+}
+@media (max-height:700px) and (min-width:861px){.au h1{font-size:34px}.au-form{padding:14px 0}.au-text{margin-bottom:20px}.au-group{margin-bottom:14px}.au .au-field input.au-in{height:48px}.is-pass button{top:5px}.au-go{height:50px}}
+@media (prefers-reduced-motion:reduce){.au *{animation:none!important;transition:none!important}}
+@media (min-width:861px){.au-art{position:sticky;top:14px;height:calc(100vh - 28px);height:calc(100dvh - 28px);min-height:480px}}
+/* a narrow window: the sheet is no taller than its drawing needs */
+@media (min-width:861px) and (max-width:1180px){.au{grid-template-columns:minmax(0,1fr) 392px}.au-side{padding-inline:28px 14px}.au-company{width:104px}.au-art{align-self:center;max-height:calc((100vw - 420px)*.96)}}
+/* a low sheet: the labels sit closer to the edges and the admin band keeps its height */
+@media (min-width:861px) and (max-width:1180px),(min-width:861px) and (max-height:700px){.au-art{--y5:74%;--y6:89.5%}.au-stage p{top:15px}.is-admin p{top:13px}}
