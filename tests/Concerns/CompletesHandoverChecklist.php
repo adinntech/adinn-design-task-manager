@@ -5,6 +5,8 @@ namespace Tests\Concerns;
 use App\Models\DesignerHandoverItem;
 use App\Models\DesignerHandoverStage;
 use App\Models\DesignTask;
+use App\Models\User;
+use App\Services\Printing\PreviewMatchService;
 use App\Support\Designer\HandoverChecklist;
 
 /** Test helper: marks all six Designer verification stages as saved and Verified for a ticket. */
@@ -17,8 +19,20 @@ trait CompletesHandoverChecklist
             'wetransfer_links' => $task->wetransfer_links ? null : ['https://we.tl/t-fixture'],
             'printing_attachments' => $task->printing_attachments ? null : [['disk' => 'spaces', 'path' => 'fixtures/print-v1.pdf', 'name' => 'print-v1.pdf', 'size' => 2048, 'version' => 1]],
         ]));
+        $this->settlePreviews($task);
 
         return $task;
+    }
+
+    /** Preview check: compares everything and acknowledges the artworks without a matching preview. */
+    protected function settlePreviews(DesignTask $task): void
+    {
+        $matches = app(PreviewMatchService::class);
+        for ($i = 0; $i < 50 && $matches->advance($task->fresh())['pending'] > 0; $i++);
+        $open = array_column(array_filter($matches->report($task->fresh())['items'], fn ($i) => ! $i['resolved']), 'key');
+        if ($open !== []) {
+            $matches->acknowledge($task->fresh(), User::findOrFail($task->designer_id), $open, 'Settled by the test helper.');
+        }
     }
 
     protected function completeHandoverChecklist(DesignTask $task, ?int $by = null, array $except = []): void
@@ -40,5 +54,6 @@ trait CompletesHandoverChecklist
                 );
             }
         }
+        $this->settlePreviews($task);
     }
 }

@@ -29,8 +29,6 @@
         .ppf-ocr-table td .premium-input:focus{border-color:#e30613;box-shadow:0 0 0 3px rgba(227,6,19,.08);outline:0}
         .ppf-ocr-sq{font-variant-numeric:tabular-nums}
         .ppf-ocr-sq::after{content:' sq.ft';font-size:9px;font-weight:700;color:#667085}
-        .ppf-ocr-table tfoot tr.ppf-ocr-total td{background:#fff1f2;color:#b42318;font-size:13px;border-top:2px solid #fecdca}
-        .ppf-ocr-table tfoot tr.ppf-ocr-total td:nth-child(2){font-variant-numeric:tabular-nums}
         .ppf-ocr-table .btn-danger{min-width:30px;padding:0!important;line-height:1}
         .ppf{padding-bottom:78px}
         .ppf-card:focus-within{border-color:#d9dde5;box-shadow:0 4px 14px rgba(16,24,40,.06)}
@@ -38,7 +36,66 @@
         .ppf-ocr-head strong{display:block;font-size:12px;color:#101828}
         .ppf-ocr-head span{display:block;margin-top:2px;font-size:10px;color:#667085;line-height:1.45}
         .ppf-ocr-status:not(:empty){margin-top:8px;padding:8px 10px;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700}
-        .ppf-ocr-ok{margin-top:8px;padding:8px 10px;border-radius:9px;background:#ecfdf3;color:#067647;font-size:11px;font-weight:700}
+        .ppf-fg{margin-top:8px;border:1px solid #e7e9ef;border-radius:11px;background:#fff;overflow:hidden}
+        .ppf-fg-head{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:8px 12px;border:0;background:#f9fafb;color:#101828;font:inherit;font-size:11px;text-align:left;cursor:pointer;transition:background-color .15s}
+        .ppf-fg-bar{display:flex;align-items:center;background:#f9fafb;transition:background-color .15s}
+        .ppf-fg-bar:hover{background:#fff1f2}
+        .ppf-fg-bar .ppf-fg-head{flex:1;min-width:0;background:none}
+        .ppf-fg-bar .ppf-btn{flex:0 0 auto;margin-right:10px}
+        .ppf-btn[disabled]{opacity:.5;cursor:not-allowed}
+        .ppf-fg-head:focus-visible{outline:2px solid #e30613;outline-offset:-2px;border-radius:11px}
+        .ppf-fg-caret{width:16px;height:16px;flex:0 0 16px;color:#667085;transition:transform .18s}
+        .ppf-fg.is-open .ppf-fg-caret{transform:rotate(90deg);color:#e30613}
+        .ppf-fg-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:800}
+        .ppf-fg-state{flex:0 0 auto;padding:3px 8px;border-radius:999px;background:#ecfdf3;color:#067647;font-size:9px;font-weight:850}
+        .ppf-fg.is-reading .ppf-fg-state{background:#eff6ff;color:#1d4ed8}
+        .ppf-fg.is-low .ppf-fg-state{background:#fffbeb;color:#b45309}
+        .ppf-fg:is(.is-bad,.is-failed,.is-short) .ppf-fg-state{background:#fef2f2;color:#b4232f}
+        .ppf-fg-count{flex:0 0 auto;color:#667085;font-variant-numeric:tabular-nums;white-space:nowrap}
+        .ppf-fg-count b{color:#344054}
+        .ppf-fg-count span::before{content:'· '}
+        .ppf-fg-body{padding:10px 12px 12px;border-top:1px solid #f0f1f4}
+        .ppf-fg-body>:first-child{margin-top:0}
+        .ppf-fg-body:not(:has(>*)){display:none}
+        .pvc{margin:0 0 12px}
+        .pvc-bar{gap:10px;min-height:42px;padding:8px 2px 8px 12px}.pvc-bar:hover{background:#f9fafb}
+        .pvc-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 10px}
+        .pvc-sum div{padding:8px 10px;border-radius:9px;background:#f2f4f7}
+        .pvc-sum dt{font-size:10px;font-weight:700;color:#475467}.pvc-sum dd{margin:2px 0 0;font-size:16px;font-weight:850;color:#101828;font-variant-numeric:tabular-nums}
+        .pvc-sum .is-matched{background:#ecfdf3}.pvc-sum .is-mismatch{background:#fffaeb}.pvc-sum .is-missing{background:#fef2f2}.pvc-sum .is-review{background:#eff6ff}
+        .pvc-run,.pvc-alert{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-bottom:10px;padding:9px 12px;border-radius:9px;font-size:11px;background:#eff6ff;color:#1e40af}
+        .pvc-alert.is-bad{background:#fef2f2;color:#991b1b}.pvc-alert.is-ok{background:#ecfdf3;color:#065f46}
+        .pvc-spin{width:14px;height:14px;flex:0 0 14px;border:2px solid #bfdbfe;border-top-color:#1d4ed8;border-radius:50%;animation:ppv-spin .8s linear infinite}
+        .pvc-run [hidden]{display:none}
+        .pvc-list>summary{padding:6px 0;font-size:11px;font-weight:800;color:#344054;cursor:pointer}
+        .pvc-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #f0f1f4}
+        .pvc-row>input{flex:0 0 16px;width:16px;height:16px;accent-color:#e30613}
+        .pvc-pics{display:flex;gap:6px;flex:0 0 auto}
+        .pvc-pics img,.pvc-pics i{width:64px;height:64px;object-fit:contain;border:1px solid #e4e7ec;border-radius:8px;background:#fff}
+        .pvc-pics i{display:flex;align-items:center;justify-content:center;padding:4px;font-size:9px;font-style:normal;color:#667085;text-align:center;background:#f9fafb}
+        .pvc-text{flex:1;min-width:0;display:grid;gap:2px;font-size:11px;color:#344054;overflow-wrap:anywhere}
+        .pvc-text b{font-size:12px;color:#101828}.pvc-text small{font-size:10px;color:#667085}.pvc-decided{font-weight:700;color:#065f46}
+        .pvc-badge{flex:0 0 auto;display:inline-block;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;background:#f2f4f7;color:#475467}
+        .pvc-badge.is-matched{background:#d1fadf;color:#05603a}.pvc-badge.is-mismatch{background:#fef0c7;color:#93370d}.pvc-badge.is-missing{background:#fee4e2;color:#912018}.pvc-badge.is-review{background:#d1e9ff;color:#1849a9}
+        .ppf-ocr-table .pvc-badge{margin-top:4px}
+        .pvc-actions{display:flex;gap:6px;flex:0 0 auto}
+        .pvc-ack{display:flex;gap:8px;align-items:center;padding:10px 0 2px;border-top:1px solid #f0f1f4}.pvc-ack .premium-input{flex:1;min-width:0;min-height:36px}
+        .pvc-choose label{font-weight:700}.pvc-choose select{flex:1;min-width:0;min-height:36px}
+        .pvc-sides{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .pvc-sides figure{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}.pvc-sides figcaption{font-size:11px;font-weight:800;color:#344054}
+        .pvc-sides figure>div{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:11px;overflow:hidden;container-type:size}
+        .pvc-sides img{flex:0 0 auto;width:100cqw;height:100cqh;object-fit:contain}.pvc-sides img.is-turned{width:100cqh;height:100cqw}.pvc-sides img[src='']{display:none}.pvc-sides p{padding:12px;font-size:12px;color:#667085;text-align:center}.pvc-sides [hidden]{display:none}
+        .pvc-foot{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid #e7e9ef}.pvc-foot span{flex:1;font-size:11px;color:#475467}
+        @media(max-width:760px){.pvc-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.pvc-row{flex-wrap:wrap}.pvc-text{flex-basis:100%}.pvc-ack,.pvc-choose{flex-wrap:wrap}.pvc-ack .premium-input,.pvc-choose select{flex-basis:100%}.pvc-sides{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.pvc-foot{flex-wrap:wrap}}
+        .ppf-refs{margin:0 0 12px}
+        .ppf-refs .ppf-fg-body{max-height:330px;overflow:auto}
+        .ppf-fg-note{font-size:11px;font-weight:600;color:#475467}
+        .ppf-sum{margin:10px 0 0;border:1px solid #e7e9ef;border-radius:11px;overflow:hidden;font-size:11px}
+        .ppf-sum div{display:flex;justify-content:space-between;gap:12px;padding:7px 12px;background:#f9fafb;color:#344054;font-weight:800}
+        .ppf-sum dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .ppf-sum .is-total{background:#fff1f2;color:#b42318;font-size:13px;border-top:1px solid #fecdca}
+        .ppf-sum .is-total:first-child{border-top:0}
+        @media(max-width:640px){.ppf-fg-head{flex-wrap:wrap;gap:4px 8px}.ppf-fg-name{flex-basis:calc(100% - 40px);white-space:normal;word-break:break-word}.ppf-fg-state{margin-left:24px}}
         .ppf-ocr-scroll{margin-top:10px;overflow-x:auto;border:1px solid #e7e9ef;border-radius:10px}
         .ppf-ocr-table{width:100%;min-width:760px;border-collapse:collapse;font-size:11px}
         .ppf-ocr-table th{padding:7px 8px;text-align:left;font-size:10px;font-weight:850;color:#475467;background:#f9fafb;border-bottom:1px solid #e7e9ef;white-space:nowrap}
@@ -50,9 +107,6 @@
         .ppf-ocr-table tr.is-bad td{background:#fef2f2}
         .ppf-ocr-table tr.is-bad small{color:#b4232f}
         .ppf-ocr-sq{white-space:nowrap;font-weight:850;color:#101828;text-align:right;padding-top:11px!important}
-        .ppf-ocr-table tfoot td{padding:7px 8px;font-weight:800;color:#344054;background:#f9fafb}
-        .ppf-ocr-table tfoot td:nth-child(2){text-align:right}
-        .ppf-ocr-table tfoot tr.ppf-ocr-total td{color:#101828;font-size:12px}
         .ppf-error{display:flex;gap:6px;align-items:flex-start;color:#b4232f;font-size:11px;font-weight:600;margin-top:8px;line-height:1.45}
         .ppf-error::before{content:'!';flex:0 0 15px;height:15px;border-radius:999px;background:#b4232f;color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center}
         .ppf-empty{margin-top:10px;padding:11px;border:1px dashed #e4e7ec;border-radius:10px;text-align:center;font-size:10px;color:#667085;background:#fcfcfd}
@@ -324,7 +378,9 @@
                 <div id="ppfUploadList"></div>
             </div>
             @if(trim((string) $uploadIds) !== '')
-                <div style="margin-top:12px">
+                {{-- Finished uploads save themselves (see onChange below); this stays for when that did not work. --}}
+                <div style="margin-top:12px" x-show="!uploading" x-cloak data-testid="ppf-unsaved">
+                    <p class="ppf-sub" style="margin:0 0 8px">These files are uploaded but not saved on the ticket yet.</p>
                     <button type="button" class="btn btn-secondary" wire:click="saveAttachments" wire:loading.attr="disabled" wire:target="saveAttachments">Save uploaded files</button>
                 </div>
             @endif
@@ -352,6 +408,7 @@
                         <span class="ppf-file-meta">@if(! empty($file['size'])){{ \App\Services\Operations\SubmissionOverview::size((int) $file['size']) }} · @endif<b>{{ $isRemoved ? 'Removed from active submission' : ($groupKey === 'previous' ? 'Submitted earlier' : '✓ Saved') }}</b></span>
                     </span>
                     @if($correctionMode || $fileVersion > 1)<span class="ppf-ver {{ $fileVersion === $uploadVersion ? 'is-new' : '' }}">V{{ $fileVersion }}</span>@endif
+                    <button type="button" class="btn btn-secondary ppf-btn" data-ppf-preview="{{ \App\Services\PrintingFilePreviewService::keyFor($file) }}" data-name="{{ $file['name'] }}" aria-label="Preview {{ $file['name'] }}" data-testid="ppf-file-preview">Preview</button>
                     <a class="btn btn-secondary ppf-btn" href="{{ route('tasks.printing-attachments.download', [$task, $i]) }}">Download</a>
                     @if($groupKey !== 'previous')
                     <button type="button" class="btn btn-danger ppf-btn" wire:click="removeAttachment({{ $i }})" wire:confirm="Remove this file?" wire:loading.attr="disabled">Remove</button>
@@ -483,45 +540,103 @@
             </div>
             <span class="ppf-count {{ $detailRows !== [] ? 'is-ok' : '' }}" role="status">{{ count($detailRows) }} artwork(s)@if($detailRows !== []) · {{ number_format($grandTotal, 2) }} sq.ft @endif</span>
             <button type="button" class="btn btn-secondary ppf-btn" wire:click="addDetailRow">+ Add row</button>
+            @if($rowGroups !== [] || trim((string) $uploadIds) !== '' || array_filter($files, fn ($f) => empty($f['removed_at'])) !== [])
+                <button type="button" class="btn btn-danger ppf-btn" wire:click="clearAll" wire:loading.attr="disabled" wire:target="clearAll" wire:confirm="Clear all? This removes every artwork row and deletes all printing files under Attachments. WeTransfer links stay. This cannot be undone." data-testid="ppf-clear-all">Clear all</button>
+            @endif
         </div>
         <div class="ppf-body">
+            @php $previewRows = collect($previewCheck['items'] ?? [])->whereNotNull('row')->keyBy('row'); @endphp
+            {{-- Files already sent with this ticket's Progress Updates: to look at only, nothing is uploaded or changed here. --}}
+            <section class="ppf-fg ppf-refs is-open" x-data="{ open: true }" :class="{ 'is-open': open }" data-testid="ppf-progress-files">
+                <div class="ppf-fg-bar">
+                    <button type="button" class="ppf-fg-head" @click="open = !open" aria-expanded="true" :aria-expanded="open.toString()" aria-controls="ppfProgressFiles">
+                        <svg class="ppf-fg-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        <span class="ppf-fg-name">Files from Progress Updates</span>
+                        <span class="ppf-fg-count"><b>{{ count($progressFiles) }} {{ count($progressFiles) === 1 ? 'file' : 'files' }}</b></span>
+                    </button>
+                </div>
+                <div class="ppf-fg-body" id="ppfProgressFiles" x-show="open">
+                    @forelse($progressFiles as $file)
+                        @php $fileKey = \App\Services\PrintingFilePreviewService::keyFor($file); @endphp
+                        <div class="ppf-row" wire:key="ppf-progress-{{ $fileKey }}" data-testid="ppf-progress-file">
+                            <span class="ppf-badge">{{ strtoupper(pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'FILE') }}</span>
+                            <span class="ppf-main">
+                                {{ $file['name'] }}
+                                <span class="ppf-file-meta">{{ $file['reference'] }}</span>
+                            </span>
+                            <button type="button" class="btn btn-secondary ppf-btn" data-ppf-preview="{{ $fileKey }}" data-name="{{ $file['name'] }}" data-reference="{{ $file['reference'] }}" aria-label="Preview {{ $file['name'] }}, {{ $file['reference'] }}" data-testid="ppf-progress-preview">Preview</button>
+                            <a class="btn btn-secondary ppf-btn" target="_blank" rel="noopener" href="{{ $file['url'] }}" aria-label="Download {{ $file['name'] }}">Download</a>
+                        </div>
+                    @empty
+                        <div class="ppf-empty">No files were sent with the Progress Updates of this ticket.</div>
+                    @endforelse
+                </div>
+            </section>
+            @include('livewire.designer.partials.preview-check')
             {{-- OCR extraction of the uploaded Print Details image: reviewed and corrected here before submission. --}}
             <div class="ppf-ocr" data-testid="ppf-ocr">
                 <div id="ppfOcrStatus" class="ppf-ocr-status" role="status" aria-live="polite" wire:ignore></div>
-                @if($ocrMessage !== '')<div class="{{ $ocrFailed ? 'ppf-error' : 'ppf-ocr-ok' }}" role="status" data-testid="ppf-ocr-message">{{ $ocrMessage }}</div>@endif
                 @error('detailRows')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-                @if($detailRows === [])
+                @if($rowGroups === [])
                     <div class="ppf-ocr-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18M3 15h18M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg><b>No artwork rows yet</b><span>Upload the Print Details image under Attachments and the rows appear here.</span></div>
                 @endif
-                @if($detailRows !== [])
-                <div class="ppf-ocr-scroll">
-                    <table class="ppf-ocr-table">
-                        <thead><tr><th>S.No</th><th>File Name</th><th>Print Type</th><th>Width (in)</th><th>Height (in)</th><th>Sq.ft</th><th></th></tr></thead>
-                        <tbody>
-                        @foreach($detailRows as $i => $row)
+                {{-- One accordion group per uploaded image; the rows added by hand have a group of their own. --}}
+                @foreach($rowGroups as $group)
+                    @php $state = $group['status'] !== 'done' ? $group['status'] : ($group['bad'] ? 'bad' : ($group['low'] ? 'low' : 'done')); @endphp
+                    <section class="ppf-fg is-{{ $state }}" wire:key="ppf-group-{{ $group['key'] }}" data-testid="ppf-file-group"
+                        x-data="{ open: true }" :class="{ 'is-open': open }"
+                        x-on:ppf-open-groups.window="if ($event.detail.groups.includes('{{ $group['key'] }}')) open = true">
+                        <div class="ppf-fg-bar">
+                        <button type="button" class="ppf-fg-head" @click="open = !open" aria-expanded="true" :aria-expanded="open.toString()" aria-controls="ppfGroup-{{ $group['key'] }}">
+                            <svg class="ppf-fg-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                            <span class="ppf-fg-name" title="{{ $group['label'] }}">{{ $group['label'] }}</span>
+                            @if($state !== 'done' || $group['is_file'])
+                                <span class="ppf-fg-state" data-testid="ppf-file-state">{{ ['reading' => 'Reading…', 'failed' => 'Not extracted', 'short' => 'Compare count', 'bad' => $group['bad'].' to fix', 'low' => $group['low'].' to check', 'done' => 'Extracted'][$state] }}</span>
+                            @endif
+                            <span class="ppf-fg-count"><b data-testid="ppf-file-count">{{ count($group['rows']) }} {{ count($group['rows']) === 1 ? 'artwork' : 'artworks' }}</b>@if($group['rows'] !== []) <span>{{ number_format($group['sq_ft'], 2) }} sq.ft</span>@endif</span>
+                        </button>
+                        @if($group['is_file'])
+                            {{-- A picked file is shown from the browser until it is saved (see the script). --}}
+                            <button type="button" class="btn btn-secondary ppf-btn" data-ppf-preview="{{ $group['preview'] ?? '' }}" data-name="{{ $group['label'] }}" aria-label="Preview {{ $group['label'] }}" data-testid="ppf-group-preview">Preview</button>
+                        @endif
+                        </div>
+                        <div class="ppf-fg-body" id="ppfGroup-{{ $group['key'] }}" x-show="open">
+                            @if($group['message'] !== '')<div class="{{ in_array($group['status'], ['failed', 'short'], true) ? 'ppf-error' : 'ppf-fg-note' }}" role="status" data-testid="ppf-ocr-message">{{ $group['message'] }}</div>@endif
+                            @if($group['rows'] !== [])
+                            <div class="ppf-ocr-scroll">
+                                <table class="ppf-ocr-table">
+                                    <thead><tr><th>S.No</th><th>File Name</th><th>Print Type</th><th>Width (in)</th><th>Height (in)</th><th>Sq.ft</th><th></th></tr></thead>
+                                    <tbody>
+                        @foreach($group['rows'] as $i => $row)
                             @php $bad = in_array($i, $badRows, true); @endphp
-                            <tr wire:key="ppf-row-{{ $i }}" class="{{ $bad ? 'is-bad' : ($row['low_confidence'] ? 'is-low' : '') }}" data-testid="ppf-ocr-row">
+                            <tr wire:key="ppf-row-{{ $group['key'] }}-{{ $i }}" class="{{ $bad ? 'is-bad' : ($row['low_confidence'] ? 'is-low' : '') }}" data-testid="ppf-ocr-row">
                                 <td><input class="premium-input" type="text" maxlength="10" aria-label="S.No" wire:model.blur="detailRows.{{ $i }}.sno"></td>
-                                <td><input class="premium-input" type="text" maxlength="250" aria-label="File Name" wire:model.blur="detailRows.{{ $i }}.file_name">@if($row['note'])<small>{{ $row['note'] }}</small>@endif</td>
+                                <td><input class="premium-input" type="text" maxlength="250" aria-label="File Name" wire:model.blur="detailRows.{{ $i }}.file_name">@if($row['note'])<small>{{ $row['note'] }}</small>@endif @if($pv = $previewRows[$i] ?? null)<span class="pvc-badge is-{{ $pv['status'] }}" title="{{ $pv['reason'] }}" data-testid="ppf-row-preview">{{ ['matched' => 'Matched', 'mismatch' => 'Mismatch', 'missing' => 'Missing Preview', 'review' => 'Needs Review', 'pending' => 'Checking…'][$pv['status']] }}{{ $pv['decision'] ? ' · settled' : '' }}</span>@endif</td>
                                 <td><input class="premium-input" type="text" maxlength="150" aria-label="Print Type" wire:model.blur="detailRows.{{ $i }}.print_type"></td>
                                 <td><input class="premium-input" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="Width in inches" wire:model.blur="detailRows.{{ $i }}.width"></td>
                                 <td><input class="premium-input" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="Height in inches" wire:model.blur="detailRows.{{ $i }}.height"></td>
                                 <td class="ppf-ocr-sq" data-testid="ppf-ocr-sqft">{{ $row['sq_ft'] !== null ? number_format($row['sq_ft'], 2) : '—' }}</td>
-                                <td><button type="button" class="btn btn-danger ppf-btn" wire:click="removeDetailRow({{ $i }})" wire:confirm="Remove this row?">×</button></td>
+                                <td><button type="button" class="btn btn-danger ppf-btn" wire:click="removeDetailRow({{ $i }})" wire:confirm="Remove this row?" aria-label="Remove row">×</button></td>
                             </tr>
                         @endforeach
-                        </tbody>
-                        <tfoot>
-                            @if($sectionTotals->count() > 1)
-                                @foreach($sectionTotals as $name => $t)
-                                    <tr class="ppf-ocr-sec"><td colspan="5">{{ $name }} · {{ $t['count'] }} artwork(s)</td><td>{{ number_format($t['sq_ft'], 2) }}</td><td></td></tr>
-                                @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                             @endif
-                            <tr class="ppf-ocr-total"><td colspan="5">Grand total ({{ count($detailRows) }} artwork(s))</td><td data-testid="ppf-ocr-total">{{ number_format($grandTotal, 2) }}</td><td></td></tr>
-                        </tfoot>
-                    </table>
-                </div>
-                <div style="margin-top:8px"><button type="button" class="btn btn-secondary ppf-btn" wire:click="clearDetailRows" wire:confirm="Clear the whole table?">Clear table</button></div>
+                        </div>
+                    </section>
+                @endforeach
+                @if($detailRows !== [])
+                {{-- Totals across every file. --}}
+                <dl class="ppf-sum" data-testid="ppf-ocr-summary">
+                    @if($sectionTotals->count() > 1)
+                        @foreach($sectionTotals as $name => $t)
+                            <div><dt>{{ $name }} · {{ $t['count'] }} artwork(s)</dt><dd>{{ number_format($t['sq_ft'], 2) }}</dd></div>
+                        @endforeach
+                    @endif
+                    <div class="is-total"><dt>Grand total ({{ count($detailRows) }} artwork(s))</dt><dd><span data-testid="ppf-ocr-total">{{ number_format($grandTotal, 2) }}</span> sq.ft</dd></div>
+                </dl>
+                <div style="margin-top:8px"><button type="button" class="btn btn-secondary ppf-btn" wire:click="clearDetailRows" wire:confirm="Clear all artwork rows? The printing files stay.">Clear rows only</button></div>
                 @endif
             </div>
         </div>
@@ -632,6 +747,11 @@
                     <div><dt>Vertical</dt><dd>{{ $verticalLabel }}</dd></div>
                     @if($inhouseJob)<div><dt>Goes to</dt><dd>{{ $task->assigner?->name ?? 'BD' }} (BD)</dd></div>@else<div><dt>Operations Team</dt><dd>{{ $teams[$operationsTeam] ?? '—' }}</dd></div>@endif
                     <div><dt>Verification Status</dt><dd class="ppf-vgood">6 of 6 Completed</dd></div>
+                    @if($previewCheck && $previewCheck['counts']['total'] > 0)
+                        @php($pc = $previewCheck['counts'])
+                        <div data-testid="ppf-confirm-previews"><dt>Preview Check</dt><dd>{{ $pc['total'] }} artworks · {{ $pc['matched'] }} matched · {{ $pc['mismatch'] }} mismatched · {{ $pc['missing'] }} missing · {{ $pc['review'] }} manual review</dd></div>
+                        @if($pc['confirmed'] + $pc['acknowledged'] > 0)<div class="pvc-warned"><dt>Settled by you</dt><dd>{{ $pc['confirmed'] }} confirmed by eye · {{ $pc['acknowledged'] }} go without a matching preview</dd></div>@endif
+                    @endif
                 </dl>
                 <div class="ppf-vactions">
                     <span class="ppf-vspacer"></span>
@@ -653,6 +773,9 @@
         @endif
     </div>
     @endif
+
+    @include('livewire.designer.partials.printing-file-preview')
+    @if($previewCheck)@include('livewire.designer.partials.preview-compare')@endif
 
     <script>
         (function () {
@@ -691,7 +814,7 @@
             drop.addEventListener('drop', function (e) {
                 e.preventDefault();
                 drop.classList.remove('is-over');
-                if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+                if (input.disabled || !e.dataTransfer || !e.dataTransfer.files.length) return;
                 input.files = e.dataTransfer.files;
                 input.dispatchEvent(new Event('change'));
             });
@@ -708,7 +831,7 @@
             (function () {
                 var status = document.getElementById('ppfOcrStatus');
                 if (!status) return; // correction mode has no Print Details table
-                var base = '{{ asset('vendor/tesseract') }}', worker = null, loading = null;
+                var base = '{{ asset('vendor/tesseract') }}', worker = null, loading = null, reading = '', sheetSize = [];
                 function say(t) { status.textContent = t || ''; }
                 function component() {
                     var root = input.closest('[wire\\:id]');
@@ -726,15 +849,15 @@
                     if (!loading) loading = loadScript().then(function () {
                         return window.Tesseract.createWorker('eng', 1, {
                             workerPath: base + '/worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false,
-                            logger: function (m) { if (m.status === 'recognizing text') say('Reading image… ' + Math.round(m.progress * 100) + '%'); },
+                            logger: function (m) { if (m.status === 'recognizing text') say('Reading "' + reading + '"… ' + Math.round(m.progress * 100) + '%'); },
                         });
                     }).then(function (w) { worker = w; return w; });
                     return loading;
                 }
-                // Very large artwork is scaled down (speed); tiny captions are scaled up (accuracy).
+                // Very large artwork is scaled down (speed); smaller sheets are scaled up, their captions are tiny (accuracy).
                 function prepare(file) {
                     return createImageBitmap(file).then(function (bmp) {
-                        var long = Math.max(bmp.width, bmp.height), scale = long > 4200 ? 4200 / long : (long < 1800 ? Math.min(2, 1800 / long) : 1);
+                        var long = Math.max(bmp.width, bmp.height), scale = Math.min(2, 4200 / long);
                         var c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
                         var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
                         return c;
@@ -748,32 +871,162 @@
                         var words = (l.words || []).filter(function (w) { return w.text && w.text.trim() && w.bbox; });
                         if (!words.length) { if (l.text && l.text.trim()) out.push({ text: l.text, conf: l.confidence }); return; }
                         var seg = null;
-                        function flush() { if (seg) out.push({ text: seg.t.join(' '), conf: seg.c / seg.t.length, x0: seg.x0, x1: seg.x1, y0: seg.y0, y1: seg.y1 }); seg = null; }
+                        function flush() { if (seg) out.push({ text: seg.t.join(' '), conf: seg.c / seg.t.length, x0: seg.x0, x1: seg.x1, y0: seg.y0, y1: seg.y1, letter: seg.hs.sort(function (a, b) { return a - b; })[seg.hs.length >> 1] }); seg = null; }
                         words.forEach(function (w, k) {
                             var bb = w.bbox, h = Math.max(1, bb.y1 - bb.y0), next = words[k + 1];
                             var starts = k > 0 && /^\d{1,3}$/.test(w.text) && next && /^[-–—]$/.test(next.text);
                             if (seg && (bb.x0 - seg.x1 > 3 * h || starts)) flush();
-                            if (!seg) seg = { t: [], c: 0, x0: bb.x0, x1: bb.x1, y0: bb.y0, y1: bb.y1 };
-                            seg.t.push(w.text); seg.c += w.confidence; seg.x1 = Math.max(seg.x1, bb.x1); seg.y0 = Math.min(seg.y0, bb.y0); seg.y1 = Math.max(seg.y1, bb.y1);
+                            if (!seg) seg = { t: [], hs: [], c: 0, x0: bb.x0, x1: bb.x1, y0: bb.y0, y1: bb.y1 };
+                            seg.t.push(w.text); if (/[A-Za-z0-9]/.test(w.text)) seg.hs.push(h); seg.c += w.confidence; seg.x1 = Math.max(seg.x1, bb.x1); seg.y0 = Math.min(seg.y0, bb.y0); seg.y1 = Math.max(seg.y1, bb.y1);
                         });
                         flush();
                     }); }); });
                     if (!out.length && data.text) data.text.split(/\n/).forEach(function (t) { out.push({ text: t, conf: data.confidence }); });
                     return out;
                 }
-                var queue = Promise.resolve();
+                // A part of the sheet as black text on white, enlarged or reduced so its letters stand about 42px high.
+                // "white" reads white letters on the red band of a section.
+                function part(src, x, y, w, h, letter, white) {
+                    var f = Math.max(0.3, Math.min(5, 42 / letter)), pad = 24, c = document.createElement('canvas');
+                    c.width = Math.round(w * f) + 2 * pad; c.height = Math.round(h * f) + 2 * pad;
+                    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+                    g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, w, h, pad, pad, Math.round(w * f), Math.round(h * f));
+                    var img = g.getImageData(pad, pad, Math.round(w * f), Math.round(h * f)), d = img.data;
+                    for (var i = 0; i < d.length; i += 4) { var m = Math.min(d[i], d[i + 1], d[i + 2]); d[i] = d[i + 1] = d[i + 2] = white ? 255 - m : m; }
+                    g.putImageData(img, pad, pad);
+                    return c;
+                }
+                // Runs of true in a list, joined over gaps of up to "gap".
+                function runs(list, gap) {
+                    var out = [];
+                    list.forEach(function (on, i) {
+                        if (!on) return;
+                        var last = out[out.length - 1];
+                        if (last && i - last[1] <= gap + 1) last[1] = i; else out.push([i, i]);
+                    });
+                    return out;
+                }
+                // The red bands that head each section: heading in white on red, then "QTY : n Nos" on white.
+                function bandsOf(src) {
+                    var x = Math.round(src.width * 0.012), d = src.getContext('2d').getImageData(x, 0, 1, src.height).data, red = [];
+                    for (var i = 0; i < d.length; i += 4) red.push(d[i] > 170 && d[i + 1] < 90 && d[i + 2] < 90);
+                    return runs(red, 2).filter(function (r) { var h = r[1] - r[0]; return h > src.width * 0.02 && h < src.width * 0.12; }).map(function (r) {
+                        var y = Math.round((r[0] + r[1]) / 2), row = src.getContext('2d').getImageData(0, r[1] - 3, src.width, 1).data, end = 0;
+                        for (var k = 0; k < src.width; k++) if (row[4 * k] > 170 && row[4 * k + 1] < 90 && row[4 * k + 2] < 90) end = k;
+                        return { y0: r[0], y1: r[1], mid: y, end: end };
+                    });
+                }
+                // The whole sheet is read once to find where the captions stand. Each caption is then cut out and read
+                // again on its own, enlarged: small letters come out right and neighbours cannot mix.
+                function readSheet(file) {
+                    var CAPTION = /^\W{0,3}\d{1,3}\s*[-–—.]?\s*\d+(?:[.,]\d+)?\s*[xX×*]\s*\d/, full, scale, w, first, out = [];
+                    function read(canvas, mode) {
+                        return w.setParameters({ tessedit_pageseg_mode: mode }).then(function () { return w.recognize(canvas, {}, { text: true }); })
+                            .then(function (r) { return { text: (r.data.text || '').replace(/\s+/g, ' ').trim(), conf: r.data.confidence }; });
+                    }
+                    function each(list, job) { return list.reduce(function (p, item, i) { return p.then(function () { return job(item, i); }); }, Promise.resolve()); }
+                    return Promise.all([getWorker(), createImageBitmap(file), prepare(file)]).then(function (got) {
+                        w = got[0];
+                        var bmp = got[1], small = got[2], k = Math.min(1, 9000 / Math.max(bmp.width, bmp.height));
+                        full = document.createElement('canvas'); full.width = Math.round(bmp.width * k); full.height = Math.round(bmp.height * k);
+                        var g = full.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, full.width, full.height); g.drawImage(bmp, 0, 0, full.width, full.height);
+                        scale = small.width / full.width; sheetSize = [small.width, small.height];
+                        return w.setParameters({ tessedit_pageseg_mode: '3' }).then(function () { return w.recognize(small, {}, { blocks: true, text: true }); });
+                    }).then(function (res) {
+                        first = linesOf(res.data);
+                        var cells = [], bands = bandsOf(full);
+                        // Rows of captions: the captions found so far, grouped by the height they stand at.
+                        var found = first.filter(function (s) { return s.y0 !== undefined && CAPTION.test(s.text); }).sort(function (a, b) { return a.y1 - b.y1; }), rows = [];
+                        found.forEach(function (s) {
+                            // The box may reach up into the artwork: the letters stand at its bottom.
+                            var h = (s.letter || s.y1 - s.y0) / scale, y = s.y1 / scale - h, last = rows[rows.length - 1];
+                            if (last && y - last.y < last.h) { last.all.push(h); last.y = Math.min(last.y, y); } else rows.push({ y: y, h: h, all: [h] });
+                        });
+                        rows.forEach(function (r) {
+                            r.all.sort(function (a, b) { return a - b; });
+                            var h = r.all[r.all.length >> 2], top = Math.max(0, Math.floor(r.y - 0.3 * h)), tall = Math.min(full.height - top, Math.ceil(h * 9)), W = full.width;
+                            bands.forEach(function (b) { if (b.y0 > top) tall = Math.min(tall, b.y0 - top - 2); });
+                            if (h < 5 || tall < h) return;
+                            var d = full.getContext('2d').getImageData(0, top, W, tall).data, ink = function (x, y) { var i = 4 * (y * W + x); return Math.min(d[i], d[i + 1], d[i + 2]) < 150; };
+                            // Down to the first empty space: the wrapped lines of the captions.
+                            var lines = [];
+                            for (var y = 0; y < tall; y++) { var n = 0; for (var x = 0; x < W && n < 3; x++) if (ink(x, y)) n++; lines.push(n > 2); }
+                            var block = runs(lines, Math.round(0.9 * h))[0];
+                            if (!block) return;
+                            var cols = [];
+                            for (var cx = 0; cx < W; cx++) { var on = false; if (cx > W * 0.005 && cx < W * 0.995) for (var cy = block[0]; cy <= block[1] && !on; cy++) on = ink(cx, cy); cols.push(on); }
+                            runs(cols, Math.round(1.3 * h)).forEach(function (c) {
+                                if (c[1] - c[0] > 4 * h) cells.push({ x0: c[0], x1: c[1], y0: top + block[0], y1: top + block[1], h: h });
+                            });
+                        });
+                        var done = 0, all = cells.length + bands.length, drop = [];
+                        function tick() { say('Reading "' + reading + '"… caption ' + Math.min(++done, all) + ' of ' + all); }
+                        function put(text, conf, x0, x1, y0, y1) { out.push({ text: text, conf: conf, x0: x0 * scale, x1: x1 * scale, y0: y0 * scale, y1: y1 * scale }); }
+                        return each(cells, function (c) {
+                            tick();
+                            var m = Math.round(0.4 * c.h), x = Math.max(0, c.x0 - m), y = Math.max(0, c.y0 - 2);
+                            return read(part(full, x, y, Math.min(full.width - x, c.x1 - c.x0 + 2 * m), Math.min(full.height - y, c.y1 - c.y0 + 5), c.h), '6').then(function (r) {
+                                // A crumb of the artwork above may be read in front of the caption.
+                                var at = r.text.search(/\d{1,3}\s*[-–—.]\s*\d+(?:[.,]\d+)?\s*[xX×*]\s*\d/);
+                                if (at > 0 && at <= 40) r.text = r.text.slice(at);
+                                if (!CAPTION.test(r.text)) return; // the first reading stays
+                                put(r.text, r.conf, c.x0, c.x1, c.y0, c.y0 + c.h);
+                                drop.push(c);
+                            });
+                        }).then(function () {
+                            return each(bands, function (b) {
+                                tick();
+                                var h = b.y1 - b.y0, letter = h * 0.5, to = Math.max(1, b.end), rest = full.width - to;
+                                return read(part(full, 0, b.y0 + 3, to, h - 6, letter, true), '7').then(function (name) {
+                                    // The band ends in a slope: its lower right corner is where the white part starts for sure.
+                                    var from = Math.min(full.width - 10, Math.round(to + h * 1.1));
+                                    return read(part(full, from, b.y0, full.width - from, h, letter), '7').then(function (qty) {
+                                        var q = qty.text.match(/Q\s*T\s*Y\W*(\d+)/i), title = name.text.replace(/[^A-Za-z0-9&+()\/. -]/g, '').trim();
+                                        if (!q || !/[A-Za-z]{2}/.test(title)) return;
+                                        // Flat boxes at the middle of the band: the parser looks a few heights around "QTY" for the heading.
+                                        var t0 = b.mid - h * 0.08, t1 = b.mid + h * 0.08;
+                                        put(title, name.conf, 0, to, t0, t1);
+                                        put('QTY : ' + q[1], qty.conf, from, full.width, t0, t1);
+                                        drop.push({ x0: 0, x1: full.width, y0: b.y0, y1: b.y1, h: 0 });
+                                    });
+                                });
+                            });
+                        }).then(function () {
+                            return out.concat(first.filter(function (s) {
+                                if (s.y0 === undefined) return !drop.length;
+                                var my = (s.y0 + s.y1) / 2 / scale;
+                                return !drop.some(function (c) { return s.x1 / scale >= c.x0 && s.x0 / scale <= c.x1 && my >= c.y0 - c.h && my <= c.y1 + c.h; });
+                            }));
+                        });
+                    });
+                }
+                var queue = Promise.resolve(), round = 0;
+                // Clear all: stop the running upload and forget the images still waiting to be read.
+                window.addEventListener('ppf-cleared', function () {
+                    round++;
+                    say('');
+                    list.querySelectorAll('.mf-uploading .mf-remove').forEach(function (b) { b.click(); });
+                });
                 input.addEventListener('change', function () {
                     var picked = Array.prototype.slice.call(input.files || []).filter(function (f) { return ['image/png', 'image/jpeg'].indexOf((f.type || '').toLowerCase()) >= 0; });
+                    var own = component();
+                    if (own && picked.length) Promise.resolve(own.call('beginOcr', picked.map(function (f) { return f.name; }))).catch(function () {});
+                    var mine = round;
+                    window.dispatchEvent(new CustomEvent('ppf-picked', { detail: picked }));
                     picked.forEach(function (file) {
                         queue = queue.then(function () {
+                            if (mine !== round) return;
+                            reading = file.name;
                             say('Preparing "' + file.name + '" for reading…');
-                            return getWorker().then(function (w) { return prepare(file).then(function (c) { return w.recognize(c, {}, { blocks: true, text: true }); }); })
-                                .then(function (res) { say(''); var c = component(); if (c) return c.call('ingestOcr', file.name, linesOf(res.data)); })
-                                .catch(function (err) { say(''); var c = component(); if (c) c.call('reportOcrFailure', file.name, (err && err.message) || 'The image could not be processed.'); });
+                            return readSheet(file)
+                                .then(function (lines) { say(''); if (mine !== round) return; var c = component(); if (c) return c.call('ingestOcr', file.name, lines, sheetSize); })
+                                .catch(function (err) { say(''); if (mine !== round) return; var c = component(); if (c) c.call('reportOcrFailure', file.name, (err && err.message) || 'The image could not be processed.'); });
                         });
                     });
                 });
             })();
+            var saveTimer = null;
+            function uploadState(busy) { window.dispatchEvent(new CustomEvent('printing-upload-state', { detail: { busy: busy } })); }
             AdinnMultiFileUpload.init({
                 input: input,
                 list: document.getElementById('ppfUploadList'),
@@ -782,11 +1035,22 @@
                 validate: validate,
                 taskId: {{ (int) $task->id }},
                 resetEvent: 'printing-files-saved',
-                onChange: function (ids, busy) {
-                    window.dispatchEvent(new CustomEvent('printing-upload-state', { detail: { busy: busy } }));
+                // Once every chosen file is uploaded they are saved on the ticket at once, so the preview check can read
+                // them. The short wait lets "Clear all" and a removed row call it off. Until the save is over no other
+                // file can be added: the list is emptied after it. A failed upload leaves the choice to the Designer.
+                onChange: function (ids, busy, items) {
+                    clearTimeout(saveTimer);
                     var root = input.closest('[wire\\:id]');
                     var component = root && window.Livewire ? window.Livewire.find(root.getAttribute('wire:id')) : null;
                     if (component) component.set('uploadIds', ids);
+                    var save = component && ids && !busy && !items.some(function (i) { return i.state === 'failed'; });
+                    uploadState(busy || !!save);
+                    if (!save) return;
+                    saveTimer = setTimeout(function () {
+                        function over() { input.disabled = false; uploadState(false); }
+                        input.disabled = true;
+                        Promise.resolve(component.call('saveAttachments')).then(over, over);
+                    }, 300);
                 },
                 urls: {
                     initiate: '{{ route('designer.uploads.initiate') }}',

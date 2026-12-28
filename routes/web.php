@@ -88,6 +88,11 @@ Route::middleware(['auth', 'role:admin,operations,designer,bd'])->group(function
     Route::post('/tasks/{task}/wetransfer-links', [\App\Http\Controllers\WeTransferLinkController::class, 'store'])->name('tasks.wetransfer-links.store');
     Route::delete('/tasks/{task}/wetransfer-links/{index}', [\App\Http\Controllers\WeTransferLinkController::class, 'destroy'])->whereNumber('index')->name('tasks.wetransfer-links.destroy');
     Route::get('/tasks/{task}/printing-attachments/{index}', \App\Http\Controllers\PrintingAttachmentDownloadController::class)->whereNumber('index')->name('tasks.printing-attachments.download');
+    // Preview check: printing files against Progress Update previews.
+    Route::post('/tasks/{task}/preview-check', [\App\Http\Controllers\PreviewCheckController::class, 'run'])->name('tasks.preview-check.run');
+    Route::get('/tasks/{task}/preview-check/{item}', [\App\Http\Controllers\PreviewCheckController::class, 'artwork'])->where('item', '[a-f0-9]{40}')->name('tasks.preview-check.artwork');
+    Route::get('/tasks/{task}/printing-previews/{key}', [\App\Http\Controllers\PrintingAttachmentPreviewController::class, 'show'])->where('key', '[a-f0-9]{20}')->name('tasks.printing-attachments.preview');
+    Route::get('/tasks/{task}/printing-previews/{key}/{item}/{size}', [\App\Http\Controllers\PrintingAttachmentPreviewController::class, 'picture'])->where('key', '[a-f0-9]{20}')->whereNumber('item')->whereIn('size', ['thumb', 'view'])->name('tasks.printing-attachments.preview.picture');
 });
 require __DIR__.'/premium-ui.php';
 require __DIR__.'/profile.php';

@@ -100,9 +100,12 @@ class PreparePrintingFileWorkflowTest extends TestCase
     {
         $tab = Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task]);
 
-        return $withPrintDetails
-            ? $tab->call('ingestOcr', 'sheet.png', [['text' => '01 - 240 X 144 inch - Backlit Flex - Shop', 'conf' => 95]])
-            : $tab;
+        if ($withPrintDetails) {
+            $tab->call('ingestOcr', 'sheet.png', [['text' => '01 - 240 X 144 inch - Backlit Flex - Shop', 'conf' => 95]]);
+            $this->settlePreviews($task);
+        }
+
+        return $tab;
     }
 
     private static function PNG(): string
@@ -542,12 +545,17 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $count = DesignTask::count();
         $upload = $this->upload($task, $this->designer);
 
-        // The typed link and the finished upload have not been saved yet: the handover saves both.
-        $this->tab($task)
+        // The typed link and the finished upload have not been saved yet: the handover saves both. The new file has
+        // to be compared with the Progress Update previews before the ticket moves.
+        $tab = $this->tab($task)
             ->set('operationsTeam', 'roadshow')
             ->set('linkInput', 'https://we.tl/t-final')
             ->set('uploadIds', (string) $upload->id)
             ->call('moveToOperations')
+            ->assertHasErrors('previewCheck');
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+        $this->settlePreviews($task);
+        $tab->call('moveToOperations')
             ->assertHasNoErrors()
             ->assertRedirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
 
@@ -677,8 +685,9 @@ class PreparePrintingFileWorkflowTest extends TestCase
     {
         $task = $this->addHandoverFiles($this->prepared());
 
-        $this->tab($task, false)->call('ingestOcr', 'sheet.png', self::ocrLines())
-            ->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasNoErrors();
+        $tab = $this->tab($task, false)->call('ingestOcr', 'sheet.png', self::ocrLines());
+        $this->settlePreviews($task);
+        $tab->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasNoErrors();
 
         $fresh = $task->fresh();
         $this->assertSame(['completed', 'received'], [$fresh->status, $fresh->operations_status]);
@@ -921,6 +930,124 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         $this->tab($task)->call('ingestOcr', 'photo.png', [['text' => 'no captions here', 'conf' => 90]])
             ->assertSet('ocrFailed', true)->assertSee('no artwork captions were found');
+    }
+
+    /** The groups as rendered: [label, state, count] and the row inputs inside each. */
+    private function groupsOf($tab): array
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8">'.$tab->html());
+        $x = new \DOMXPath($dom);
+        $text = fn ($q, $n) => trim((string) $x->query($q, $n)->item(0)?->textContent);
+
+        return array_map(fn ($n) => [
+            'name' => $text('.//*[contains(@class,"ppf-fg-name")]', $n), 'state' => $text('.//*[@data-testid="ppf-file-state"]', $n),
+            'count' => $text('.//*[@data-testid="ppf-file-count"]', $n), 'message' => $text('.//*[@data-testid="ppf-ocr-message"]', $n),
+            'rows' => array_map(fn ($i) => (int) explode('.', $i->getAttribute('wire:model.blur'))[1], iterator_to_array($x->query('.//input[@aria-label="S.No"]', $n))),
+        ], iterator_to_array($x->query('//*[@data-testid="ppf-file-group"]')));
+    }
+
+    public function test_a_single_image_has_one_group_with_its_artwork_count(): void
+    {
+        $tab = $this->tab($this->prepared(), false);
+        $this->assertSame([], $this->groupsOf($tab));
+
+        $groups = $this->groupsOf($tab->call('ingestOcr', 'sheet.png', self::ocrLines())->assertDispatched('ppf-open-groups'));
+        $this->assertCount(1, $groups);
+        $this->assertSame(['sheet.png', '4 artworks', [0, 1, 2, 3]], [$groups[0]['name'], $groups[0]['count'], $groups[0]['rows']]);
+    }
+
+    public function test_each_image_keeps_its_own_rows_status_and_errors(): void
+    {
+        $task = $this->prepared();
+        $tab = $this->tab($task, false)->call('beginOcr', ['a.png', 'b.png', 'photo.png', 'broken.png']);
+        $this->assertSame(['Reading…'], array_values(array_unique(array_column($this->groupsOf($tab), 'state'))));
+
+        $tab->call('ingestOcr', 'a.png', self::ocrLines())
+            ->call('ingestOcr', 'b.png', [['text' => '01 - 12 X 12 inch - Vinyl - Shop B', 'conf' => 95]])
+            ->call('ingestOcr', 'photo.png', [['text' => 'no captions here', 'conf' => 90]])
+            ->call('reportOcrFailure', 'broken.png', 'Decode error.')
+            ->call('addDetailRow');
+
+        $groups = $this->groupsOf($tab);
+        $this->assertSame(['a.png', 'b.png', 'photo.png', 'broken.png', 'Added manually'], array_column($groups, 'name'));
+        $this->assertSame(['4 artworks', '1 artwork', '0 artworks', '0 artworks', '1 artwork'], array_column($groups, 'count'));
+        $this->assertSame(['1 to check', 'Extracted', 'Not extracted', 'Not extracted', '1 to fix'], array_column($groups, 'state'));
+        $this->assertSame([[0, 1, 2, 3], [4], [], [], [5]], array_column($groups, 'rows'));
+        $this->assertStringContainsString('no artwork captions were found', $groups[2]['message']);
+        $this->assertStringContainsString('Decode error.', $groups[3]['message']);
+
+        // Editing and removing act on the row of the group on screen; the total covers every file.
+        $tab->set('detailRows.5.file_name', 'Extra')->set('detailRows.5.print_type', 'Vinyl')->set('detailRows.5.width', '24')->set('detailRows.5.height', '12')->set('detailRows.4.width', '24');
+        $this->assertSame(['b.png', 2.0, 'manual', 2.0], [$task->fresh()->print_detail_rows[4]['source'], (float) $task->fresh()->print_detail_rows[4]['sq_ft'], $task->fresh()->print_detail_rows[5]['source'], (float) $task->fresh()->print_detail_rows[5]['sq_ft']]);
+        $this->assertSame(29.75, (float) $task->fresh()->print_sq_ft);
+
+        // Reading one file again replaces only its rows; the other file and the manual row stay.
+        $tab->call('ingestOcr', 'a.png', self::ocrLines());
+        $this->assertEqualsCanonicalizing(['a.png', 'a.png', 'a.png', 'a.png', 'b.png', 'manual'], array_column($task->fresh()->print_detail_rows, 'source'));
+
+        // Reopened: the groups come back from the saved rows.
+        $this->assertEqualsCanonicalizing(['a.png', 'b.png', 'Added manually'], array_column($this->groupsOf($this->tab($task->fresh(), false)), 'name'));
+    }
+
+    public function test_clear_all_removes_the_rows_and_the_printing_files_but_keeps_the_links(): void
+    {
+        $task = $this->prepared();
+        $task->update(['wetransfer_links' => ['https://we.tl/t-keep']]);
+        $ids = [$this->upload($task, $this->designer, name: 'a.png')->id, $this->upload($task, $this->designer, name: 'b.png')->id];
+
+        $tab = $this->tab($task)->set('uploadIds', implode(',', $ids))->call('saveAttachments')->assertHasNoErrors()
+            ->call('reportOcrFailure', 'b.png', 'Decode error.')->assertSee('Clear all');
+        $paths = array_column($task->fresh()->printing_attachments, 'path');
+        $this->assertCount(2, $paths);
+
+        $tab->call('clearAll')->assertHasNoErrors()->assertDispatched('ppf-cleared')->assertDontSeeHtml('data-testid="ppf-clear-all"');
+        $this->assertSame([], $this->groupsOf($tab));
+        $this->assertNull($task->fresh()->print_detail_rows);
+        $this->assertNull($task->fresh()->printing_attachments);
+        $this->assertSame(['https://we.tl/t-keep'], $task->fresh()->wetransfer_links);
+        Storage::disk('spaces')->assertMissing($paths);
+    }
+
+    public function test_rows_to_fix_open_their_group_when_the_handover_is_refused(): void
+    {
+        $this->tab($this->addHandoverFiles($this->prepared()))->call('addDetailRow')->call('moveToOperations')
+            ->assertHasErrors('detailRows')->assertDispatched('ppf-open-groups', groups: [substr(md5('manual'), 0, 12)]);
+    }
+
+    /** Boxed lines as the browser sends them: a red band, then captions side by side. */
+    private static function boxedSheet(int $quantity): array
+    {
+        $line = fn ($text, $x0, $x1, $y0, $y1) => ['text' => $text, 'conf' => 90] + compact('x0', 'x1', 'y0', 'y1');
+
+        return [
+            $line('MDF CUTTING', 0, 730, 470, 490), $line('QTY : '.$quantity, 740, 2100, 470, 490),
+            $line('05 - 41.5 X 28 Inch - MDF - MOKESH ELECTRICALS - ORD=042379', 100, 400, 800, 813),
+            $line('07 - 40 X 54 Inch - MDF - SS Ibrahim Electricals - Ramanathapuram - ORD#042385', 420, 700, 800, 813),
+            $line('NONLIT', 0, 730, 1470, 1490), $line('QTY : 1', 740, 2100, 1470, 1490),
+            $line('05 - 96 X 36 Inch - Nonht - MOKESH ELECTRICALS - ORD+042382', 100, 900, 1900, 1960),
+        ];
+    }
+
+    public function test_parser_takes_the_print_type_from_the_band_and_keeps_close_captions_apart(): void
+    {
+        $parser = new \App\Services\Printing\PrintDetailsParser;
+        $rows = $parser->parse(self::boxedSheet(2), 'sheet.png');
+
+        $this->assertSame(['MDF Cutting', 'MDF Cutting', 'Nonlit'], array_column($rows, 'print_type'));
+        $this->assertSame([41.5, 40.0, 96.0], array_column($rows, 'width'));
+        $this->assertSame('07 - 40 X 54 inch - MDF - SS Ibrahim Electricals - Ramanathapuram - ORD#042385', $rows[1]['file_name']);
+        $this->assertStringEndsWith('ORD#042382', $rows[2]['file_name']);
+        $this->assertSame(['MDF Cutting' => 2, 'Nonlit' => 1], $parser->quantities);
+    }
+
+    public function test_a_section_with_fewer_rows_than_its_quantity_is_reported(): void
+    {
+        $groups = $this->groupsOf($this->tab($this->prepared(), false)->call('ingestOcr', 'sheet.png', self::boxedSheet(6)));
+        $this->assertSame('Compare count', $groups[0]['state']);
+        $this->assertStringContainsString('"MDF Cutting" lists 6 on the sheet, but 2 row(s) were read', $groups[0]['message']);
+
+        $this->assertSame('Extracted', $this->groupsOf($this->tab($this->prepared(), false)->call('ingestOcr', 'sheet.png', self::boxedSheet(2)))[0]['state']);
     }
 
     public function test_delivery_date_field_is_gone_for_the_designer(): void

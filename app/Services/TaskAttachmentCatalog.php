@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DesignTask;
 use App\Models\DesignTaskCommentAttachment;
 use App\Models\DesignTaskEodRecord;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -86,6 +87,33 @@ class TaskAttachmentCatalog
         return array_values(array_filter($items, function ($i) use (&$seen) {
             return isset($seen[$i['path']]) ? false : ($seen[$i['path']] = true);
         }));
+    }
+
+    /**
+     * Every file sent with this task's Progress Updates (first and extra files), newest update first.
+     * Prepare Printing File shows them as references; the records and files are only read.
+     *
+     * @return array<int, array{disk:string,path:string,name:string,reference:string,url:string}>
+     */
+    public function progressFiles(DesignTask $task): array
+    {
+        $files = [];
+        $count = [];
+
+        $records = DesignTaskEodRecord::query()->where('design_task_id', $task->id)->orderBy('submitted_at')->orderBy('id')->get();
+        foreach ($records as $record) {
+            $label = $record->update_type === 'rework' ? 'Rework update' : 'Submission'; // numbered as on the Progress Updates tab
+            $count[$label] = ($count[$label] ?? 0) + 1;
+            $reference = $label.' '.$count[$label].($record->submitted_at ? ' · '.$record->submitted_at->format('d M Y · h:i A') : '');
+
+            $own = [];
+            foreach ($record->storedFiles() as $file) {
+                $own[$file['disk'].'|'.$file['path']] ??= $file + ['reference' => $reference, 'url' => Storage::disk($file['disk'])->url($file['path'])];
+            }
+            $files = $own + $files;
+        }
+
+        return array_values($files);
     }
 
     /** @return array{path:string,disk:string,name:string}|null */

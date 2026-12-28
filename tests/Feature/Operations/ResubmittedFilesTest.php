@@ -95,8 +95,9 @@ class ResubmittedFilesTest extends TestCase
         $this->completeHandoverChecklist($task, $this->designer->id);
         $this->save($task, ['one.png', 'two.png', 'three.png']);
         $task->update(['wetransfer_links' => ['https://we.tl/t-fixture']]);
-        $this->tab($task)->call('ingestOcr', 'sheet.png', [['text' => '01 - 96 X 60 inch - Vinyl - Shop', 'conf' => 95]])
-            ->call('moveToOperations')->assertHasNoErrors();
+        $tab = $this->tab($task)->call('ingestOcr', 'sheet.png', [['text' => '01 - 96 X 60 inch - Vinyl - Shop', 'conf' => 95]]);
+        $this->settlePreviews($task);
+        $tab->call('moveToOperations')->assertHasNoErrors();
 
         return $task->fresh();
     }

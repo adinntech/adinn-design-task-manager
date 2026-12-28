@@ -6,6 +6,7 @@ use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
 use App\Services\Operations\IncomingSubmissionService;
+use App\Services\Printing\PreviewMatchService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ use App\Support\Operations\OperationsTaskWriter;
  */
 class OperationsHandoverService
 {
-    public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist) {}
+    public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist, private readonly PreviewMatchService $previews) {}
 
     /**
      * $print holds the Printing Details from the Prepare Printing File tab (print_type, print_material,
@@ -76,6 +77,9 @@ class OperationsHandoverService
             if ($missing !== []) {
                 throw ValidationException::withMessages($missing + ['handover' => 'Add a WeTransfer link and upload a printing file before moving this ticket to Operations.']);
             }
+
+            // Every artwork has its preview in the Progress Updates, or the Designer settled it.
+            $this->previews->assertSettled($locked);
 
             // All six Designer verification stages must be saved as Verified. Re-checked under the row lock.
             if (! $this->checklist->isComplete($locked)) {
@@ -150,6 +154,7 @@ class OperationsHandoverService
             if ($from === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! self::hasNewInhouseFile($locked)) {
                 throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'BD returned this job to correction. Upload the corrected printing file before moving it to BD again.']);
             }
+            $this->previews->assertSettled($locked);
             if (! $this->checklist->isComplete($locked)) {
                 throw ValidationException::withMessages(['handover' => 'Complete all six verification stages before moving this ticket to BD.']);
             }

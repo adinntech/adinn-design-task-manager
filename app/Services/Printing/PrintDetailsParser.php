@@ -15,6 +15,9 @@ class PrintDetailsParser
     /** Below this OCR confidence (0-100) a row is flagged for the Designer to check. */
     public const LOW_CONFIDENCE = 75;
 
+    /** "QTY : n" of each section of the sheet parsed last. @var array<string, int> */
+    public array $quantities = [];
+
     private const MAX_DIMENSION = 100000;
 
     public static function sqFt(float $widthIn, float $heightIn): float
@@ -28,10 +31,11 @@ class PrintDetailsParser
      * without boxes it falls back to line order.
      *
      * @param  array<int, array<string, mixed>>  $lines
-     * @return array<int, array<string, mixed>> rows: sno, file_name, print_type, width, height, sq_ft, section, source, low_confidence, note
+     * @return array<int, array<string, mixed>> rows: sno, file_name, print_type, width, height, sq_ft, section, source, low_confidence, note and, with boxes, box (x0, x1, y0, y1 of the caption's first line)
      */
     public function parse(array $lines, string $source = ''): array
     {
+        $this->quantities = [];
         $segs = [];
         foreach ($this->joinSameLine($lines) as $line) {
             $text = $this->clean((string) ($line['text'] ?? ''));
@@ -79,7 +83,10 @@ class PrintDetailsParser
                 }
                 usort($names, fn ($p, $q) => $p[0] <=> $q[0]);
                 if ($names) {
-                    $sections[] = ['y' => $qy0 - 2.2 * $h, 'name' => $this->title($names[0][1])];
+                    $sections[] = ['y' => $qy0 - 2.2 * $h, 'name' => $name = $this->title($names[0][1])];
+                    if (preg_match('/qty\W*(\d{1,3})\b/i', $g['text'], $q)) {
+                        $this->quantities[$name] = ($this->quantities[$name] ?? 0) + (int) $q[1];
+                    }
                 }
                 $used[$i] = true;
             }
@@ -133,16 +140,17 @@ class PrintDetailsParser
                     $sec = $section;
                 }
 
+                $place = $cap['box'] ? ['box' => $cap['box']] : []; // where the caption stands: its picture is above it
                 $parsed = $this->caption($this->clean($text));
                 if ($parsed) {
-                    $rows[] = $this->row($parsed, $sec, $cap['conf'], $source);
+                    $rows[] = $this->row($parsed, $sec, $cap['conf'], $source) + $place;
                 } else {
                     $rows[] = [
                         'sno' => (string) (preg_match('/^\s*(\d{1,3})\b/', $text, $m) ? $m[1] : ''),
                         'file_name' => $text, 'print_type' => $sec, 'width' => null, 'height' => null, 'sq_ft' => null,
                         'section' => $sec, 'source' => $source, 'low_confidence' => true,
                         'note' => 'Dimensions could not be identified. Enter width and height.',
-                    ];
+                    ] + $place;
                 }
 
                 continue;
@@ -190,7 +198,7 @@ class PrintDetailsParser
             $l = ['text' => trim((string) ($l['text'] ?? '')), 'conf' => $l['conf'] ?? null, 'x0' => (float) $l['x0'], 'x1' => (float) $l['x1'], 'y0' => (float) $l['y0'], 'y1' => (float) $l['y1']];
             $k = array_key_last($out);
 
-            if ($k !== null && ! preg_match('/^\d{1,3}$/', $l['text'])) {
+            if ($k !== null && ! preg_match('/^qty\b/i', $l['text']) && ! preg_match('/^\d{1,3}(?:$|\s*[-–—]\s*\d+(?:\.\d+)?\s*[xX×*])/u', $l['text'])) {
                 $m = $out[$k];
                 $h = max(1.0, min($m['y1'] - $m['y0'], $l['y1'] - $l['y0']));
                 $overlap = min($m['y1'], $l['y1']) - max($m['y0'], $l['y0']);
@@ -228,7 +236,15 @@ class PrintDetailsParser
     {
         $t = trim($t);
 
-        return $t === mb_strtoupper($t) ? mb_convert_case(mb_strtolower($t), MB_CASE_TITLE) : $t;
+        if ($t !== mb_strtoupper($t)) {
+            return $t;
+        }
+
+        // Abbreviations (MDF, PVC, UV, ACP, LED) stay in capitals.
+        return implode(' ', array_map(
+            fn ($w) => preg_match('/^(?:[^AEIOUY]{2,4}|UV|ACP|LED|ACM)$/', $w) ? $w : ($w === 'WITH' ? 'with' : mb_convert_case(mb_strtolower($w), MB_CASE_TITLE)),
+            preg_split('/\s+/', $t) ?: [$t]
+        ));
     }
 
     /** @return array{sno: string, w: string, h: string, desc: string, shop: string}|null */
@@ -244,6 +260,10 @@ class PrintDetailsParser
 
         // The rest is "print description - shop". The shop is the last segment; the description may hold dashes.
         $parts = array_values(array_filter(array_map('trim', preg_split('/\s+[-–—]\s+/u', $m[4]) ?: []), fn ($p) => $p !== ''));
+        // With an order number at the end ("Acrylic - Sri Krishna - Madurai - ORD#042386") only the first part is the print.
+        if (count($parts) > 1 && preg_match('/^ORD\W*\d+/i', end($parts))) {
+            return ['sno' => $m[1], 'w' => $m[2], 'h' => $m[3], 'desc' => array_shift($parts), 'shop' => implode(' - ', $parts)];
+        }
         $shop = count($parts) > 1 ? array_pop($parts) : '';
 
         return ['sno' => $m[1], 'w' => $m[2], 'h' => $m[3], 'desc' => implode(' - ', $parts), 'shop' => $shop];
@@ -258,7 +278,12 @@ class PrintDetailsParser
         // "Vinyl" + "Eco Solvent w Matt Lamination" => "Vinyl - Eco Solvent w Matt Lamination"; a description that
         // already contains the heading ("UV Backlit Fabric") is used as it is.
         $type = $c['desc'];
-        if ($section !== '' && $type !== '' && ! $this->sameAs($type, $section)) {
+        // The heading says more than the description ("Acrylic Cutting" / "Acrylic"): the heading is the type.
+        // A letter or two misread in the small caption ("Nonht" / "Nonlit") is settled by the heading as well.
+        if ($section !== '' && $type !== '' && (str_starts_with(mb_strtolower($section), mb_strtolower($type))
+            || levenshtein(mb_strtolower($type), mb_strtolower($section)) <= intdiv(strlen($section), 3))) {
+            $type = $section;
+        } elseif ($section !== '' && $type !== '' && ! $this->sameAs($type, $section)) {
             $type = $section.' - '.$type;
         } elseif ($type === '') {
             $type = $section;
@@ -301,6 +326,8 @@ class PrintDetailsParser
     {
         $text = preg_replace('/[\x{00A0}\x{2009}\t]+/u', ' ', $text) ?? $text;
         $text = preg_replace('/\s{2,}/', ' ', $text) ?? $text;
+
+        $text = preg_replace('/\bORD\s*[#=+:*]+\s*(?=\d)/i', 'ORD#', $text) ?? $text; // the small "#" is often misread
 
         return trim($text, " \t\n\r|_•·");
     }

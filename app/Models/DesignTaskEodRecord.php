@@ -64,6 +64,22 @@ class DesignTaskEodRecord extends Model
         return $links;
     }
 
+    /** The same files where they are stored, for reading them on the server. */
+    public function storedFiles(): array
+    {
+        $first = ['disk' => $this->attachment_disk, 'path' => $this->attachment_path, 'name' => $this->attachment_original_name];
+
+        return collect([$first, ...(array) $this->extra_attachments])
+            ->filter(fn ($file) => is_array($file) && ! empty($file['path']))
+            ->map(fn (array $file) => [
+                'disk' => ($file['disk'] ?? null) ?: 'spaces',
+                'path' => $file['path'],
+                'name' => ($file['name'] ?? null) ?: basename($file['path']),
+            ])
+            ->values()
+            ->all();
+    }
+
     public function getAttachmentUrlAttribute(): ?string
     {
         if (! $this->attachment_path) {

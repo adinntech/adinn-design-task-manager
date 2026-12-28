@@ -13,8 +13,11 @@ use App\Services\Operations\IncomingSubmissionService;
 use App\Services\Operations\OperationsActivityLogger;
 use App\Services\Operations\OperationsReworkService;
 use App\Services\OperationsHandoverService;
+use App\Services\Printing\PreviewMatchService;
 use App\Services\Printing\PrintDetailsParser;
+use App\Services\PrintingFilePreviewService;
 use App\Services\PrintingFileUploadPolicy;
+use App\Services\TaskAttachmentCatalog;
 use App\Support\Designer\HandoverChecklist;
 use Closure;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Throwable;
 
@@ -67,11 +71,25 @@ class PreparePrintingFile extends Component
 
     public bool $ocrFailed = false;
 
+    /**
+     * Extraction result of each image read since the page was opened, shown in that file's group of the
+     * Print Details table. Not saved: the rows themselves carry their file in "source".
+     *
+     * @var array<int, array{file: string, status: string, message: string}> status: reading, done, short (rows missing), failed
+     */
+    #[Locked]
+    public array $ocrFiles = [];
+
     /** Comma-separated ids of finished FileUploads, set by public/js/multi-file-upload.js. */
     public ?string $uploadIds = null;
 
     /** Optional note to Operations when resubmitting after corrections. */
     public string $resubmitNote = '';
+
+    /** Artworks ticked under Preview check, and why they go on without a matching preview. */
+    public array $previewSelected = [];
+
+    public string $previewReason = '';
 
     // Six-stage verification before the first handover (Designer only; separate from the Operations review).
     public bool $verifying = false;
@@ -330,6 +348,7 @@ class PreparePrintingFile extends Component
         if ($removed) {
             try {
                 Storage::disk($removed['disk'] ?? 'spaces')->delete($removed['path']);
+                app(PrintingFilePreviewService::class)->forget($removed);
             } catch (Throwable $e) {
                 report($e);
             }
@@ -351,6 +370,7 @@ class PreparePrintingFile extends Component
         if ($this->task->fresh()->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! \App\Services\OperationsHandoverService::hasNewInhouseFile($this->task->fresh())) {
             throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'BD returned this job to correction. Upload the corrected printing file before moving it to BD again.']);
         }
+        app(PreviewMatchService::class)->assertSettled($this->task->fresh());
 
         $states = $checklist->states($this->task);
         // All verified already: open the last stage, where Confirm & Move to Operations is.
@@ -470,6 +490,8 @@ class PreparePrintingFile extends Component
         }
 
         if ($this->detailRows !== [] && ($bad = self::incompleteRows($this->detailRows))) {
+            // A row to fix may stand in a collapsed file group.
+            $this->openGroups(array_map(fn ($i) => (string) ($this->detailRows[$i]['source'] ?? ''), $bad));
             $errors['detailRows'] = ['Fix '.count($bad).' row(s) in the Print Details table (marked in red): enter the dimensions, File Name and Print Type.'];
         }
 
@@ -587,26 +609,49 @@ class PreparePrintingFile extends Component
 
     // ---- Print Details table (OCR) -------------------------------------------------------------
 
+    /** Called by the browser when images are queued for OCR: each one gets its group at once. */
+    public function beginOcr(array $fileNames): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+
+        foreach (array_slice(array_filter($fileNames, 'is_string'), 0, PrintingFileUploadPolicy::MAX_FILES) as $name) {
+            $this->markFile(self::sourceName($name), 'reading', 'Waiting to be read.');
+        }
+    }
+
     /**
      * Called by the browser after OCR of one uploaded image: the recognised lines (text + confidence).
      * Parsing and every square-foot figure are computed here, not trusted from the OCR.
      *
      * @param  array<int, array{text?: string, conf?: float|int|null}>  $lines
+     * @param  array{0?: float|int, 1?: float|int}  $sheet  width and height the boxes of the lines are measured in
      */
-    public function ingestOcr(string $fileName, array $lines): void
+    public function ingestOcr(string $fileName, array $lines, array $sheet = []): void
     {
         $this->guard();
         $this->guardNotCorrection();
 
         $this->ocrFailed = false;
-        $fileName = Str::limit(basename($fileName), 150, '');
+        $fileName = self::sourceName($fileName);
         $lines = array_slice(array_map(fn ($l) => ['text' => Str::limit((string) ($l['text'] ?? ''), 300, ''), 'conf' => isset($l['conf']) ? (float) $l['conf'] : null] + array_map('floatval', array_intersect_key($l, array_flip(['x0', 'x1', 'y0', 'y1']))), array_filter($lines, 'is_array')), 0, 600);
 
-        $found = app(PrintDetailsParser::class)->parse($lines, $fileName);
+        $parser = app(PrintDetailsParser::class);
+        $found = $parser->parse($lines, $fileName);
+
+        // Where each caption stands, as a part of the sheet: the Preview check cuts out the picture above it.
+        [$width, $height] = [(float) ($sheet[0] ?? 0), (float) ($sheet[1] ?? 0)];
+        foreach ($found as $i => $row) {
+            if (isset($row['box'])) {
+                $found[$i]['box'] = $width > 0 && $height > 0 ? [$row['box'][0] / $width, $row['box'][1] / $width, $row['box'][2] / $height, $row['box'][3] / $height] : null;
+            }
+        }
 
         if ($found === []) {
             $this->ocrFailed = true;
             $this->ocrMessage = '"'.$fileName.'": no artwork captions were found (expected lines like "01 - 38 X 12 inch - UV Backlit Fabric - Shop"). If this is a Print Details sheet, try a sharper, higher-resolution image or add the rows manually.';
+            $this->markFile($fileName, 'failed', $this->ocrMessage);
+            $this->openGroups([$fileName]);
 
             return;
         }
@@ -616,14 +661,111 @@ class PreparePrintingFile extends Component
         $this->detailRows = self::normalizeRows(array_merge($kept, $found));
         $flagged = count(array_filter($found, fn ($r) => $r['low_confidence']));
         $this->ocrMessage = count($found).' artwork row(s) extracted from "'.$fileName.'".'.($flagged ? ' '.$flagged.' need checking (highlighted).' : '');
+
+        // The sheet states a quantity per section: say so when the rows read do not add up to it.
+        $read = array_count_values(array_column($found, 'section'));
+        $short = array_filter($parser->quantities, fn ($qty, $name) => $qty !== ($read[$name] ?? 0), ARRAY_FILTER_USE_BOTH);
+        foreach ($short as $name => $qty) {
+            $this->ocrMessage .= ' "'.$name.'" lists '.$qty.' on the sheet, but '.($read[$name] ?? 0).' row(s) were read: please compare.';
+        }
+
         $this->persistRows();
+        $this->markFile($fileName, $short === [] ? 'done' : 'short', $this->ocrMessage);
+        $this->openGroups([$fileName]);
     }
 
     public function reportOcrFailure(string $fileName, string $reason): void
     {
         $this->guard();
         $this->ocrFailed = true;
-        $this->ocrMessage = 'Could not read "'.Str::limit(basename($fileName), 150, '').'": '.Str::limit($reason, 200, '').' You can add the rows manually.';
+        $fileName = self::sourceName($fileName);
+        $this->ocrMessage = 'Could not read "'.$fileName.'": '.Str::limit($reason, 200, '').' You can add the rows manually.';
+        $this->markFile($fileName, 'failed', $this->ocrMessage);
+        $this->openGroups([$fileName]);
+    }
+
+    private static function sourceName(string $fileName): string
+    {
+        return trim(Str::limit(basename($fileName), 150, ''));
+    }
+
+    private function markFile(string $file, string $status, string $message): void
+    {
+        $entry = ['file' => $file, 'status' => $status, 'message' => $message];
+
+        foreach ($this->ocrFiles as $i => $known) {
+            if ($known['file'] === $file) {
+                $this->ocrFiles[$i] = $entry;
+
+                return;
+            }
+        }
+        $this->ocrFiles[] = $entry;
+    }
+
+    /** Expands the groups of these sources in the browser. @param array<int, string> $sources */
+    private function openGroups(array $sources): void
+    {
+        $this->dispatch('ppf-open-groups', groups: array_values(array_unique(array_map(self::groupKey(...), $sources))));
+    }
+
+    private static function groupKey(string $source): string
+    {
+        return substr(md5($source), 0, 12);
+    }
+
+    /**
+     * The Print Details table by source image: files in table order, then files without rows (being read or
+     * failed), then the rows added by hand. Rows keep their index in $detailRows, which editing and removing use.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function fileGroups(): array
+    {
+        $rows = [];
+        foreach ($this->detailRows as $i => $row) {
+            $rows[' '.($row['source'] ?? '')][$i] = $row; // the space keeps a numeric name a string key
+        }
+
+        $states = [];
+        foreach ($this->ocrFiles as $f) {
+            $states[' '.$f['file']] = $f;
+            $rows[' '.$f['file']] ??= [];
+        }
+
+        if (isset($rows[' manual'])) {
+            $manual = $rows[' manual'];
+            unset($rows[' manual']);
+            $rows[' manual'] = $manual;
+        }
+
+        // The saved file a group was read from (the latest one of that name).
+        $saved = [];
+        foreach ($this->task->printing_attachments ?? [] as $f) {
+            if (empty($f['removed_at'])) {
+                $saved[' '.self::sourceName((string) $f['name'])] = PrintingFilePreviewService::keyFor($f);
+            }
+        }
+
+        $groups = [];
+        foreach ($rows as $key => $items) {
+            $source = substr($key, 1);
+            $isFile = ! in_array($source, ['', 'manual'], true);
+            $groups[] = [
+                'key' => self::groupKey($source),
+                'label' => $isFile ? $source : ($source === 'manual' ? 'Added manually' : 'Other rows'),
+                'is_file' => $isFile,
+                'preview' => $isFile ? ($saved[$key] ?? null) : null,
+                'status' => $states[$key]['status'] ?? 'done',
+                'message' => $states[$key]['message'] ?? '',
+                'rows' => $items,
+                'sq_ft' => self::grandTotal($items),
+                'bad' => count(self::incompleteRows($items)),
+                'low' => count(array_filter($items, fn ($r) => (bool) ($r['low_confidence'] ?? false))),
+            ];
+        }
+
+        return $groups;
     }
 
     public function updatedDetailRows($value = null, $key = null): void
@@ -649,6 +791,7 @@ class PreparePrintingFile extends Component
         $this->detailRows[] = ['sno' => '', 'file_name' => '', 'print_type' => '', 'width' => null, 'height' => null, 'sq_ft' => null, 'section' => '', 'source' => 'manual', 'low_confidence' => true, 'note' => ''];
         $this->detailRows = self::normalizeRows($this->detailRows);
         $this->persistRows();
+        $this->openGroups(['manual']);
     }
 
     public function removeDetailRow(int $index): void
@@ -668,7 +811,31 @@ class PreparePrintingFile extends Component
 
         $this->detailRows = [];
         $this->ocrMessage = '';
+        $this->ocrFiles = array_values(array_filter($this->ocrFiles, fn ($f) => $f['status'] === 'reading')); // still being read
         $this->persistRows();
+    }
+
+    /**
+     * "Clear all": the table, every image's extraction status and the printing files themselves. Files go through
+     * removeAttachment(), so a file BD already received is still only marked removed. Links are not touched.
+     */
+    public function clearAll(): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        $this->resetErrorBag();
+
+        $this->clearDetailRows();
+        $this->ocrFiles = [];
+        $this->ocrFailed = false;
+
+        foreach (array_reverse(array_keys(array_values($this->task->fresh()->printing_attachments ?? []))) as $index) {
+            $this->removeAttachment($index);
+        }
+
+        $this->uploadIds = null;
+        $this->dispatch('ppf-cleared');
+        $this->dispatch('printing-files-saved'); // empties the picker's list
     }
 
     private function persistRows(): void
@@ -717,10 +884,85 @@ class PreparePrintingFile extends Component
                 'source' => Str::limit(trim((string) ($r['source'] ?? '')), 150, ''),
                 'low_confidence' => ! $complete || (bool) ($r['low_confidence'] ?? false),
                 'note' => ! $complete ? 'Enter the File Name, Print Type, width and height.' : (string) (($r['low_confidence'] ?? false) ? ($r['note'] ?? '') : ''),
-            ];
+            ] + (($box = self::box($r['box'] ?? null)) ? ['box' => $box] : []);
         }
 
         return $out;
+    }
+
+    /** A caption's place on its sheet (x0, x1, y0, y1 from 0 to 1); null when it is not a proper box. @return array<int, float>|null */
+    private static function box(mixed $box): ?array
+    {
+        if (! is_array($box) || count($box) !== 4 || array_filter($box, fn ($n) => ! is_numeric($n) || $n < 0 || $n > 1) !== []) {
+            return null;
+        }
+        $box = array_map(fn ($n) => round((float) $n, 5), array_values($box));
+
+        return $box[1] > $box[0] && $box[3] > $box[2] ? $box : null;
+    }
+
+    // ---- Preview check (printing files against Progress Update previews) ------------------------
+
+    /** The previews offered in the comparison dialog. @return list<array{key: string, name: string, reference: string}> */
+    #[Renderless]
+    public function previewCandidates(PreviewMatchService $matches): array
+    {
+        $this->guard();
+
+        return array_values(array_map(fn ($c) => ['key' => $c['key'], 'name' => $c['name'], 'reference' => $c['reference']], $matches->candidates($this->task)['list']));
+    }
+
+    public function confirmPreview(string $item, string $candidate, PreviewMatchService $matches): void
+    {
+        $this->guardPreviews();
+        $done = $matches->confirm($this->task, Auth::user(), $item, $candidate);
+        $this->history($this->task, 'preview_check_confirmed', Str::limit('Preview check: "'.$done['label'].'" ('.$done['file_name'].') confirmed as the same artwork as '.$done['confirmed_with'].'.', 990));
+        $this->previewSelected = array_values(array_diff($this->previewSelected, [$item]));
+    }
+
+    public function selectOpenPreviews(PreviewMatchService $matches): void
+    {
+        $this->guardPreviews();
+        $this->previewSelected = array_values(array_column(array_filter($matches->report($this->task)['items'], fn ($i) => ! $i['resolved'] && $i['status'] !== 'pending'), 'key'));
+    }
+
+    public function acknowledgePreviews(PreviewMatchService $matches): void
+    {
+        $this->guardPreviews();
+        $done = $matches->acknowledge($this->task, Auth::user(), array_filter($this->previewSelected, 'is_string'), $this->previewReason);
+        $this->history($this->task, 'preview_check_acknowledged', Str::limit('Preview check: no matching preview acknowledged ('.trim($this->previewReason).') for '.count($done).' artwork(s): '.implode('; ', array_column($done, 'label')), 990));
+        $this->reset(['previewSelected', 'previewReason']);
+    }
+
+    public function undoPreviewDecision(string $item, PreviewMatchService $matches): void
+    {
+        $this->guardPreviews();
+        $matches->undo($this->task, $item);
+    }
+
+    public function recheckPreviews(PreviewMatchService $matches): void
+    {
+        $this->guardPreviews();
+        $matches->restart($this->task);
+    }
+
+    private function guardPreviews(): void
+    {
+        $this->guard();
+        $this->guardNotCorrection();
+        $this->resetErrorBag();
+        $this->task->refresh();
+    }
+
+    /** The state of the Preview check, with the address of each artwork's picture. */
+    private function previewCheck(): array
+    {
+        $report = app(PreviewMatchService::class)->report($this->task);
+        foreach ($report['items'] as $i => $item) {
+            $report['items'][$i]['picture'] = $item['why'] === null && $item['status'] !== 'pending' ? route('tasks.preview-check.artwork', [$this->task, $item['key']]) : null;
+        }
+
+        return $report;
     }
 
     /** Rows that cannot be submitted: missing dimensions, name or type. @return array<int, int> */
@@ -820,6 +1062,10 @@ class PreparePrintingFile extends Component
             'files' => array_values($this->task->printing_attachments ?? []),
             'teams' => DesignTask::OPERATIONS_TEAMS,
             'grandTotal' => self::grandTotal($this->detailRows),
+            'rowGroups' => self::editable($this->task) ? $this->fileGroups() : [],
+            'previewCheck' => self::editable($this->task) && ! $this->task->awaitsOperationsRework() ? $this->previewCheck() : null,
+            'previewUrl' => fn (string $key, string $size) => route('tasks.printing-attachments.preview.picture', [$this->task, ...explode('-', $key), $size]),
+            'progressFiles' => self::editable($this->task) ? app(TaskAttachmentCatalog::class)->progressFiles($this->task) : [],
             'badRows' => self::incompleteRows($this->detailRows),
             'sectionTotals' => collect($this->detailRows)->groupBy(fn ($r) => $r['section'] !== '' ? $r['section'] : '—')->map(fn ($g) => ['count' => $g->count(), 'sq_ft' => round($g->sum(fn ($r) => (float) $r['sq_ft']), 2)]),
             'correctionMode' => $this->task->awaitsOperationsRework(),

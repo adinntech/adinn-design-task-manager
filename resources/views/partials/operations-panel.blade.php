@@ -1,5 +1,7 @@
-{{-- Operations handover info + WeTransfer artwork links. Expects $task; optional $canEditLinks (bool). --}}
+{{-- Operations handover info, the Designer's submission and the WeTransfer artwork links. Expects $task; optional $canEditLinks (bool). --}}
 @php($links = $task->wetransfer_links ?? [])
+{{-- A completed task is a record: nothing on this tab can be edited, whoever opens it. --}}
+@php($canEditLinks = ($canEditLinks ?? false) && $task->status !== 'completed')
 <div class="panel" style="margin-bottom:14px">
     <div class="panel-header">
         <div class="panel-title">Operations</div>
@@ -13,10 +15,7 @@
                 Handed over to Operations {{ optional($task->operations_handed_over_at)->format('d M Y, h:i A') }}@if($task->operationsHandedOverBy) by {{ $task->operationsHandedOverBy->name }}@endif.
                 The design work is completed; the Operations workflow continues separately.
             </p>
-            @if($task->operations_team_label)
-                <div class="label">Operations Team</div>
-                <div style="font-size:12px;font-weight:800;margin-bottom:12px">{{ $task->operations_team_label }}</div>
-            @endif
+            @include('partials.operations-submission', ['task' => $task])
         @else
             <p style="font-size:11px;color:#667085;margin:0 0 12px">This task has not been moved to Operations yet.</p>
         @endif
@@ -25,7 +24,7 @@
         @forelse($links as $i => $url)
             <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
                 <a class="file-link" href="{{ $url }}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">{{ $url }}</a>
-                @if($canEditLinks ?? false)
+                @if($canEditLinks)
                     <form method="POST" action="{{ route('tasks.wetransfer-links.destroy', [$task, $i]) }}" onsubmit="return confirm('Remove this link?')">
                         @csrf @method('DELETE')
                         <button class="btn btn-danger" style="padding:4px 8px;font-size:10px">Remove</button>
@@ -47,7 +46,7 @@
             @endforeach
         @endif
 
-        @if($canEditLinks ?? false)
+        @if($canEditLinks)
             <form method="POST" action="{{ route('tasks.wetransfer-links.store', $task) }}" style="display:flex;gap:8px;margin-top:8px">
                 @csrf
                 <input class="premium-input" name="link" placeholder="https://we.tl/…" value="{{ old('link') }}" required>
