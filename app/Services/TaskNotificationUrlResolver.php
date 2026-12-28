@@ -66,7 +66,7 @@ class TaskNotificationUrlResolver
      */
     public static function forEvent(User $user, int $taskId, string $key): ?string
     {
-        return self::forTask($user, $taskId, self::tabFor($user, DesignTask::query()->find($taskId, ['id', 'status']), $key));
+        return self::forTask($user, $taskId, self::tabFor($user, DesignTask::query()->find($taskId, ['id', 'status', 'operations_status']), $key));
     }
 
     /** Maps a stored database notification to the tab that shows what it is about. */
@@ -113,8 +113,10 @@ class TaskNotificationUrlResolver
             $category === 'rating' => 'rating',
             $category === 'task_edit' => 'edited',
             $category === 'status' && ($data['to_status'] ?? null) === 'waiting_confirmation' => 'review',
-            $category === 'status' && in_array($data['to_status'] ?? null, ['moved_to_operations', 'operations_correction_requested'], true) => 'operations',
+            $category === 'status' && in_array($data['to_status'] ?? null, ['operations_correction_requested', 'operation_rework_returned'], true) => 'operation_rework_open',
+            $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_operations' => 'operations',
             $category === 'status' && ($data['to_status'] ?? null) === 'moved_to_prepare_printing_file' => 'printing',
+            $category === 'status' && ($data['to_status'] ?? null) === 'operation_rework_submitted' => 'operation_rework',
             isset(self::REQUEST_TABS[$category]) => $category,
             default => null,
         };
@@ -136,6 +138,13 @@ class TaskNotificationUrlResolver
                 $user->role === 'designer' => 'operations',
                 default => null,
             },
+            // The Designer answers an open Operation Rework on Progress Updates.
+            'operation_rework_open' => match (true) {
+                $user->role === 'designer' => $task?->awaitsOperationsRework() ? 'eod' : 'operations',
+                $user->role === 'admin' => 'operations',
+                default => null,
+            },
+            'operation_rework' => $user->role === 'bd' ? 'operation-rework' : null,
             'printing' => match (true) {
                 $status !== DesignTask::STATUS_PREPARE_PRINTING_FILE => null,
                 $user->role === 'designer' => 'printing-file',

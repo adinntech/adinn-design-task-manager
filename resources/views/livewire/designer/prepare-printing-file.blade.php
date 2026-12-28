@@ -157,7 +157,7 @@
         .ppf-footer-note .ppf-error{margin-top:0}
         .ppf-newfile-hint{font-size:12px;font-weight:600;color:#B42318}
         @media(min-width:1200px){
-            .ppf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:'links files' 'team files' 'print print';align-items:start}
+            .ppf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto;grid-template-areas:'links files' 'team files' 'print print';align-items:start}
             .ppf-printcard{grid-area:print}
             .ppf-links{grid-area:links}
             .ppf-files{grid-area:files}
@@ -182,11 +182,6 @@
         .ppf-corr-stage h4{margin:0 0 6px;font-size:11px;font-weight:900;color:#344054}
         .ppf-corr-item{border:1px solid #f2f4f7;border-left:3px solid #e30613;border-radius:9px;padding:9px 11px;margin-top:6px;font-size:11px;color:#344054;line-height:1.5}
         .ppf-corr-item b{color:#101828}
-        .ppf-flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:12px 14px;border:1.5px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#78350f}
-        .ppf-flex span{font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:#b45309}
-        .ppf-flex b{font-size:15px;font-weight:900;color:#78350f}
-        .ppf-flex small{flex-basis:100%;font-size:11px;color:#92400e}
-        .ppf-flex.is-late{border-color:#dc2626;background:#fef2f2}.ppf-flex.is-late span,.ppf-flex.is-late b,.ppf-flex.is-late small{color:#b91c1c}
         .ppf-corr-code{display:inline-block;margin-right:6px;padding:2px 7px;border-radius:999px;background:#fff1f2;color:#b42318;font-size:9px;font-weight:900}
         .ppf-ver{flex:0 0 auto;padding:3px 8px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:9px;font-weight:900}
         .ppf-group{margin:16px 0 0;font-size:12px;font-weight:800;color:#101828}
@@ -194,7 +189,6 @@
         .ppf-row.is-removed .ppf-main{color:#98a2b3}
         .ppf-row.is-removed .ppf-file-meta b,.ppf-row[data-ppf-group=previous] .ppf-file-meta b{color:#667085}
         .ppf-ver.is-new{background:#ecfdf3;color:#067647}
-        @media(min-width:1200px){.ppf-grid.is-correction{grid-template-areas:'links files' 'note files'}.ppf-notecard{grid-area:note}}
         @media(prefers-reduced-motion:reduce){.ppf *{transition:none!important}}
         /* Six-stage Designer verification (stepper dialog) */
         .ppf-vback{position:fixed;inset:0;z-index:300;background:rgba(23,23,23,.5);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -250,51 +244,6 @@
         }
     </style>
 
-    @if($correctionMode)
-        <section class="ppf-corr" aria-labelledby="ppfCorrTitle" data-testid="ppf-corrections">
-            <div class="ppf-head">
-                <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></span>
-                <div class="ppf-head-text">
-                    <h3 class="ppf-title" id="ppfCorrTitle">Operations Correction Request</h3>
-                    <div class="ppf-sub">Fix every remark below, upload the revised creative as Version {{ $uploadVersion }} and resubmit. The Print Job ID {{ $task->task_id }} stays the same.</div>
-                </div>
-            </div>
-            <div class="ppf-body">
-                {{-- Set by the Operational Team when it returned the job for correction. --}}
-                @if($reworkDeadline)
-                    <div class="ppf-flex {{ $reworkDeadline->isPast() ? 'is-late' : '' }}" role="note" data-testid="ppf-rework-deadline">
-                        <span>Rework Deadline &middot; set by Operations</span>
-                        <b>{{ $reworkDeadline->format('d M Y, g:i A') }}</b>
-                        <small>{{ $reworkDeadline->isPast() ? 'This deadline has passed. Resubmit the corrected files as soon as possible.' : 'Resubmit the corrected files before this time.' }}</small>
-                    </div>
-                @endif
-                @if($task->printing_method === 'in_house' && $task->flex_ready_deadline_at)
-                    <div class="ppf-flex" role="note" data-testid="ppf-flex-deadline">
-                        <span>Flex Ready Deadline &middot; set by Operations</span>
-                        <b>{{ $task->flex_ready_deadline_at->format('d M Y, g:i A') }}</b>
-                        <small>In-house printing. The corrected file must be resubmitted in time for the print to be ready by then.</small>
-                    </div>
-                @elseif($task->printing_method === 'outsource')
-                    <div class="ppf-flex" role="note" data-testid="ppf-flex-deadline"><span>Production Method &middot; set by Operations</span><b>Outsource</b></div>
-                @endif
-                @forelse($openRemarks->groupBy('stage_key') as $stageKey => $stageRemarks)
-                    <div class="ppf-corr-stage">
-                        <h4>{{ \App\Support\Operations\ReviewChecklist::stageLabel($stageKey) }}</h4>
-                        @foreach($stageRemarks as $remark)
-                            <div class="ppf-corr-item">
-                                <span class="ppf-corr-code">{{ $remark->remark_code }}</span><b>{{ $remark->item_label }}</b><br>
-                                <b>Issue:</b> {{ $remark->issue }}<br>
-                                <b>Correction:</b> {{ $remark->instruction }}
-                            </div>
-                        @endforeach
-                    </div>
-                @empty
-                    <div class="ppf-empty">No open remarks.</div>
-                @endforelse
-            </div>
-        </section>
-    @endif
-
     {{-- In-house: BD returned the printing files. The remarks to fix, as in an Operations correction. --}}
     @if($inhouseRemarks->isNotEmpty())
         <section class="ppf-card ppf-corr" aria-labelledby="ppfBdRemarksTitle" data-testid="ppf-bd-remarks">
@@ -312,13 +261,13 @@
         </section>
     @endif
 
-    <div class="ppf-grid {{ $correctionMode ? 'is-correction' : '' }}">
+    <div class="ppf-grid">
     <section class="ppf-card ppf-links" aria-labelledby="ppfLinksTitle">
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
             <div class="ppf-head-text">
-                <h3 class="ppf-title" id="ppfLinksTitle">WeTransfer Link(s) @unless($correctionMode) <span style="color:#b4232f" aria-hidden="true">*</span>@endunless</h3>
-                <div class="ppf-sub">{{ $correctionMode ? 'Earlier links are kept. Add a revised link if the corrected files are on WeTransfer.' : ($inhouseJob ? 'Add the download links BD will check.' : 'Add the download links Operations will need.').' At least one link is required. Links are saved as you add them.' }}</div>
+                <h3 class="ppf-title" id="ppfLinksTitle">WeTransfer Link(s) <span style="color:#b4232f" aria-hidden="true">*</span></h3>
+                <div class="ppf-sub">{{ ($inhouseJob ? 'Add the download links BD will check.' : 'Add the download links Operations will need.').' At least one link is required. Links are saved as you add them.' }}</div>
             </div>
             <span class="ppf-count {{ $links !== [] ? 'is-ok' : '' }}" role="status">{{ count($links) }} saved</span>
         </div>
@@ -338,10 +287,8 @@
                         <button type="button" class="btn btn-secondary ppf-btn" wire:click="cancelEdit">Cancel</button>
                     @else
                         <a class="ppf-main" href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $url }}</a>
-                        @unless($correctionMode)
                         <button type="button" class="btn btn-secondary ppf-btn" wire:click="editLink({{ $i }})">Edit</button>
                         <button type="button" class="btn btn-danger ppf-btn" wire:click="removeLink({{ $i }})" wire:confirm="Remove this link?" wire:loading.attr="disabled">Remove</button>
-                        @endunless
                     @endif
                 </div>
             @endforeach
@@ -354,8 +301,8 @@
         <div class="ppf-head">
             <span class="ppf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8L15 6.1"/></svg></span>
             <div class="ppf-head-text">
-                <h3 class="ppf-title" id="ppfFilesTitle">Attachments @unless($correctionMode) <span style="color:#b4232f" aria-hidden="true">*</span>@endunless</h3>
-                <div class="ppf-sub">{{ $correctionMode ? 'Remove the wrong files and upload the corrected ones (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files for '.($inhouseJob ? 'BD' : 'Operations').' (PNG / JPG / JPEG). At least one file is required.' }}</div>
+                <h3 class="ppf-title" id="ppfFilesTitle">Attachments <span style="color:#b4232f" aria-hidden="true">*</span></h3>
+                <div class="ppf-sub">{{ $reworkJob ? 'Upload the corrected printing files (Version '.$uploadVersion.'). Earlier files are kept as history.' : 'Printing files for '.($inhouseJob ? 'BD' : 'Operations').' (PNG / JPG / JPEG). At least one file is required.' }}</div>
             </div>
             <span class="ppf-count {{ $files !== [] ? 'is-ok' : '' }}" role="status">{{ count($files) }} saved</span>
         </div>
@@ -389,28 +336,29 @@
             @php
                 // Correction: the new files first, then everything Operations already received (history).
                 $versionOf = fn ($f) => \App\Services\Operations\OperationsReworkService::fileVersion($f);
-                $fileGroups = $correctionMode
+                $fileGroups = $reworkJob
                     ? ['new' => array_filter($files, fn ($f) => $versionOf($f) === $uploadVersion), 'previous' => array_filter($files, fn ($f) => $versionOf($f) !== $uploadVersion)]
                     : ['all' => $inhouseJob ? array_filter($files, fn ($f) => empty($f['removed_at'])) : $files];
             @endphp
             @foreach($fileGroups as $groupKey => $groupFiles)
                 @if($groupKey !== 'all' && ($groupFiles !== [] || $groupKey === 'new'))
-                    <h4 class="ppf-group">{{ $groupKey === 'new' ? 'Corrected files for this resubmission' : 'Previous submission files' }}</h4>
-                    <p class="ppf-group-sub">{{ $groupKey === 'new' ? 'Only these files become the active files when you resubmit.' : 'Kept as history. They are replaced by your corrected files when you resubmit.' }}</p>
+                    <h4 class="ppf-group">{{ $groupKey === 'new' ? 'Corrected files for this rework' : 'Previous submission files' }}</h4>
+                    <p class="ppf-group-sub">{{ $groupKey === 'new' ? 'Only these files become the active files at Operations.' : 'Kept as history. Your corrected files replace them.' }}</p>
                 @endif
                 @if($groupKey === 'new' && $groupFiles === [])<div class="ppf-empty">No corrected file saved yet.</div>@endif
             @foreach($groupFiles as $i => $file)
-                @php $fileVersion = $versionOf($file); $isRemoved = $groupKey === 'previous' && ! empty($file['removed_at']); @endphp
+                @php $fileVersion = $versionOf($file); $isRemoved = $groupKey !== 'all' && ! empty($file['removed_at']); @endphp
                 <div class="ppf-row {{ $isRemoved ? 'is-removed' : '' }}" wire:key="ppf-file-{{ $i }}-{{ md5($file['path']) }}" data-ppf-group="{{ $groupKey }}">
                     <span class="ppf-badge">{{ strtoupper(pathinfo($file['name'], PATHINFO_EXTENSION) ?: 'FILE') }}</span>
                     <span class="ppf-main">
                         {{ $file['name'] }}
                         <span class="ppf-file-meta">@if(! empty($file['size'])){{ \App\Services\Operations\SubmissionOverview::size((int) $file['size']) }} · @endif<b>{{ $isRemoved ? 'Removed from active submission' : ($groupKey === 'previous' ? 'Submitted earlier' : '✓ Saved') }}</b></span>
                     </span>
-                    @if($correctionMode || $fileVersion > 1)<span class="ppf-ver {{ $fileVersion === $uploadVersion ? 'is-new' : '' }}">V{{ $fileVersion }}</span>@endif
+                    @if($fileVersion > 1)<span class="ppf-ver {{ $fileVersion === $uploadVersion ? 'is-new' : '' }}">V{{ $fileVersion }}</span>@endif
                     <button type="button" class="btn btn-secondary ppf-btn" data-ppf-preview="{{ \App\Services\PrintingFilePreviewService::keyFor($file) }}" data-name="{{ $file['name'] }}" aria-label="Preview {{ $file['name'] }}" data-testid="ppf-file-preview">Preview</button>
                     <a class="btn btn-secondary ppf-btn" href="{{ route('tasks.printing-attachments.download', [$task, $i]) }}">Download</a>
-                    @if($groupKey !== 'previous')
+                    @if($isRemoved)
+                    @elseif($groupKey !== 'previous')
                     <button type="button" class="btn btn-danger ppf-btn" wire:click="removeAttachment({{ $i }})" wire:confirm="Remove this file?" wire:loading.attr="disabled">Remove</button>
                     @elseif($fileVersion === $submittedVersion && ! $isRemoved)
                     <button type="button" class="btn btn-danger ppf-btn" wire:click="removeAttachment({{ $i }})" wire:confirm="Remove this file from the active submission? It stays in the history." wire:loading.attr="disabled">Remove</button>
@@ -422,20 +370,6 @@
         </div>
     </section>
 
-    @if($correctionMode)
-    <section class="ppf-card ppf-notecard" aria-labelledby="ppfNoteTitle">
-        <div class="ppf-head">
-            <div class="ppf-head-text">
-                <h3 class="ppf-title" id="ppfNoteTitle">Note to Operations <span style="font-weight:600;color:#667085">(optional)</span></h3>
-                <div class="ppf-sub">What you changed. Printing Details and the Operations Team stay as submitted.</div>
-            </div>
-        </div>
-        <div class="ppf-body">
-            <textarea class="premium-input" rows="3" maxlength="1000" wire:model="resubmitNote" placeholder="e.g. Corrected the event name and phone number." style="width:100%;min-height:80px"></textarea>
-            @error('resubmitNote')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
-        </div>
-    </section>
-    @else
     {{-- In-house project: no Operations Team; the files go to BD (Send to BD). --}}
     @if(! $inhouseJob)
     <section class="ppf-card ppf-teamcard" aria-labelledby="ppfTeamTitle">
@@ -641,25 +575,16 @@
             </div>
         </div>
     </section>
-
-    @endif
     </div>
 
     <div class="ppf-footer">
-        <div class="ppf-footer-note">@error('handover')<div class="ppf-error" role="alert">{{ $message }}</div>@else @error('resubmit')<div class="ppf-error" role="alert">{{ $message }}</div>@else<span x-show="uploading" x-cloak style="display:none">Files are still uploading…</span>@enderror @enderror</div>
+        <div class="ppf-footer-note">@error('handover')<div class="ppf-error" role="alert">{{ $message }}</div>@else<span x-show="uploading" x-cloak style="display:none">Files are still uploading…</span>@enderror</div>
         <a class="btn btn-secondary" href="{{ $cancelUrl }}">Cancel</a>
-        @if($correctionMode)
-        <button type="button" class="btn btn-primary" wire:click="resubmitToOperations" wire:loading.attr="disabled" wire:target="resubmitToOperations" :disabled="uploading" data-testid="ppf-resubmit">
-            <span wire:loading.remove wire:target="resubmitToOperations">Resubmit to Operations</span>
-            <span wire:loading wire:target="resubmitToOperations">Resubmitting…</span>
-        </button>
-        @else
         @if($needsNewFile)<span class="ppf-newfile-hint" data-testid="ppf-newfile-hint">Upload the corrected printing file to enable Move to BD.</span>@endif
         <button type="button" class="btn btn-primary" wire:click="startVerification" wire:loading.attr="disabled" wire:target="startVerification" :disabled="uploading || @js($needsNewFile)" @disabled($needsNewFile) data-testid="ppf-move">
             <span wire:loading.remove wire:target="startVerification">{{ $inhouseJob ? 'Move to BD' : 'Move to Operations' }}</span>
             <span wire:loading wire:target="startVerification">Checking…</span>
         </button>
-        @endif
     </div>
 
     @if($verifying)

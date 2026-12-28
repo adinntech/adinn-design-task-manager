@@ -8,7 +8,6 @@ use App\Models\OperationsActivityLog;
 use App\Models\User;
 use App\Services\DesignTaskProgressService;
 use App\Services\Operations\IncomingSubmissionService;
-use App\Services\Operations\OperationsReworkService;
 use App\Services\Operations\SubmissionReviewService;
 use App\Services\OperationsHandoverService;
 use App\Support\Operations\ReviewChecklist;
@@ -21,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
-use Tests\Concerns\CompletesHandoverChecklist;
+use Tests\Concerns\CompletesOperationRework;
 use Tests\TestCase;
 
 /**
@@ -32,7 +31,7 @@ use Tests\TestCase;
  */
 class PrintIdAndJobStatusTest extends TestCase
 {
-    use CompletesHandoverChecklist;
+    use CompletesOperationRework;
     use DatabaseTransactions;
 
     private string $tag;
@@ -140,7 +139,7 @@ class PrintIdAndJobStatusTest extends TestCase
             'disk' => 'spaces', 'path' => 'print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000, 'version' => 2,
             'uploaded_by' => $this->designer->id, 'uploaded_at' => now()->toIso8601String(),
         ]])]);
-        app(OperationsReworkService::class)->resubmit($first->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($first->fresh(), 'Fixed.');
 
         $first->refresh();
         $this->assertSame('resubmitted', $first->operations_status);
@@ -188,7 +187,7 @@ class PrintIdAndJobStatusTest extends TestCase
             'disk' => 'spaces', 'path' => 'print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000, 'version' => 2,
             'uploaded_by' => $this->designer->id, 'uploaded_at' => now()->toIso8601String(),
         ]])]);
-        app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($task->fresh(), 'Fixed.');
         $this->assertSame('Resubmitted', $task->fresh()->operationsStageBadge()['label']);
 
         $this->review->startReview($task->fresh(), $this->ops, null, null);

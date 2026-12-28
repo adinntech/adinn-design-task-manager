@@ -13,7 +13,7 @@
         @if($task->operations_status)
             <p style="font-size:11px;color:#667085;margin:0 0 12px">
                 Handed over to Operations {{ optional($task->operations_handed_over_at)->format('d M Y, h:i A') }}@if($task->operationsHandedOverBy) by {{ $task->operationsHandedOverBy->name }}@endif.
-                The design work is completed; the Operations workflow continues separately.
+                {{ $task->hasOpenOperationsCorrection() && $task->status !== 'completed' ? 'Operations returned it for rework.' : 'The design work is completed; the Operations workflow continues separately.' }}
             </p>
             @include('partials.operations-submission', ['task' => $task])
         @else

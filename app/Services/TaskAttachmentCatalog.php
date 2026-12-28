@@ -102,7 +102,7 @@ class TaskAttachmentCatalog
 
         $records = DesignTaskEodRecord::query()->where('design_task_id', $task->id)->orderBy('submitted_at')->orderBy('id')->get();
         foreach ($records as $record) {
-            $label = $record->update_type === 'rework' ? 'Rework update' : 'Submission'; // numbered as on the Progress Updates tab
+            $label = ['rework' => 'Rework update', DesignTaskEodRecord::OPERATION_REWORK => 'Operation Rework update'][$record->update_type] ?? 'Submission'; // numbered as on the Progress Updates tab
             $count[$label] = ($count[$label] ?? 0) + 1;
             $reference = $label.' '.$count[$label].($record->submitted_at ? ' · '.$record->submitted_at->format('d M Y · h:i A') : '');
 

@@ -42,6 +42,8 @@
         .kanban-column.status-rework .kanban-column-header{border-top-color:#ea580c;background:#fff7ed}
         .kanban-column.status-prepare_printing_file .kanban-column-header{border-top-color:#0e7490;background:#ecfeff}
         .kanban-column.status-prepare_printing_file .kanban-count{background:#cffafe;color:#0e7490}
+        .kanban-column.status-operation_rework_review .kanban-column-header{border-top-color:#b54708;background:#fffaeb}
+        .kanban-column.status-operation_rework_review .kanban-count{background:#fef0c7;color:#93370d}
         .kanban-column.status-inhouse_print_review .kanban-column-header{border-top-color:#E53935;background:#fff5f5}
         .kanban-column.status-inhouse_print_review .kanban-count{background:#fde2e1;color:#b42318}
         .inhouse-rework-label{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;background:#FDECEC;color:#B42318;font-size:11px;font-weight:700}
@@ -431,7 +433,7 @@
             @foreach($statuses as $statusKey => $statusLabel)
                 @php
                     $columnTasks = match ($statusKey) {
-                        // BD Rework and Operational Rework are two columns of one status; In-house print files BD
+                        // BD Rework and Operation Rework are two columns of one status; In-house print files BD
                         // sent back from its Review are in BD Rework.
                         'rework' => $tasks->whereIn('status', ['rework', \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK])->reject(fn ($t) => $t->awaitsOperationsRework()),
                         \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
@@ -571,6 +573,8 @@
                                         @endif
                                     </div>
                                     <div class="task-card-client">@if($task->task_category === 'in_house')<span class="inhouse-label">In-house</span>@if($task->inhouse_sq_ft !== null) · {{ rtrim(rtrim(number_format((float) $task->inhouse_sq_ft, 2), '0'), '.') }} Sq. Ft.@endif @else{{ ucfirst($task->party_type) }} · {{ $task->party_name }}@endif</div>
+                                    @if($task->isOperationRework())<div style="margin-top:6px">@include('partials.operation-rework.label')</div>@endif
+                                    @if($task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW)<div class="inhouse-review-cta">Review the rework &rarr;</div>@endif
                                     @if($inReview)<div class="inhouse-review-cta">Review &amp; Move to Print File &rarr;</div>@endif
                                     @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)<div class="inhouse-rework-label" data-testid="bd-inhouse-print-rework">Print File Rework · with Designer</div>@endif
                                     @if($task->continuation_label ?? null)

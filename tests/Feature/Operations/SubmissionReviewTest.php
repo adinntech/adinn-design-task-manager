@@ -3,6 +3,7 @@
 namespace Tests\Feature\Operations;
 
 use App\Events\Operations\SubmissionVerified;
+use App\Livewire\Designer\OperationRework;
 use App\Livewire\Designer\PreparePrintingFile;
 use App\Livewire\Operations\SubmissionReview;
 use App\Models\DesignTask;
@@ -30,6 +31,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use LogicException;
+use Tests\Concerns\CompletesOperationRework;
 use Tests\TestCase;
 
 /**
@@ -39,7 +41,7 @@ use Tests\TestCase;
  */
 class SubmissionReviewTest extends TestCase
 {
-    use DatabaseTransactions;
+    use CompletesOperationRework, DatabaseTransactions;
 
     private string $tag;
 
@@ -348,9 +350,9 @@ class SubmissionReviewTest extends TestCase
 
         // The Designer sees the Rework Deadline with the corrections; the Rework page and Rework Details show it too.
         $shown = \Illuminate\Support\Carbon::parse($date.' 17:45');
-        Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task])
-            ->assertSee('Operations Correction Request')->assertSeeHtml('data-testid="ppf-rework-deadline"')
-            ->assertSee('Rework Deadline')->assertSee($shown->format('d M Y, g:i A'))->assertDontSeeHtml('data-testid="ppf-flex-deadline"');
+        Livewire::actingAs($this->designer)->test(OperationRework::class, ['task' => $task])
+            ->assertSee('Operations sent corrections')->assertSeeHtml('data-testid="ops-rework-deadline"')
+            ->assertSee('Rework deadline')->assertSee($shown->format('d M Y, g:i A'))->assertDontSeeHtml('data-testid="ops-flex-deadline"');
         $this->actingAs($this->ops)->get(route('operations.rework.index'))->assertOk()->assertSee('Rework Deadline')
             ->assertSeeHtml('data-testid="rw-deadline" title="Rework Deadline">')->assertSee($shown->format('d M Y'))->assertSee($shown->format('h:i A'));
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('Rework Deadline: '.$shown->format('d M Y, g:i a'));
@@ -376,8 +378,7 @@ class SubmissionReviewTest extends TestCase
             'disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000,
             'version' => 2, 'uploaded_by' => $this->designer->id, 'uploaded_by_name' => $this->designer->name, 'uploaded_at' => now()->toIso8601String(),
         ]])]);
-        Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task->fresh()])
-            ->set('resubmitNote', 'Fixed.')->call('resubmitToOperations')->assertHasNoErrors()->assertRedirect();
+        $this->finishRework($task->fresh(), 'Fixed.');
         $this->review->startReview($task->fresh(), $this->ops, null, null);
         $this->completeAllStages($task);
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
@@ -501,19 +502,17 @@ class SubmissionReviewTest extends TestCase
         $this->review->sendCorrectionRequest($task, $this->ops);
         $task->refresh();
 
-        // The Designer's existing Operations tab lists the grouped remarks (Designer module unchanged).
-        Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task])
-            ->assertSee('Operations Correction Request')->assertSee("{$task->task_id}-R01")->assertSee('Reason: Spelling or text error')->assertSee('Fix content_verification.')
-            ->assertSee('Resubmit to Operations')->assertSee('Version 2');
+        // The Designer sees the failed items and remarks on Progress Updates.
+        Livewire::actingAs($this->designer)->test(OperationRework::class, ['task' => $task])
+            ->assertSee('Operations sent corrections')->assertSee("{$task->task_id}-R01")->assertSee('Reason: Spelling or text error')->assertSee('Fix content_verification.')
+            ->assertSee('Submit for BD Review')->assertSee('Add New Creatives');
 
         $task->update(['printing_attachments' => array_merge($task->printing_attachments, [[
             'disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 3000,
             'version' => 2, 'uploaded_by' => $this->designer->id, 'uploaded_by_name' => $this->designer->name, 'uploaded_at' => now()->toIso8601String(),
         ]])]);
 
-        Livewire::actingAs($this->designer)->test(PreparePrintingFile::class, ['task' => $task->fresh()])
-            ->set('resubmitNote', 'Fixed spelling and colour.')
-            ->call('resubmitToOperations')->assertHasNoErrors()->assertRedirect();
+        $this->finishRework($task->fresh(), 'Fixed spelling and colour.');
 
         $task->refresh();
         $this->assertSame('resubmitted', $task->operations_status);

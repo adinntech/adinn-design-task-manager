@@ -117,6 +117,8 @@ class OperationsHeadMonitor
             $label .= ' · '.$allocation->machineName();
         } elseif ($key === 'outsource') {
             $label .= $stage === 'outsource_details_pending' ? ' · details pending' : ' · with vendor';
+        } elseif ($key === 'designer_rework' && $task->status === DesignTask::STATUS_OPERATION_REWORK_REVIEW) {
+            $label = 'With BD (rework review)';
         } elseif ($key === 'designer_rework' && $task->operations_rework_count) {
             $label .= ' · Rework '.$task->operations_rework_count;
         }

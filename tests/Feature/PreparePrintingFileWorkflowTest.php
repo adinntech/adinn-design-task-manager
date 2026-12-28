@@ -843,8 +843,8 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $board = Livewire::actingAs($this->designer)->test(DesignerKanban::class);
         $statuses = $board->viewData('statuses');
         $keys = array_keys($statuses);
-        $this->assertSame(['BD Rework', 'Operational Rework'], [$statuses['rework'], $statuses['operational_rework']]);
-        $this->assertSame(array_search('rework', $keys, true) + 1, array_search('operational_rework', $keys, true), 'Operational Rework follows BD Rework.');
+        $this->assertSame(['BD Rework', 'Operation Rework'], [$statuses['rework'], $statuses['operational_rework']]);
+        $this->assertSame(array_search('rework', $keys, true) + 1, array_search('operational_rework', $keys, true), 'Operation Rework follows BD Rework.');
 
         $html = $board->html();
         $column = fn (string $key) => \Illuminate\Support\Str::before(\Illuminate\Support\Str::after($html, 'data-kanban-list data-status="'.$key.'"'), '<section class="kanban-column');

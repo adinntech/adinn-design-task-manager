@@ -30,6 +30,11 @@ Route::middleware(['auth', 'role:bd'])
         Route::post('/tasks/{task}/complete-with-rating', [AssignedTaskController::class, 'completeWithRating'])
             ->name('tasks.complete-with-rating');
 
+        Route::post('/tasks/{task}/operation-rework/verify', [AssignedTaskController::class, 'verifyOperationRework'])
+            ->name('tasks.operation-rework.verify');
+        Route::post('/tasks/{task}/operation-rework/return', [AssignedTaskController::class, 'returnOperationRework'])
+            ->name('tasks.operation-rework.return');
+
         Route::get('/tasks/{task}/edit', [TaskEditController::class, 'edit'])
             ->name('tasks.edit');
 

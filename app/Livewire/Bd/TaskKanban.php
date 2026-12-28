@@ -415,7 +415,7 @@ class TaskKanban extends Component
             // In-house Kanban: Prepare Printing File, then Review (the Designer sent the files to BD).
             // Print files BD sent back from the Review go to BD Rework until the Designer moves them to BD again.
             // (Review and its rework only ever hold In-house jobs, so the main Kanban shows them too.)
-            ->whereIn('status', [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK])
+            ->whereIn('status', [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK, DesignTask::STATUS_OPERATION_REWORK_REVIEW])
             ->when($this->inhouse, fn ($q) => $q->managedInhouse())
             ->where('assigned_by', Auth::id())
             ->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', $term)
@@ -441,13 +441,15 @@ class TaskKanban extends Component
         foreach ($statuses as $key => $label) {
             $withRework[$key] = $key === 'rework' ? 'BD Rework' : $label;
             if ($key === 'rework' && ! $this->inhouse) {
-                $withRework[DesignerBoardService::OPERATIONAL_REWORK] = 'Operational Rework';
+                $withRework[DesignerBoardService::OPERATIONAL_REWORK] = 'Operation Rework';
+                // The Designer corrected it: BD verifies it here, then moves it to Prepare Printing File.
+                $withRework[DesignTask::STATUS_OPERATION_REWORK_REVIEW] = DesignTask::HANDOVER_STAGE_LABELS[DesignTask::STATUS_OPERATION_REWORK_REVIEW];
             }
         }
         $statuses = $withRework;
 
         $tasks = $tasks
-            ->reject(fn (DesignTask $t) => in_array($t->status, [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK], true))
+            ->reject(fn (DesignTask $t) => in_array($t->status, [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK, DesignTask::STATUS_OPERATION_REWORK_REVIEW], true))
             ->concat($drafts)->concat($pendingConfirmations)->concat($printingTasks);
 
         $periodLabel = $this->period === 'custom'

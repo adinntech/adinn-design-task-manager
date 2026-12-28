@@ -613,7 +613,7 @@ class TaskDetail extends Component
         }
 
         if ($this->task->awaitsOperationsRework()) {
-            $this->addError('reworkCompletedCount', 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.');
+            $this->addError('reworkCompletedCount', 'This ticket has Operations corrections. Answer the failed items and add the new creatives in the Operation Rework form.');
 
             return;
         }
@@ -862,7 +862,10 @@ class TaskDetail extends Component
                 'pending_bd_approval' => 'Awaiting BD Approval',
                 'bd_rejected' => 'Rejected by BD',
             ] + DesignTask::INHOUSE_STATUS_LABELS,
-            // An Operations correction is resubmitted from the Operations tab, never moved to BD review.
+            // An Operations correction is resubmitted through the Operation Rework form, never by a status move.
+            'reworkRounds' => $this->task->isOperationRework()
+                ? array_values(array_filter(app(\App\Services\Operations\OperationsReworkRecord::class)->rounds($this->task), fn ($r) => ! ($r['open'] && $this->task->awaitsOperationsRework() && $this->task->canBePreparedForPrintingBy(Auth::user()))))
+                : [],
             'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly || $this->task->awaitsOperationsRework())
                 ? null
                 : app(DesignTaskStatusService::class)->nextDesignerStatus($this->task->status),

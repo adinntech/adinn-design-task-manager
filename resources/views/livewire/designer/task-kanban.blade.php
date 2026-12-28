@@ -31,6 +31,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
 .kanban-column.status-in_progress .kanban-count{background:#cffafe;color:#0e7490}
 .kanban-column.status-waiting_confirmation .kanban-count{background:#fce7f3;color:#be185d}
 .kanban-column.status-rework .kanban-count{background:#ffedd5;color:#c2410c}
+.kanban-column.status-operation_rework_review .kanban-column-header{border-top-color:#b54708;background:#fffaeb}
+.kanban-column.status-operation_rework_review .kanban-count{background:#fef0c7;color:#93370d}
 .kanban-column.status-operational_rework .kanban-column-header{border-top-color:#b91c1c;background:#fef2f2}
 .kanban-column.status-operational_rework .kanban-count{background:#fee2e2;color:#b91c1c}
 .kanban-column.status-completed .kanban-count{background:#dcfce7;color:#15803d}
@@ -331,7 +333,7 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
             @foreach($statuses as $statusKey => $statusLabel)
                 @php
                     $columnTasks = match ($statusKey) {
-                        // Rework from the BD and rework from the Operational Team are two columns of one status.
+                        // Rework from the BD and rework from Operations are two columns of one status.
                         // BD Rework also holds In-house print files BD sent back from its Review checklist.
                         'rework' => $tasks->whereIn('status', ['rework', \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK])->reject(fn ($t) => $t->awaitsOperationsRework()),
                         \App\Services\DesignerBoardService::OPERATIONAL_REWORK => $tasks->where('status', 'rework')->filter(fn ($t) => $t->awaitsOperationsRework()),
@@ -392,6 +394,7 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                                     </div>
                                 <div class="task-card-client">@if($task->task_category === 'in_house')<span class="inhouse-label">In-house</span>@if($task->inhouse_sq_ft !== null) · {{ rtrim(rtrim(number_format((float) $task->inhouse_sq_ft, 2), '0'), '.') }} Sq. Ft.@endif @else{{ ucfirst($task->party_type) }} · {{ $task->party_name }}@endif</div>
                                 @if($task->status === \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK)<div class="inhouse-rework-label" data-testid="designer-inhouse-print-rework">Print File Rework · fix and Move to BD</div>@endif
+                                @if($task->isOperationRework())<div style="margin-top:6px">@include('partials.operation-rework.label')</div>@endif
                                     @if($statusKey === 'self_declined')
                                         <div class="task-card-client">Now with: {{ $task->designer?->name ?? '—' }}</div>
                                     @endif
@@ -696,8 +699,8 @@ body[data-kanban-dragging="1"] .kanban-shell::after{content:'';position:sticky;z
                             // (or rejected from) BD confirmation isn't in the pipeline yet either —
                             // none of these are draggable (server-side enforced too, see
                             // DesignTaskStatusService::designerCanMove()).
-                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'prepare_printing_file', 'operations'].includes(list.dataset.status);
-                            // Operational Rework: a card can leave it like any Rework card, nothing can be dropped in.
+                            const isReadOnlyColumn = ['self_declined', 'pending_bd_approval', 'bd_rejected', 'prepare_printing_file', 'operations', 'operation_rework_review'].includes(list.dataset.status);
+                            // Operation Rework: a card can leave it like any Rework card, nothing can be dropped in.
                             const noDrop = list.dataset.status === 'operational_rework';
 
                             this.sortables.push(new Sortable(list, {

@@ -19,6 +19,7 @@ class ReworkQueueService
     /** Rework Status from the round's correction entries. */
     public const STATUSES = [
         'open' => ['label' => 'With Designer', 'tone' => 'rework'],
+        'with_bd' => ['label' => 'With BD', 'tone' => 'rework'],
         'addressed' => ['label' => 'Resubmitted', 'tone' => 'resub'],
         'resolved' => ['label' => 'Resolved', 'tone' => 'ok'],
     ];
@@ -57,7 +58,7 @@ class ReworkQueueService
         $task = $cycle->task;
         $remarks = $cycle->remarks;
         $state = match (true) {
-            $remarks->contains('resolution_status', 'open') => 'open',
+            $remarks->contains('resolution_status', 'open') => $task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW ? 'with_bd' : 'open',
             $remarks->contains('resolution_status', 'addressed') => 'addressed',
             default => 'resolved',
         };

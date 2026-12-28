@@ -2,7 +2,7 @@
     x-data="{
         // Comments now live in the floating chat on Overview; ?tab=comments (notification links) opens it.
         // ?tab=printing-file (older links and notifications) is the Operations tab.
-        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true) ? 'operations' : 'overview' }}'),
+        tab: ((t) => ({ 'comments': 'overview', 'printing-file': 'operations' })[t] || t)(new URLSearchParams(window.location.search).get('tab') || '{{ in_array($task->status, [\App\Models\DesignTask::STATUS_OPERATIONS, \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW, \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW], true) ? 'operations' : ($task->awaitsOperationsRework() ? 'eod' : 'overview') }}'),
         chatOpen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         commentsSeen: new URLSearchParams(window.location.search).get('tab') === 'comments',
         toast: '',
@@ -320,9 +320,10 @@
                 <div class="td-meta">
                     <span class="td-id">{{ $task->task_id }}</span>
                     <span class="td-stage"><span class="td-stage-label">Current stage</span>{{ $statuses[$task->status] ?? $task->status }}</span>
+                    @include('partials.operation-rework.label')
                 </div>
             @else
-                <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? $task->status }}</p>
+                <p>{{ $task->task_id }} · {{ $task->awaitsOperationsRework() ? 'Rework' : ($statuses[$task->status] ?? $task->status) }} @include('partials.operation-rework.label')</p>
             @endif
         </div>
 
@@ -461,6 +462,9 @@
                     <summary>Task Information</summary>
                     <div class="collapse-body">
                         <div class="info-grid">
+                            @if($task->isOperationRework())
+                                <div class="info-item"><span>Workflow Type</span><strong>@include('partials.operation-rework.label')</strong></div>
+                            @endif
                             @if($task->zoho_project_number)
                                 <div class="info-item">
                                     <span>Zoho Project Number</span>
@@ -736,7 +740,7 @@
                         </div>
 
                         @if($task->awaitsOperationsRework())
-                            <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                            <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Progress Updates</strong> tab to see the failed checklist items, add the new creatives and submit them for BD review.</div>
                         @elseif($task->status === 'rework')
                             @if($progressPercentage >= 100)
                                 <div class="rework-complete-banner">
@@ -972,7 +976,11 @@
     
     
                     @if($task->awaitsOperationsRework())
-                        <div class="rework-stage-note" data-testid="ops-rework-note">Operations sent corrections for this ticket. Open the <strong>Operations</strong> tab to see the remarks, upload the revised files and resubmit to Operations.</div>
+                        @if($task->canBePreparedForPrintingBy(auth()->user()))
+                            <livewire:designer.operation-rework :task="$task" :key="'operation-rework-'.$task->id" />
+                        @else
+                            <div class="rework-stage-note">Operations sent corrections for this ticket. They are with the assigned Designer.</div>
+                        @endif
                     @elseif($task->status === 'rework')
                         @if($progressPercentage >= 100)
                             <div class="rework-complete-banner">
@@ -1173,7 +1181,7 @@
 })();
 "></div>
                         </div>
-                    @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operations','completed'], true))
+                    @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operation_rework_review','operations','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
                             Creative progress is complete. Progress Updates history is view-only in this stage.
                         </div>
@@ -1228,16 +1236,16 @@
 
     @if($task->awaitsOperationsRework())
         <section x-show="tab === 'operations'" style="display:none">
-            @if($task->canBePreparedForPrintingBy(auth()->user()))
-                <livewire:designer.prepare-printing-file :task="$task" :key="'prepare-printing-file-'.$task->id" />
-            @else
-                @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
-            @endif
+            <div class="rework-stage-note" data-testid="ops-rework-first" style="margin-bottom:12px">Add the new creatives on <a href="#" @click.prevent="tab = 'eod'"><strong>Progress Updates</strong></a> first. After {{ $task->assigner?->name ?? 'BD' }} approves them, the ticket moves to Prepare Printing File and the printing file is uploaded here.</div>
+            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
         </section>
     @endif
 
     @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $task->awaitsOperationsRework())
         <section x-show="tab === 'operations'" style="display:none">
+            @if($task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW)
+                <div class="rework-stage-note" data-testid="designer-rework-with-bd" style="margin-bottom:12px">Your corrected work is with {{ $task->assigner?->name ?? 'BD' }} for Operation Rework Review. After BD verifies it, the ticket comes back to you in Prepare Printing File.</div>
+            @endif
             @php
                 $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS
                     && $task->operations_status === 'received'
@@ -1258,6 +1266,13 @@
                     </div>
                 </div>
             @endif
+        </section>
+    @endif
+
+    @if($reworkRounds)
+        {{-- The open round is answered on Progress Updates while the ticket is in Operation Rework. --}}
+        <section x-show="tab === 'operations'" style="display:none;margin-top:14px" data-testid="designer-rework-history">
+            @include('partials.operation-rework.history', ['rounds' => $reworkRounds, 'open' => $task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW])
         </section>
     @endif
 

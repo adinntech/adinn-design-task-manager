@@ -35,7 +35,7 @@
     <div class="page-head">
         <div>
             <h1>{{ $task->display_task_name ?? $task->task_name }}</h1>
-            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? ucwords(str_replace('_',' ',$task->status)) }}
+            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? ucwords(str_replace('_',' ',$task->status)) }} @include('partials.operation-rework.label')
                 @if($task->decline_outcome_label)<span class="badge {{ str_contains($task->decline_outcome_label,'Rejected') ? 'badge-danger' : 'badge-success' }}" style="margin-left:6px">{{ str_contains($task->decline_outcome_label,'Approved') ? 'Task Transferred' : $task->decline_outcome_label }}</span>@endif
             </p>
         </div>
@@ -266,16 +266,16 @@
                 </div>
 
                 @forelse($eodRecords as $record)
-                    @php $isReworkRecord = ($record->update_type ?? 'progress') === 'rework'; @endphp
+                    @php $isOpsRework = $record->update_type === \App\Models\DesignTaskEodRecord::OPERATION_REWORK; $isReworkRecord = $isOpsRework || ($record->update_type ?? 'progress') === 'rework'; @endphp
                     <div class="bd-eod-row {{ $isReworkRecord ? 'is-rework' : 'is-progress' }}">
                         <div class="bd-eod-row-head">
                             <div class="bd-eod-row-meta">
-                                <span class="bd-eod-type-badge {{ $isReworkRecord ? 'rework' : 'progress' }}">{{ $isReworkRecord ? 'Rework Submission' : 'Progress Submission' }}</span>
+                                <span class="bd-eod-type-badge {{ $isReworkRecord ? 'rework' : 'progress' }}">{{ $isOpsRework ? 'Operation Rework Submission' : ($isReworkRecord ? 'Rework Submission' : 'Progress Submission') }}</span>
                                 <strong>Submitted by {{ $record->designer?->name ?? '—' }}</strong>
                                 <span>{{ $record->submitted_at?->format('d M Y · h:i A') }}</span>
                             </div>
                             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                                @if($isReworkRecord)<span class="badge badge-danger">Rework #{{ $record->rework_count_snapshot }}</span>@endif
+                                @if($isReworkRecord)<span class="badge badge-danger">{{ $isOpsRework ? 'Operation Rework' : 'Rework' }} #{{ $record->rework_count_snapshot }}</span>@endif
                                 @if($record->attachment_links)
                                     @foreach($record->attachment_links as $link)<a class="bd-file-btn bd-file-download" target="_blank" href="{{ $link['url'] }}" title="Download">⬇ {{ $link['name'] }}</a>@endforeach
                                 @else
@@ -355,6 +355,9 @@
     {{-- Operations — handover status and WeTransfer artwork links (admin may manage links). --}}
     <section class="bd-tab-panel" x-show="tab==='operations'" x-cloak>
         @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => true])
+        @if($task->isOperationRework())
+            @include('partials.operation-rework.history', ['rounds' => app(\App\Services\Operations\OperationsReworkRecord::class)->rounds($task)])
+        @endif
     </section>
 </div>
 

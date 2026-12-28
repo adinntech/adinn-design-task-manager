@@ -6,6 +6,7 @@ use App\Models\DesignTask;
 use App\Models\DesignTaskBdReview;
 use App\Models\DesignTaskEodRecord;
 use App\Models\DesignTaskStatusHistory;
+use App\Models\OperationsReviewCycle;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -339,6 +340,22 @@ class DesignTaskReportingService
                 'totalReworkCount' => $reworkParentsOrdered->count(),
                 'totalReworkCreatives' => $reworkParentsOrdered->sum('requestedCount'),
                 'totalDesignerReworkTime' => $this->humanDuration($reworkParentsOrdered->sum('durationMinutes')),
+            ]);
+        }
+
+        // -- Operation Rework: returned by Operations after the BD approval; one branch per round -------------
+        $operationRecords = $eodRecords->where('update_type', DesignTaskEodRecord::OPERATION_REWORK)->groupBy('rework_count_snapshot');
+        $operationRounds = OperationsReviewCycle::query()->withCount('remarks')->with('remarks.creator:id,name')
+            ->where('design_task_id', $task->id)->whereNotNull('correction_requested_at')->orderBy('cycle_no')->get();
+        foreach ($operationRounds as $cycle) {
+            $round = (int) $cycle->rework_no + 1;
+            $branches->push([
+                'type' => 'operation_rework',
+                'ordinal' => $round,
+                'startedAt' => $cycle->correction_requested_at,
+                'sentBy' => $cycle->remarks->first()?->creator?->name,
+                'failedItems' => (int) $cycle->remarks_count,
+                'children' => $this->withTimeTaken(collect($operationRecords->get($round))->sortBy('submitted_at')->values(), $cycle->correction_requested_at),
             ]);
         }
 

@@ -172,7 +172,7 @@
 
 <script>
     function bdTaskPage() {
-        const qTab = new URLSearchParams(window.location.search).get('tab');
+        const qTab = new URLSearchParams(window.location.search).get('tab') || @js($task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW ? 'operation-rework' : null);
         return {
             // Comments now live in the floating chat on Overview; ?tab=comments (notification links, post redirects) opens it.
             tab: (qTab || 'overview') === 'comments' ? 'overview' : (qTab || 'overview'),
@@ -278,7 +278,7 @@
     <div class="page-head">
         <div>
             <h1>{{ $task->display_task_name ?? $task->task_name }}</h1>
-            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? ucwords(str_replace('_',' ',$task->status)) }}
+            <p>{{ $task->task_id }} · {{ $statuses[$task->status] ?? ucwords(str_replace('_',' ',$task->status)) }} @include('partials.operation-rework.label')
                 @if($task->decline_outcome_label)<span class="badge {{ str_contains($task->decline_outcome_label,'Rejected') ? 'badge-danger' : 'badge-success' }}" style="margin-left:6px">{{ str_contains($task->decline_outcome_label,'Approved') ? 'Task Transferred' : $task->decline_outcome_label }}</span>@endif
             </p>
         </div>
@@ -302,11 +302,14 @@
         @if($statusChangeRequests->isNotEmpty())<button class="bd-detail-tab" :class="{active:tab==='status-change-request'}" @click="tab='status-change-request'">Status Change Request</button>@endif
         <button class="bd-detail-tab" :class="{active:tab==='history'}" @click="tab='history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="bd-detail-tab" @click="tab='overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
             <button class="bd-detail-tab" :class="{active:tab==='eod'}" @click="tab='eod'">Progress Updates</button>
         @endif
         @if($task->status === 'completed')
             <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings</button>
+        @endif
+        @if($reworkRounds)
+            <button class="bd-detail-tab" data-testid="bd-operation-rework-tab" :class="{active:tab==='operation-rework'}" @click="tab='operation-rework'">Operation Rework</button>
         @endif
         @if($task->operations_status || $task->status === \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE)
             <button class="bd-detail-tab" :class="{active:tab==='operations'}" @click="tab='operations'">{{ $task->operations_status ? 'Operations' : 'Printing File' }}</button>
@@ -317,6 +320,7 @@
         <div class="detail-grid">
             <div>
                 <details class="collapse-panel"><summary>Task Information</summary><div class="collapse-body"><div class="info-grid">
+                    @if($task->isOperationRework())<div class="info-item"><span>Workflow Type</span><strong>@include('partials.operation-rework.label')</strong></div>@endif
                     @if($task->zoho_project_number)
                         <div class="info-item"><span>Zoho Project Number</span><strong>{{ $task->zoho_project_number }}</strong></div>
                     @endif
@@ -751,7 +755,7 @@
         </div>
     </section>
 
-    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
     <section class="bd-tab-panel" x-show="tab==='eod'" x-cloak>
         <div class="panel">
             <div class="panel-header">
@@ -975,6 +979,40 @@
                 @endif
             </div>
         </div>
+    </section>
+    @endif
+
+    @if($reworkRounds)
+    <section class="bd-tab-panel" x-show="tab==='operation-rework'" x-cloak data-testid="bd-operation-rework">
+        @include('partials.operation-rework.styles')
+        @if($task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW)
+            <div class="orw orw-action" x-data="{ busy: false, back: @js($errors->has('return_reason')) }" @submit="if (busy) { $event.preventDefault() } else { busy = true }">
+                <div><b>Verify the rework</b><br>Compare what Operations rejected with the Designer's corrections and files. If everything is right, move it to Prepare Printing File. If not, send it back to the Designer.</div>
+                <div class="orw-buttons">
+                    <button class="btn btn-secondary" type="button" :disabled="busy" :aria-expanded="back" aria-controls="orwReturn" @click="back = !back; if (back) setTimeout(() => $refs.reason.focus(), 50)" data-testid="bd-send-back">Send back to Designer</button>
+                    <form method="POST" action="{{ route('bd.tasks.operation-rework.verify', $task) }}">
+                        @csrf
+                        <button class="btn btn-primary" type="submit" :disabled="busy" data-testid="bd-prepare-printing-file">Prepare Printing File</button>
+                    </form>
+                </div>
+                <form method="POST" action="{{ route('bd.tasks.operation-rework.return', $task) }}" class="orw-return" id="orwReturn" x-show="back" x-cloak data-testid="bd-send-back-form">
+                    @csrf
+                    <label for="orwReason">What is still wrong?</label>
+                    <textarea class="premium-input" id="orwReason" name="return_reason" x-ref="reason" maxlength="1000" required placeholder="The Designer sees this reason.">{{ old('return_reason') }}</textarea>
+                    @error('return_reason')<div class="orw-err" role="alert" style="margin:0 0 8px">{{ $message }}</div>@enderror
+                    <button class="btn btn-primary" type="submit" :disabled="busy" data-testid="bd-send-back-confirm">Confirm and send back</button>
+                </form>
+            </div>
+            <div class="orw orw-compare">
+                @include('partials.operation-rework.operations-checklist', ['round' => $reworkRounds[0], 'answer' => false])
+                <div>@include('partials.operation-rework.designer-checklist', ['round' => $reworkRounds[0]])</div>
+            </div>
+            @include('partials.operation-rework.returned', ['round' => $reworkRounds[0]])
+            @include('partials.operation-rework.history', ['rounds' => array_slice($reworkRounds, 1)])
+        @else
+            @include('partials.operation-rework.history', ['rounds' => $reworkRounds, 'open' => true])
+        @endif
+        @error('rework_review')<div class="orw-err" role="alert">{{ $message }}</div>@enderror
     </section>
     @endif
 

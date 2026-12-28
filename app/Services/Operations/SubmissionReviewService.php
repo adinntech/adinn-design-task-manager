@@ -1098,7 +1098,7 @@ class SubmissionReviewService
             }
 
             $designer = $locked->designer()->first();
-            $this->activity->log($locked, 'correction', 'designer_notified', 'Correction notification sent to Designer '.($designer?->name ?? '').'; the ticket is back in the Designer\'s Rework column.', $user, $cycle);
+            $this->activity->log($locked, 'correction', 'designer_notified', 'Correction notification sent to Designer '.($designer?->name ?? '').'; the ticket is in the Designer\'s Operation Rework column.', $user, $cycle);
 
             return $created;
         });
@@ -1325,6 +1325,9 @@ class SubmissionReviewService
         'correction_requested' => 'Sent for rework',
         'designer_notified' => 'Designer notified',
         'rework_round_created' => 'Rework round created',
+        'rework_sent_to_bd' => 'Corrected work sent to BD',
+        'rework_returned_by_bd' => 'Rework sent back to the Designer by BD',
+        'rework_verified_by_bd' => 'Rework verified by BD',
         'rework_resubmitted' => 'Designer resubmitted',
         'file_superseded' => 'Previous file removed from submission',
         'job_held' => 'Job put on Hold',

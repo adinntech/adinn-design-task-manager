@@ -17,6 +17,8 @@ use App\Services\DesignTaskProgressService;
 use App\Services\DesignTaskReportingService;
 use App\Services\DesignTaskStatusService;
 use App\Services\CloudMultipartUploadService;
+use App\Services\Operations\OperationsReworkRecord;
+use App\Services\Operations\OperationsReworkService;
 use App\Services\TaskNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -192,6 +194,7 @@ class AssignedTaskController extends Controller
             'taskRating' => $taskRating,
             'audioFiles' => $audioFiles,
             'commentUnreadCount' => $commentUnreadCount,
+            'reworkRounds' => $task->isOperationRework() ? app(OperationsReworkRecord::class)->rounds($task) : [],
         ]);
     }
 
@@ -321,6 +324,29 @@ class AssignedTaskController extends Controller
         return redirect()
             ->route('bd.tasks.show', ['task' => $task, 'tab' => 'eod'])
             ->with('success', 'Task moved to Rework.');
+    }
+
+    /** Operation Rework Review: BD verified the corrected work, so the ticket goes to Prepare Printing File. */
+    public function verifyOperationRework(Request $request, DesignTask $task, OperationsReworkService $rework): RedirectResponse
+    {
+        $this->authorizeBdTask($request, $task);
+        $rework->moveToPreparePrintingFile($task, $request->user());
+
+        return redirect()
+            ->route('bd.tasks.show', ['task' => $task, 'tab' => 'operation-rework'])
+            ->with('success', $task->task_id.' moved to Prepare Printing File.');
+    }
+
+    /** Operation Rework Review: the correction is not right yet, so it returns to the Designer with the reason. */
+    public function returnOperationRework(Request $request, DesignTask $task, OperationsReworkService $rework): RedirectResponse
+    {
+        $this->authorizeBdTask($request, $task);
+        $data = $request->validate(['return_reason' => ['required', 'string', 'max:1000']], ['return_reason.required' => 'Tell the Designer what is still wrong.']);
+        $rework->sendBackToDesigner($task, $request->user(), $data['return_reason']);
+
+        return redirect()
+            ->route('bd.tasks.show', ['task' => $task, 'tab' => 'operation-rework'])
+            ->with('success', $task->task_id.' sent back to the Designer.');
     }
 
     public function completeWithRating(Request $request, DesignTask $task): RedirectResponse

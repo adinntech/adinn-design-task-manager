@@ -35,9 +35,8 @@ use Throwable;
  * attachments, Operations Team and the Move to Operations handover. Links and attachments are
  * saved as they are added, so Cancel never loses them. No mail is sent from here.
  *
- * Correction mode (Screen 03): when Operations sends corrections the ticket returns to Rework with
- * operations_status=correction_required. The same tab then shows the remarks, takes the revised
- * files as the next creative version (earlier versions cannot be removed) and resubmits to Operations.
+ * After an Operation Rework (operations_status=correction_required, BD approved the new creatives) the corrected
+ * printing files are uploaded here as the next creative version and the ticket is handed over as usual.
  */
 class PreparePrintingFile extends Component
 {
@@ -82,9 +81,6 @@ class PreparePrintingFile extends Component
 
     /** Comma-separated ids of finished FileUploads, set by public/js/multi-file-upload.js. */
     public ?string $uploadIds = null;
-
-    /** Optional note to Operations when resubmitting after corrections. */
-    public string $resubmitNote = '';
 
     /** Artworks ticked under Preview check, and why they go on without a matching preview. */
     public array $previewSelected = [];
@@ -152,10 +148,6 @@ class PreparePrintingFile extends Component
 
     public function editLink(int $index): void
     {
-        if ($this->task->awaitsOperationsRework()) {
-            return;
-        }
-
         $links = array_values($this->task->wetransfer_links ?? []);
 
         if (isset($links[$index])) {
@@ -174,7 +166,6 @@ class PreparePrintingFile extends Component
     public function updateLink(): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         $index = $this->editingIndex;
         $url = trim($this->editingValue);
@@ -199,7 +190,6 @@ class PreparePrintingFile extends Component
     public function removeLink(int $index): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         $this->mutate(function (DesignTask $locked) use ($index) {
             $links = array_values($locked->wetransfer_links ?? []);
@@ -314,8 +304,9 @@ class PreparePrintingFile extends Component
 
             // Files Operations already received are only taken out of the active submission: the record
             // and the stored file stay as history, at the same index (download links use it).
-            if ($locked->awaitsOperationsRework() && OperationsReworkService::fileVersion($files[$index]) !== OperationsReworkService::uploadVersion($locked)) {
-                if (OperationsReworkService::fileVersion($files[$index]) !== OperationsReworkService::submittedVersion($locked) || isset($files[$index]['removed_at'])) {
+            $version = OperationsReworkService::fileVersion($files[$index]);
+            if ($locked->hasOpenOperationsCorrection() && $version !== OperationsReworkService::uploadVersion($locked)) {
+                if ($version !== OperationsReworkService::submittedVersion($locked) || isset($files[$index]['removed_at'])) {
                     return;
                 }
 
@@ -362,13 +353,15 @@ class PreparePrintingFile extends Component
     public function startVerification(DesignerHandoverChecklistService $checklist): void
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
 
         $this->validateForHandover();
         $this->settlePending();
         if ($this->task->fresh()->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! \App\Services\OperationsHandoverService::hasNewInhouseFile($this->task->fresh())) {
             throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'BD returned this job to correction. Upload the corrected printing file before moving it to BD again.']);
+        }
+        if ($this->task->hasOpenOperationsCorrection() && ! OperationsReworkService::hasRevisedFile($this->task->fresh())) {
+            throw ValidationException::withMessages(['uploadIds' => 'Upload the corrected printing file.', 'handover' => 'Upload the corrected printing file before moving this ticket to Operations.']);
         }
         app(PreviewMatchService::class)->assertSettled($this->task->fresh());
 
@@ -390,7 +383,6 @@ class PreparePrintingFile extends Component
     public function openVerificationStage(string $stage, DesignerHandoverChecklistService $checklist): void
     {
         $this->guard();
-        $this->guardNotCorrection();
         abort_unless(HandoverChecklist::hasStage($stage), 404);
 
         $this->resetErrorBag();
@@ -402,7 +394,6 @@ class PreparePrintingFile extends Component
     public function saveVerification(DesignerHandoverChecklistService $checklist): void
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
 
         $status = $checklist->save($this->task, Auth::user(), $this->stage, $this->explicitResults());
@@ -423,7 +414,6 @@ class PreparePrintingFile extends Component
     public function moveToOperations(OperationsHandoverService $service)
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
 
         $print = $this->validateForHandover();
@@ -431,7 +421,7 @@ class PreparePrintingFile extends Component
 
         $task = $service->handover($this->task, Auth::user(), $this->operationsTeam, $print);
 
-        session()->flash('success', $task->task_id.' moved to Operations and marked Completed.');
+        session()->flash('success', $task->task_id.($task->operations_status === 'resubmitted' ? ' resubmitted to Operations (Rework '.$task->operations_rework_count.').' : ' moved to Operations and marked Completed.'));
 
         // Confirmation popup on the next page: who now has the ticket.
         $recipients = app(IncomingSubmissionService::class)->recipientsFor($task);
@@ -452,7 +442,6 @@ class PreparePrintingFile extends Component
     public function sendToBd(OperationsHandoverService $service)
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
 
         $print = $this->validateForHandover();
@@ -572,48 +561,12 @@ class PreparePrintingFile extends Component
             ->mapWithKeys(fn ($k) => [$k => ($this->checked[$k] ?? false) ? 'verified' : (isset($saved[$k]) ? 'not_verified' : '')])->all();
     }
 
-    /** Resubmits the revised files to Operations after a Screen 03 correction request. */
-    public function resubmitToOperations(OperationsReworkService $service)
-    {
-        $this->guard();
-        abort_unless($this->task->awaitsOperationsRework(), 403);
-        $this->resetErrorBag();
-
-        if ($this->editingIndex !== null) {
-            throw ValidationException::withMessages(['editingValue' => 'Save or cancel the link you are editing first.']);
-        }
-
-        if (trim($this->linkInput) !== '') {
-            $this->addLink();
-        }
-
-        if (trim((string) $this->uploadIds) !== '') {
-            $this->saveAttachments();
-        }
-
-        $task = $service->resubmit($this->task, Auth::user(), $this->resubmitNote);
-
-        session()->flash('success', $task->task_id.' resubmitted to Operations (Rework '.$task->operations_rework_count.').');
-        $recipients = app(IncomingSubmissionService::class)->recipientsFor($task);
-        session()->flash('popup', [
-            'title' => 'Resubmitted to Operations',
-            'message' => "{$task->task_id} - {$task->task_name} was resubmitted with the corrected files (Rework {$task->operations_rework_count}). The Print Job ID stays the same.",
-            'detail' => $recipients->isEmpty()
-                ? 'No Operations user is assigned to this vertical yet.'
-                : 'Operations ('.$recipients->pluck('name')->join(', ', ' and ').') has been notified and will review it again.',
-            'tone' => $recipients->isEmpty() ? 'warning' : 'success',
-        ]);
-
-        return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
-    }
-
     // ---- Print Details table (OCR) -------------------------------------------------------------
 
     /** Called by the browser when images are queued for OCR: each one gets its group at once. */
     public function beginOcr(array $fileNames): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         foreach (array_slice(array_filter($fileNames, 'is_string'), 0, PrintingFileUploadPolicy::MAX_FILES) as $name) {
             $this->markFile(self::sourceName($name), 'reading', 'Waiting to be read.');
@@ -630,7 +583,6 @@ class PreparePrintingFile extends Component
     public function ingestOcr(string $fileName, array $lines, array $sheet = []): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         $this->ocrFailed = false;
         $fileName = self::sourceName($fileName);
@@ -771,7 +723,6 @@ class PreparePrintingFile extends Component
     public function updatedDetailRows($value = null, $key = null): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         // A row the Designer edited counts as reviewed once it is complete.
         $index = is_string($key) ? (int) explode('.', $key)[0] : null;
@@ -786,7 +737,6 @@ class PreparePrintingFile extends Component
     public function addDetailRow(): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         $this->detailRows[] = ['sno' => '', 'file_name' => '', 'print_type' => '', 'width' => null, 'height' => null, 'sq_ft' => null, 'section' => '', 'source' => 'manual', 'low_confidence' => true, 'note' => ''];
         $this->detailRows = self::normalizeRows($this->detailRows);
@@ -797,7 +747,6 @@ class PreparePrintingFile extends Component
     public function removeDetailRow(int $index): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         unset($this->detailRows[$index]);
         $this->detailRows = self::normalizeRows(array_values($this->detailRows));
@@ -807,7 +756,6 @@ class PreparePrintingFile extends Component
     public function clearDetailRows(): void
     {
         $this->guard();
-        $this->guardNotCorrection();
 
         $this->detailRows = [];
         $this->ocrMessage = '';
@@ -822,7 +770,6 @@ class PreparePrintingFile extends Component
     public function clearAll(): void
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
 
         $this->clearDetailRows();
@@ -949,7 +896,6 @@ class PreparePrintingFile extends Component
     private function guardPreviews(): void
     {
         $this->guard();
-        $this->guardNotCorrection();
         $this->resetErrorBag();
         $this->task->refresh();
     }
@@ -983,10 +929,10 @@ class PreparePrintingFile extends Component
     {
         return round(array_sum(array_map(fn ($r) => (float) ($r['sq_ft'] ?? 0), $rows)), 2);
     }
-    /** Prepare Printing File, or a ticket sent back by Operations for corrections. */
+    /** Prepare Printing File, or an In-house job BD returned. */
     private static function editable(DesignTask $task): bool
     {
-        return $task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE || $task->awaitsOperationsRework()
+        return $task->status === DesignTask::STATUS_PREPARE_PRINTING_FILE
             || ($task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && $task->isManagedInhouse());
     }
 
@@ -996,15 +942,10 @@ class PreparePrintingFile extends Component
         abort_unless(self::editable($this->task), 403, 'This ticket is not in Prepare Printing File.');
     }
 
-    private function guardNotCorrection(): void
-    {
-        abort_if($this->task->awaitsOperationsRework(), 403, 'Earlier submission details cannot be changed during an Operations correction.');
-    }
-
     /** Files and links changed while fixing an Operations correction go to the Screen 03 History of the next cycle. */
     private function correctionLog(DesignTask $task, string $event, string $description): void
     {
-        if (! $task->awaitsOperationsRework()) {
+        if (! $task->hasOpenOperationsCorrection()) {
             return;
         }
 
@@ -1063,16 +1004,14 @@ class PreparePrintingFile extends Component
             'teams' => DesignTask::OPERATIONS_TEAMS,
             'grandTotal' => self::grandTotal($this->detailRows),
             'rowGroups' => self::editable($this->task) ? $this->fileGroups() : [],
-            'previewCheck' => self::editable($this->task) && ! $this->task->awaitsOperationsRework() ? $this->previewCheck() : null,
+            'previewCheck' => self::editable($this->task) ? $this->previewCheck() : null,
             'previewUrl' => fn (string $key, string $size) => route('tasks.printing-attachments.preview.picture', [$this->task, ...explode('-', $key), $size]),
             'progressFiles' => self::editable($this->task) ? app(TaskAttachmentCatalog::class)->progressFiles($this->task) : [],
             'badRows' => self::incompleteRows($this->detailRows),
             'sectionTotals' => collect($this->detailRows)->groupBy(fn ($r) => $r['section'] !== '' ? $r['section'] : '—')->map(fn ($g) => ['count' => $g->count(), 'sq_ft' => round($g->sum(fn ($r) => (float) $r['sq_ft']), 2)]),
-            'correctionMode' => $this->task->awaitsOperationsRework(),
             'uploadVersion' => OperationsReworkService::uploadVersion($this->task),
             'submittedVersion' => OperationsReworkService::submittedVersion($this->task),
-            'openRemarks' => $this->task->awaitsOperationsRework() ? app(OperationsReworkService::class)->openRemarks($this->task) : collect(),
-            'reworkDeadline' => OperationsReworkService::reworkDeadline($this->task),
+            'reworkJob' => $this->task->hasOpenOperationsCorrection(),
             'verticalLabel' => IncomingSubmissionService::verticalLabel($this->task->vertical),
             'teamLocked' => DesignTask::defaultOperationsTeamFor($this->task->vertical) !== null,
             'checkStates' => $states = $this->verifying ? app(DesignerHandoverChecklistService::class)->states($this->task) : [],

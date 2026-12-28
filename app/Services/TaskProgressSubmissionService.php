@@ -121,9 +121,9 @@ class TaskProgressSubmissionService
             throw ValidationException::withMessages(['completed_count' => 'Rework submission is available only while the task is in Rework.']);
         }
 
-        // Operations corrections (Screen 03) are resubmitted to Operations, never to BD review.
+        // An Operation Rework also needs the answers to the Operations checklist (OperationsReworkService::submitForReview).
         if ($task->awaitsOperationsRework()) {
-            throw ValidationException::withMessages(['completed_count' => 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.']);
+            throw ValidationException::withMessages(['completed_count' => 'This ticket has Operations corrections. Open its Progress Updates tab on the website, answer the failed items and add the new creatives there.']);
         }
 
         $pendingBefore = $this->progress->currentReworkPending($task);
@@ -225,8 +225,43 @@ class TaskProgressSubmissionService
         return ['next_stage' => $nextStage, 'pending_after' => $pendingAfter, 'task' => $fresh];
     }
 
+    /**
+     * New creatives of an Operation Rework as a Progress Update. completed_count is what was reworked; overall progress
+     * stays as it is, because the task was already complete. Called inside OperationsReworkService's transaction.
+     *
+     * @param  array<int, FileUpload>  $uploads
+     * @return list<array{disk:string,path:string,name:string,size:int}>
+     */
+    public function recordOperationRework(User $user, DesignTask $locked, int $round, int $count, array $uploads): array
+    {
+        $directory = $this->directory($locked, 'operation-rework').'/rework-'.$round;
+        $first = $uploads[0];
+        $baseName = $locked->task_id.'__operation-rework-'.$round.'__'.now()->format('Ymd-His-v');
+        $path = $directory.'/'.$baseName.'.'.(strtolower(pathinfo($first->original_filename, PATHINFO_EXTENSION)) ?: 'zip');
+        $this->uploads->promoteToFinalPath($first, $path);
+        $extra = $this->promoteExtra(array_slice($uploads, 1), $directory, $baseName);
+
+        $record = DesignTaskEodRecord::create([
+            'design_task_id' => $locked->id,
+            'designer_id' => $user->id,
+            'update_type' => DesignTaskEodRecord::OPERATION_REWORK,
+            'completed_count' => $count,
+            'total_creatives_snapshot' => (int) $locked->total_creatives,
+            'cumulative_completed' => $this->progress->completed($locked),
+            'remaining_creatives' => $this->progress->remaining($locked),
+            'rework_count_snapshot' => $round,
+            'attachment_disk' => 'spaces',
+            'attachment_path' => $path,
+            'attachment_original_name' => $first->original_filename,
+            'extra_attachments' => $extra,
+            'submitted_at' => now(),
+        ]);
+
+        return array_map(fn (array $file, FileUpload $upload) => $file + ['size' => (int) $upload->size_bytes], $record->storedFiles(), $uploads);
+    }
+
     /** @return array<int, FileUpload> */
-    private function resolveCompletedUploads(User $user, DesignTask $task, ?string $ids, string $purpose, string $message): array
+    public function resolveCompletedUploads(User $user, DesignTask $task, ?string $ids, string $purpose, string $message): array
     {
         $ids = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $ids)), 'ctype_digit')));
 

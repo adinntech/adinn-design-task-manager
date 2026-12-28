@@ -63,7 +63,7 @@ class DesignTaskStatusService
             // Corrections sent by Operations (Screen 03) go back to Operations, not to BD review.
             if ($lockedTask->awaitsOperationsRework()) {
                 throw ValidationException::withMessages([
-                    'status' => 'This ticket has Operations corrections. Upload the revised files on its Operations tab and resubmit it to Operations.',
+                    'status' => 'This ticket has Operations corrections. Open its Progress Updates tab, add the new creatives and submit it for BD review.',
                 ]);
             }
 

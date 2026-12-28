@@ -1,9 +1,9 @@
 {{--
     What the Designer submitted with "Move to Operations": read-only, from saved data only (DesignerSubmissionRecord).
-    Expects $task. A value an older task never had is shown as not recorded.
+    Expects $task, or $sub: a record kept from an earlier handover. A value an older task never had is shown as not recorded.
 --}}
 @php
-    $sub = app(\App\Services\Operations\DesignerSubmissionRecord::class)->for($task);
+    $sub ??= app(\App\Services\Operations\DesignerSubmissionRecord::class)->for($task);
     $checkLabels = ['matched' => 'Matched', 'mismatch' => 'Mismatch', 'missing' => 'Missing Preview', 'review' => 'Needs Review'];
     $decisions = ['confirmed' => 'Confirmed as the same artwork', 'acknowledged' => 'Accepted without a matching preview'];
 @endphp

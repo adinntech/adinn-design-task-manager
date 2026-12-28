@@ -80,7 +80,31 @@ class TaskStatusChangedNotification extends Notification
 
             return [
                 'title' => 'Operations Correction Required',
-                'message' => "{$this->task->task_id} - {$this->task->task_name}: {$this->changedBy->name} (Operations) sent {$count} correction ".($count === 1 ? 'remark' : 'remarks').'. The ticket is back in your Rework column; open its Operations tab, upload the revised files and resubmit.',
+                'message' => "{$this->task->task_id} - {$this->task->task_name}: {$this->changedBy->name} (Operations) sent {$count} correction ".($count === 1 ? 'remark' : 'remarks').'. The ticket is in your Operation Rework column; open its Progress Updates tab, add the new creatives and submit it for BD review.',
+                'task_id' => $this->task->id,
+                'task_ref' => $this->task->task_id,
+                'task_name' => $this->task->display_task_name ?? $this->task->task_name,
+                'category' => 'status',
+                'to_status' => $this->toStatus,
+            ];
+        }
+
+        if ($this->toStatus === 'operation_rework_submitted') {
+            return [
+                'title' => 'Operation Rework Review',
+                'message' => "{$this->task->task_id} - {$this->task->task_name}: {$this->changedBy->name} corrected the Operations rework (Rework ".(int) ($this->context['rework'] ?? 0).'). Verify it, then move it to Prepare Printing File.',
+                'task_id' => $this->task->id,
+                'task_ref' => $this->task->task_id,
+                'task_name' => $this->task->display_task_name ?? $this->task->task_name,
+                'category' => 'status',
+                'to_status' => $this->toStatus,
+            ];
+        }
+
+        if ($this->toStatus === 'operation_rework_returned') {
+            return [
+                'title' => 'Operation Rework Sent Back',
+                'message' => "{$this->task->task_id} - {$this->task->task_name}: {$this->changedBy->name} sent the rework back. Reason: ".\Illuminate\Support\Str::limit((string) ($this->context['reason'] ?? ''), 200),
                 'task_id' => $this->task->id,
                 'task_ref' => $this->task->task_id,
                 'task_name' => $this->task->display_task_name ?? $this->task->task_name,

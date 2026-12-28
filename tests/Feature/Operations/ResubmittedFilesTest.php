@@ -15,13 +15,14 @@ use App\Services\Operations\PrintQueueService;
 use App\Services\Operations\SubmissionOverview;
 use App\Services\Operations\SubmissionReviewService;
 use App\Support\Operations\ReviewChecklist;
+use App\Services\OperationsHandoverService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
-use Tests\Concerns\CompletesHandoverChecklist;
+use Tests\Concerns\CompletesOperationRework;
 use Tests\TestCase;
 
 /**
@@ -30,7 +31,7 @@ use Tests\TestCase;
  */
 class ResubmittedFilesTest extends TestCase
 {
-    use CompletesHandoverChecklist, DatabaseTransactions;
+    use CompletesOperationRework, DatabaseTransactions;
 
     private User $bd;
 
@@ -138,6 +139,12 @@ class ResubmittedFilesTest extends TestCase
         $task = $this->sendForRework($task);
         $this->assertSame(['rework', 'correction_required'], [$task->status, $task->operations_status]);
 
+        // The printing files wait until BD approved the new creatives.
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertOk()->assertSee('operation-rework-form')->assertDontSee('ppfUploadInput');
+        $this->tab($task)->assertForbidden();
+        $this->submitRework($task->fresh(), 'Fixed.');
+        app(OperationsReworkService::class)->moveToPreparePrintingFile($task->fresh(), $this->bd);
+
         // Removing keeps the record and the stored file, and is audited.
         $this->tab($task)->assertSee('Previous submission files')->call('removeAttachment', 0)->assertHasNoErrors()->assertSee('Removed from active submission')
             ->call('removeAttachment', 0)->call('removeAttachment', 1);
@@ -150,8 +157,14 @@ class ResubmittedFilesTest extends TestCase
         }
         $this->assertSame(2, DesignTaskStatusHistory::where('design_task_id', $task->id)->where('change_source', 'printing_attachment_superseded')->count());
 
-        // Without a corrected file it cannot be resubmitted.
-        $this->tab($task)->call('resubmitToOperations')->assertHasErrors('uploadIds');
+        // Without a corrected printing file it cannot be handed over.
+        $this->completeHandoverChecklist($task->fresh(), $this->designer->id);
+        try {
+            app(OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'signage');
+            $this->fail('Handed over without a corrected printing file.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('uploadIds', $e->errors());
+        }
 
         // A corrected file is a draft for Operations until the Designer resubmits; a draft can still be deleted.
         $this->save($task, ['fixed-a.png', 'fixed-b.png', 'wrong.png']);
@@ -160,7 +173,7 @@ class ResubmittedFilesTest extends TestCase
         $this->assertNotContains('fixed-a.png', $this->names($overview->creativeFiles($task->fresh())));
 
         $jobs = DesignTask::count();
-        $this->tab($task)->set('resubmitNote', 'Fixed.')->call('resubmitToOperations')->assertHasNoErrors()->assertRedirect();
+        $this->handOverAgain($task->fresh());
         $task = $task->fresh();
 
         $this->assertSame($jobs, DesignTask::count());
@@ -203,7 +216,7 @@ class ResubmittedFilesTest extends TestCase
 
         // A second resubmission of the same correction is refused and writes nothing.
         try {
-            app(OperationsReworkService::class)->resubmit($task, $this->designer);
+            app(OperationsReworkService::class)->submitForReview($task, $this->designer, [], null, null, 1);
             $this->fail('A duplicate resubmission was accepted.');
         } catch (ValidationException) {
         }
@@ -215,8 +228,7 @@ class ResubmittedFilesTest extends TestCase
         $task = $this->submitted();
         foreach (['v2.png', 'v3.png'] as $name) {
             $this->sendForRework($task);
-            $this->save($task, [$name]);
-            $this->tab($task)->call('resubmitToOperations')->assertHasNoErrors();
+            $this->finishRework($task->fresh(), null, fn ($t) => $this->save($t, [$name]));
         }
 
         $sections = app(SubmissionOverview::class)->resubmission($task->fresh());
@@ -225,13 +237,15 @@ class ResubmittedFilesTest extends TestCase
 
         // Third correction: files of an older round are history and are not changed by Remove.
         $this->sendForRework($task);
+        $this->submitRework($task->fresh());
+        app(OperationsReworkService::class)->moveToPreparePrintingFile($task->fresh(), $this->bd);
         $before = $task->fresh()->printing_attachments;
         $this->tab($task)->call('removeAttachment', 0);
         $this->assertSame($before, $task->fresh()->printing_attachments);
 
         // Approved: only the newest files go on to Approved Jobs / printing.
         $this->save($task, ['v4.png']);
-        $this->tab($task)->call('resubmitToOperations')->assertHasNoErrors();
+        $this->handOverAgain($task->fresh());
         $this->assertSame('approved', $this->sendForRework($task, approve: true)->operations_status);
         $this->assertSame(4, OperationsReviewCycle::where('design_task_id', $task->id)->orderByDesc('cycle_no')->value('approved_version'));
         $row = app(PrintQueueService::class)->inHouse($this->ops, ['search' => $task->task_id])[0];
@@ -240,7 +254,8 @@ class ResubmittedFilesTest extends TestCase
 
     public function test_only_the_assigned_designer_with_their_own_valid_uploads_can_replace_files(): void
     {
-        $task = $this->sendForRework($this->submitted());
+        $task = $this->submitRework($this->sendForRework($this->submitted()));
+        $task = app(OperationsReworkService::class)->moveToPreparePrintingFile($task, $this->bd);
         $other = $this->user('designer');
 
         Livewire::actingAs($other)->test(PreparePrintingFile::class, ['task' => $task])->assertForbidden();

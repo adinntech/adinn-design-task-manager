@@ -72,6 +72,7 @@ class DesignerBoardService
                 // Main Kanban with In-house jobs: their Sent to BD (Review) stage follows Prepare Printing File.
                 $columns = array_slice($columns, 0, 1, true) + [DesignTask::STATUS_INHOUSE_PRINT_REVIEW => 'Sent to BD (Review)'] + array_slice($columns, 1, null, true);
             }
+            unset($columns[DesignTask::STATUS_OPERATION_REWORK_REVIEW]); // placed next to Operation Rework below
             if (! $handover->contains('status', DesignTask::STATUS_OPERATIONS)) {
                 unset($columns[DesignTask::STATUS_OPERATIONS]);
             }
@@ -79,7 +80,7 @@ class DesignerBoardService
             // Rework is shown in two columns: rework asked by the BD, and corrections sent by the Operational
             // Team (status rework with operations_status correction_required). The status itself is unchanged.
             // In-house never involves Operations: only BD Rework, which also holds print files BD sent back.
-            $statuses = $this->withReworkColumns($statuses, ! $inhouseBoard);
+            $statuses = $this->withReworkColumns($statuses, ! $inhouseBoard, $handover->contains('status', DesignTask::STATUS_OPERATION_REWORK_REVIEW));
             // The shared board query is period-scoped and already returns some Operations tickets; replace them
             // with the always-visible set so each ticket appears exactly once.
             $tasks = $tasks->reject(fn (DesignTask $t) => array_key_exists($t->status, DesignTask::HANDOVER_STAGE_LABELS) || in_array($t->status, [DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK], true))
@@ -104,14 +105,20 @@ class DesignerBoardService
         ];
     }
 
-    /** "Rework" becomes "BD Rework", followed by "Operational Rework" (unless $operational is false). */
-    private function withReworkColumns(array $statuses, bool $operational = true): array
+    /**
+     * "Rework" becomes "BD Rework", followed by "Operation Rework" (unless $operational is false) and, only while a
+     * corrected ticket is with BD, a read-only "Operation Rework Review".
+     */
+    private function withReworkColumns(array $statuses, bool $operational = true, bool $withBd = false): array
     {
         $result = [];
         foreach ($statuses as $key => $label) {
             $result[$key] = $key === 'rework' ? 'BD Rework' : $label;
             if ($key === 'rework' && $operational) {
-                $result[self::OPERATIONAL_REWORK] = 'Operational Rework';
+                $result[self::OPERATIONAL_REWORK] = 'Operation Rework';
+                if ($withBd) {
+                    $result[DesignTask::STATUS_OPERATION_REWORK_REVIEW] = 'Operation Rework Review (BD)';
+                }
             }
         }
 
@@ -145,7 +152,7 @@ class DesignerBoardService
             ->with(['assigner:id,name'])
             ->where('designer_id', $designer->id)
             ->where(fn ($q) => $q->where('status', DesignTask::STATUS_PREPARE_PRINTING_FILE)->orWhere(fn ($w) => $w->inOperations())
-                ->orWhereIn('status', [DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK]))
+                ->orWhereIn('status', [DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK, DesignTask::STATUS_OPERATION_REWORK_REVIEW]))
             ->when(isset($filters['inhouse']), fn ($q) => $filters['inhouse'] ? $q->managedInhouse() : $q->notManagedInhouse())
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', "%{$search}%")
                 ->orWhere('task_name', 'like', "%{$search}%")->orWhere('party_name', 'like', "%{$search}%")))

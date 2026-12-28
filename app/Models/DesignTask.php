@@ -49,6 +49,15 @@ class DesignTask extends Model
     /** In-house: BD returned the printing files with remarks; the Designer fixes them and moves the job to BD again. */
     public const STATUS_INHOUSE_PRINT_REWORK = 'inhouse_print_rework';
 
+    /**
+     * Operation Rework: the Designer sent the corrected work of an Operations rework to BD, who verifies it and moves the
+     * ticket to Prepare Printing File. operations_status stays correction_required until the new handover.
+     */
+    public const STATUS_OPERATION_REWORK_REVIEW = 'operation_rework_review';
+
+    /** Where a ticket can be while an Operations rework is open: with the Designer, with BD, or being prepared again. */
+    public const OPERATION_REWORK_STATUSES = ['rework', self::STATUS_OPERATION_REWORK_REVIEW, self::STATUS_PREPARE_PRINTING_FILE];
+
     /** Display labels of the three In-house Projects statuses (merged into the task pages' label maps). */
     public const INHOUSE_STATUS_LABELS = [
         self::STATUS_PENDING_HEAD_APPROVAL => 'Awaiting Designer Head Approval',
@@ -58,10 +67,11 @@ class DesignTask extends Model
         self::STATUS_INHOUSE_PRINT_REWORK => 'Print File Rework (BD)',
     ];
 
-    /** Display labels for the two post-review stages. */
+    /** Display labels for the stages after BD's first review. */
     public const HANDOVER_STAGE_LABELS = [
         self::STATUS_PREPARE_PRINTING_FILE => 'Prepare Printing File',
         self::STATUS_OPERATIONS => 'Operations',
+        self::STATUS_OPERATION_REWORK_REVIEW => 'Operation Rework Review',
     ];
 
     /** Display only: teams that are no longer selectable but may be stored on older tickets. */
@@ -370,6 +380,18 @@ class DesignTask extends Model
         return $this->status === 'rework' && $this->operations_status === 'correction_required';
     }
 
+    /** Operations sent corrections and has not received the corrected job yet (it is with the Designer or BD). */
+    public function hasOpenOperationsCorrection(): bool
+    {
+        return $this->operations_status === 'correction_required';
+    }
+
+    /** Shows the "Operation Rework" label: Operations returned this job at least once. */
+    public function isOperationRework(): bool
+    {
+        return $this->hasOpenOperationsCorrection() || (int) $this->operations_rework_count > 0;
+    }
+
     public function printingMethodLabel(): ?string
     {
         return $this->printing_method ? (self::PRINTING_METHODS[$this->printing_method] ?? $this->printing_method) : null;
@@ -436,10 +458,10 @@ class DesignTask extends Model
         return $this->status === self::STATUS_OPERATIONS && $this->operations_status === 'received';
     }
 
-    /** Prepare Printing File or Operations: the stages whose Designer detail page shows all five tabs. */
+    /** Prepare Printing File, Operation Rework Review or Operations: the stages whose Designer detail page shows all five tabs. */
     public function isInPrintingWorkflowStage(): bool
     {
-        return $this->status === self::STATUS_PREPARE_PRINTING_FILE || $this->isInOperationsStage();
+        return in_array($this->status, [self::STATUS_PREPARE_PRINTING_FILE, self::STATUS_OPERATION_REWORK_REVIEW], true) || $this->isInOperationsStage();
     }
 
     public function operationsHandedOverBy()

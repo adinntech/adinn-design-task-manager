@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class DesignTaskEodRecord extends Model
 {
+    /** New creatives after an Operations correction; never counted in the overall progress. rework_count_snapshot = its round. */
+    public const OPERATION_REWORK = 'operation_rework';
+
     protected $fillable = [
         'design_task_id',
         'designer_id',

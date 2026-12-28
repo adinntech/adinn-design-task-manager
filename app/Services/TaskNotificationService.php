@@ -131,7 +131,7 @@ class TaskNotificationService
         }
     }
 
-    /** Screen 03: Operations sent a consolidated correction request; the ticket is back in the Designer's Rework column. */
+    /** Screen 03: Operations sent a consolidated correction request; the ticket is in the Designer's Operation Rework column. */
     public function operationsCorrectionRequested(DesignTask $task, User $requestedBy, int $remarkCount): void
     {
         $designer = $task->designer ?? User::find($task->designer_id);
@@ -142,7 +142,33 @@ class TaskNotificationService
 
         $this->send($designer, new TaskStatusChangedNotification($task, 'operations_correction_requested', $requestedBy, ['remarks' => $remarkCount]));
         $this->flag($designer, 'rework');
-        $this->push($designer, $task, 'Operations correction required', "{$requestedBy->name} sent {$remarkCount} correction ".Str::plural('remark', $remarkCount).'. Open the Operations tab to see them.', 'ops_correction', 'operations');
+        $this->push($designer, $task, 'Operations correction required', "{$requestedBy->name} sent {$remarkCount} correction ".Str::plural('remark', $remarkCount).'. Open the Progress Updates tab to see them.', 'ops_correction', 'operations');
+    }
+
+    /** Operation Rework: the Designer corrected the job; its BD verifies it in Operation Rework Review. */
+    public function operationReworkSubmitted(DesignTask $task, User $designer, int $reworkNo): void
+    {
+        $bd = $task->assigner ?? User::find($task->assigned_by);
+
+        if (! $bd) {
+            return;
+        }
+
+        $this->send($bd, new TaskStatusChangedNotification($task, 'operation_rework_submitted', $designer, ['rework' => $reworkNo]));
+        $this->flag($bd, 'status');
+    }
+
+    /** Operation Rework Review: BD sent the corrected work back to the Designer. */
+    public function operationReworkReturned(DesignTask $task, User $bd, string $reason): void
+    {
+        $designer = $task->designer ?? User::find($task->designer_id);
+
+        if (! $designer) {
+            return;
+        }
+
+        $this->send($designer, new TaskStatusChangedNotification($task, 'operation_rework_returned', $bd, ['reason' => $reason]));
+        $this->flag($designer, 'status');
     }
 
     /** Screen 03: the Designer resubmitted after a correction; the vertical's Operations users review it again. */

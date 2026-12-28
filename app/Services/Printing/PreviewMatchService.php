@@ -5,6 +5,7 @@ namespace App\Services\Printing;
 use App\Models\DesignTask;
 use App\Models\PrintPreviewCheck;
 use App\Models\User;
+use App\Services\Operations\OperationsReworkService;
 use App\Services\PrintingFilePreviewService;
 use App\Services\TaskAttachmentCatalog;
 use GdImage;
@@ -455,7 +456,12 @@ class PreviewMatchService
             }
         }
 
+        // After an Operation Rework the files of the earlier submission are only history: Operations gets the corrected ones.
+        $active = $task->hasOpenOperationsCorrection() ? OperationsReworkService::uploadVersion($task) : OperationsReworkService::submittedVersion($task);
         foreach ([...array_values(array_diff_key($files, $rows)), ...$older] as $file) {
+            if (OperationsReworkService::fileVersion($file) < $active) {
+                continue;
+            }
             $items[] = [
                 'key' => sha1(PrintingFilePreviewService::keyFor($file).'|whole'), 'row' => null, 'label' => (string) $file['name'], 'file' => $file, 'file_name' => (string) $file['name'],
                 'box' => null, 'whole' => true, 'why' => $this->unreadable($file),

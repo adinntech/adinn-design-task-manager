@@ -12,7 +12,8 @@
         │   └─ Rework Completion 2
         ├─ Rework #2
         │   └─ Rework Completion 1
-        └─ Final BD Approval        (only when the task is completed)
+        ├─ Final BD Approval        (only when the task is completed)
+        └─ Operation Rework #1      (returned by Operations; its new creatives)
 
     Every rework cycle is a DIRECT child (sibling branch) of the Submission
     root — never nested under another rework. Each rework holds only its own
@@ -82,7 +83,7 @@
     .ptl-child-grid div span{display:block;font-size:10px;text-transform:uppercase;color:#98a2b3;font-weight:800;letter-spacing:.04em}
     .ptl-child-grid div strong{display:block;margin-top:3px;font-size:13px;color:#344054}
 
-    .ptl-file{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:6px 10px;border-radius:8px;text-decoration:none;font-size:11px;font-weight:850;white-space:nowrap;background:#fff;border:1px solid #d0d5dd;color:#344054}
+    .ptl-file{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:6px 10px;border-radius:8px;text-decoration:none;font-size:11px;font-weight:850;max-width:100%;overflow-wrap:anywhere;background:#fff;border:1px solid #d0d5dd;color:#344054}
 
     @media(max-width:700px){
         .ptl-branches{grid-template-columns:1fr}
@@ -232,6 +233,42 @@
                                 </div>
                             @else
                                 <div class="ptl-empty" style="margin-top:10px">No rework submission yet in this cycle.</div>
+                            @endif
+                        </div>
+
+                    @elseif($branch['type'] === 'operation_rework')
+                        <div class="ptl-card is-rework" data-testid="ptl-operation-rework">
+                            <div class="ptl-card-head">
+                                <span class="ptl-badge is-rework">Operation Rework #{{ $branch['ordinal'] }}</span>
+                                <span class="ptl-card-meta">Returned {{ $branch['startedAt']?->format('d M Y · h:i A') ?? '—' }}</span>
+                            </div>
+                            <div class="ptl-grid">
+                                <div class="ptl-cell"><span>Returned By</span><strong>{{ $branch['sentBy'] ?? 'Operations' }}</strong></div>
+                                <div class="ptl-cell"><span>Failed Items</span><strong>{{ $branch['failedItems'] }}</strong></div>
+                            </div>
+                            @if($branch['children']->isNotEmpty())
+                                <div class="ptl-children">
+                                    @foreach($branch['children'] as $child)
+                                        <div class="ptl-child {{ $ptlChildrenAll && $child->is($ptlChildrenAll) ? 'is-latest' : '' }}">
+                                            <span class="ptl-child-order">{{ $loop->remaining + 1 }}</span>
+                                            <div class="ptl-child-head">
+                                                <div class="ptl-child-meta">
+                                                    <strong>New Creatives {{ $loop->remaining + 1 }}</strong>
+                                                    <span>by {{ $child->designer?->name ?? '—' }} · {{ $child->submitted_at?->format('d M Y · h:i A') }}</span>
+                                                </div>
+                                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                                                    @foreach($child->attachment_links as $link)<a class="ptl-file" target="_blank" href="{{ $link['url'] }}" title="Download">⬇ {{ $link['name'] }}</a>@endforeach
+                                                </div>
+                                            </div>
+                                            <div class="ptl-child-grid">
+                                                <div><span>Reworked Creatives</span><strong>{{ $child->completed_count }}</strong></div>
+                                                @if($child->time_taken_text)<div><span>Time Taken</span><strong>{{ $child->time_taken_text }}</strong></div>@endif
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @else
+                                <div class="ptl-empty" style="margin-top:10px">No new creatives added yet for this rework.</div>
                             @endif
                         </div>
 

@@ -6,6 +6,7 @@ use App\Models\DesignTask;
 use App\Models\DesignTaskStatusHistory;
 use App\Models\User;
 use App\Services\Operations\IncomingSubmissionService;
+use App\Services\Operations\OperationsReworkService;
 use App\Services\Printing\PreviewMatchService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -24,7 +25,7 @@ use App\Support\Operations\OperationsTaskWriter;
  */
 class OperationsHandoverService
 {
-    public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist, private readonly PreviewMatchService $previews) {}
+    public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist, private readonly PreviewMatchService $previews, private readonly OperationsReworkService $rework) {}
 
     /**
      * $print holds the Printing Details from the Prepare Printing File tab (print_type, print_material,
@@ -41,7 +42,7 @@ class OperationsHandoverService
 
         $details = $print === null ? [] : self::validatePrintDetails($print);
 
-        DB::transaction(function () use ($task, $designer, $team, $details) {
+        $cycle = DB::transaction(function () use ($task, $designer, $team, $details) {
             $locked = DesignTask::query()->lockForUpdate()->findOrFail($task->id);
 
             if (! $locked->canBePreparedForPrintingBy($designer)) {
@@ -86,6 +87,11 @@ class OperationsHandoverService
                 throw ValidationException::withMessages(['handover' => 'Complete all six verification stages before moving this ticket to Operations.']);
             }
 
+            // Operation Rework: Operations already has this job, so it goes back as the next review cycle.
+            if ($locked->hasOpenOperationsCorrection()) {
+                return $this->rework->handBack($locked, $designer, $details);
+            }
+
             OperationsTaskWriter::update($locked, [
                 'status' => 'completed',
                 'operations_status' => 'received',
@@ -104,10 +110,12 @@ class OperationsHandoverService
                 'change_source' => 'moved_to_operations',
                 'note' => 'Moved to Operations ('.DesignTask::OPERATIONS_TEAMS[$team].') from Prepare Printing File and marked Completed. Designer verification: 6 of 6 stages verified.',
             ]);
+
+            return null;
         });
 
         $fresh = $task->fresh();
-        $this->notifications->movedToOperations($fresh, $designer);
+        $cycle ? $this->notifications->operationsReworkResubmitted($fresh, $designer, $cycle->rework_no) : $this->notifications->movedToOperations($fresh, $designer);
 
         return $fresh;
     }

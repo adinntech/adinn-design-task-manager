@@ -8,7 +8,6 @@ use App\Models\OperationsCorrectionRemark;
 use App\Models\OperationsOutsourceJob;
 use App\Models\OperationsReviewStage;
 use App\Models\User;
-use App\Services\Operations\OperationsReworkService;
 use App\Services\Operations\ReworkQueueService;
 use App\Services\Operations\SubmissionReviewService;
 use App\Support\Operations\ReviewChecklist;
@@ -18,6 +17,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\CompletesOperationRework;
 use Tests\TestCase;
 
 /**
@@ -27,7 +27,7 @@ use Tests\TestCase;
  */
 class JobReviewWorkflowTest extends TestCase
 {
-    use DatabaseTransactions;
+    use CompletesOperationRework, DatabaseTransactions;
 
     private string $tag;
 
@@ -340,7 +340,7 @@ class JobReviewWorkflowTest extends TestCase
 
         // Designer resubmits (existing flow), Operations reviews again and marks another correction.
         $task->refresh()->update(['printing_attachments' => array_merge($task->printing_attachments, [['disk' => 'spaces', 'path' => 'print/v2/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 10, 'version' => 2]])]);
-        app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($task->fresh(), 'Fixed.');
         $this->review->startReview($task->fresh(), $this->ops, null, null);
         // Only the item marked ✗ last round is checked again; it is still wrong, so a second round is sent.
         $this->completeAll($task, ['content_verification' => ['text_spelling']]);
@@ -394,7 +394,7 @@ class JobReviewWorkflowTest extends TestCase
 
         // The Designer resubmits: the job is back on Submission Job as Resubmitted.
         $task->refresh()->update(['printing_attachments' => array_merge($task->printing_attachments, [['disk' => 'spaces', 'path' => 'print/v2/fix.pdf', 'name' => 'fix.pdf', 'size' => 10, 'version' => 2]])]);
-        app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($task->fresh(), 'Fixed.');
         $list()->assertSee($task->task_id)->assertSeeHtml('sj-status sj-st-resub');
     }
 
@@ -411,7 +411,7 @@ class JobReviewWorkflowTest extends TestCase
 
         // The Designer resubmits: still on Rework (Resubmitted) until Operations approves it.
         $task->refresh()->update(['printing_attachments' => array_merge($task->printing_attachments, [['disk' => 'spaces', 'path' => 'print/v2/fix.pdf', 'name' => 'fix.pdf', 'size' => 10, 'version' => 2]])]);
-        app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($task->fresh(), 'Fixed.');
         $rework()->assertSee($task->task_id)->assertSee('Resubmitted');
 
         // Approved after the corrections: resolved, so it moves to Approved Jobs and leaves Rework.
@@ -558,7 +558,7 @@ class JobReviewWorkflowTest extends TestCase
 
         $task->refresh()->update(['printing_attachments' => array_merge($task->printing_attachments, [['disk' => 'spaces', 'path' => 'print/v2/b.pdf', 'name' => 'b.pdf', 'size' => 10, 'version' => 2]])]);
         \DB::table('design_tasks')->where('id', $task->id)->update(['assigned_at' => '2026-01-05 10:30:00']); // the Designer's own upload is outside Operations
-        app(OperationsReworkService::class)->resubmit($task->fresh(), $this->designer, 'Fixed.');
+        $this->finishRework($task->fresh(), 'Fixed.');
         $this->review->startReview($task->fresh(), $this->ops, null, null);
         $this->completeAll($task);
         $this->review->completeVerification($task->fresh(), $this->ops, now()->addDays(6)->format('Y-m-d').'T17:30');
