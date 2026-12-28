@@ -657,7 +657,7 @@
                 if (reopen) { sessionStorage.removeItem('opsCalOpen'); const job = this.find(reopen); if (job) this.$nextTick(() => { this.ev = job; }); }
                 if (!head) this.$watch('day', (day) => { window.opsCalendarDay = day; }); // kept when the page refreshes itself
             },
-            // Atelier: the dark tile in the month glides to the chosen day.
+            // Atelier: the tile of the chosen day opens from the centre of its own box; it does not travel between days.
             place() {
                 const mark = this.$root.querySelector('.at-mark'), cell = this.$root.querySelector('.gcal-cell[data-date="' + this.day + '"]');
                 const swatch = mark ? mark.querySelector('.at-swatch') : this.$root.querySelector('.gcal-col[data-date="' + this.day + '"]');
@@ -665,7 +665,13 @@
                 if (! mark) return;
                 mark.classList.toggle('is-off', ! cell || this.tab === 'late');
                 if (cell) Object.assign(mark.style, { transform: 'translate(' + cell.offsetLeft + 'px,' + cell.offsetTop + 'px)', width: cell.offsetWidth + 'px', height: cell.offsetHeight + 'px' });
-                requestAnimationFrame(() => mark.classList.add('is-set')); // no glide on the first placement
+                if (cell && mark.classList.contains('is-set') && mark.dataset.day !== this.day && ! window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    const open = [{ clipPath: 'inset(50% round 15px)' }, { clipPath: 'inset(-34px round 15px)' }], how = { duration: 480, easing: 'cubic-bezier(.45,.05,.25,1)' }; // beyond the edge: room for the shadow
+                    if (mark.opening) mark.opening.forEach((a) => a.cancel());
+                    mark.opening = [mark.animate(open, { ...how, pseudoElement: '::before' }), mark.animate(open, { ...how, pseudoElement: '::after' }), swatch.animate(open, how)];
+                }
+                if (cell) mark.dataset.day = this.day;
+                requestAnimationFrame(() => mark.classList.add('is-set')); // nothing opens on the first placement
             },
             // Atelier month: if a day has no room for its lines, the whole month is set closer; "+N more" counts the names left out.
             names() {

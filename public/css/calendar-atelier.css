@@ -1,12 +1,12 @@
 /* Production calendar, "atelier" look: the "studio-plain" design, refined.
    - The chosen day stands in a dark panel under a red studio light. The light moves along with the weekday, the big date rolls
-     over, and the dark tile in the month (the panel in small) glides to the chosen date.
+     over, and the tile of the chosen date opens from the centre of its own box.
    - Behind it a printed flex moves in that light, and the date is printed on it (js/calendar-cloth.js). Without WebGL: the CSS light.
    - A job stands on the line of its own progress. Below the day's jobs: the next 7 days, each a stack with one piece per job, and
      the late jobs, which open in the same panel.
    - The line under the title is the mix of statuses. On phones a day has the same line in small
      (.at-strip): one piece per job, as wide as its print is large.
-   - In the month and the week there are no boxes: a job is its name on a thin line, as in the panel. The line is drawn in the colour of
+   - In the month every day is a grey box (--day); the week has no boxes. A job is its name on a thin line, as in the panel. The line is drawn in the colour of
      its status as far as the job is. Finished jobs of the month are one quiet count under the names.
    Used when $look in operations/calendar.blade.php is 'atelier'; only touches .gcal-atelier. */
 @property --light{syntax:"<percentage>";inherits:true;initial-value:0%}
@@ -188,10 +188,13 @@
 .gcal.gcal-atelier .gcal-month{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto var(--wk);gap:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 .gcal.gcal-atelier .gcal-dow{display:block;padding:0 14px 7px;border:0;background:none;color:var(--sub);font-size:12.5px;font-weight:500;line-height:18px;letter-spacing:0;text-align:left;text-transform:none}
 .gcal.gcal-atelier .gcal-dow.is-today{color:var(--accent-deep);font-weight:650}
-.gcal.gcal-atelier .gcal-cell{position:relative;z-index:1;display:grid;grid-template:auto auto minmax(0,1fr)/auto minmax(0,1fr);gap:0;align-items:baseline;min-width:0;min-height:0;padding:var(--top) 14px var(--end);border:0;border-top:1px solid var(--hair);border-radius:0;background:none;box-shadow:none;overflow:visible;font-size:var(--nf);cursor:pointer;container:day/size}
+.gcal.gcal-atelier .gcal-cell{position:relative;z-index:1;display:grid;grid-template:auto auto minmax(0,1fr)/auto minmax(0,1fr);gap:0;align-items:baseline;min-width:0;min-height:0;padding:var(--top) 14px var(--end);border:0;border-top:1px solid transparent;border-radius:0;background:none;box-shadow:none;overflow:visible;font-size:var(--nf);cursor:pointer;container:day/size}
 .gcal.gcal-atelier .gcal-cell:hover{background:none}
-.gcal.gcal-atelier .gcal-cell::before{content:"";position:absolute;z-index:-1;inset:var(--tile);border-radius:var(--tr);background:var(--soft);opacity:0;transition:opacity .18s}
-.gcal.gcal-atelier .gcal-cell:not(.is-sel):hover::before{opacity:1}
+.gcal.gcal-atelier .gcal-cell::before{content:"";position:absolute;z-index:-1;inset:var(--tile);border-radius:var(--tr);background:var(--day);box-shadow:inset 0 0 0 1px var(--day-rim);transition:background-color .18s}
+.gcal.gcal-atelier .gcal-cell:not(.is-sel):hover::before{background:var(--day-on)}
+.gcal.gcal-atelier .gcal-cell.is-sel::before{opacity:0} /* the chosen day has its own tile (.at-mark) */
+.gcal.gcal-atelier .gcal-month{--day:#F9F9F9;--day-on:#F3F3F3;--day-rim:#EEEEEE;--faint:#756B6E}
+.gcal.gcal-atelier .gcal-cell:not(.is-sel) .gcal-row{--rule:linear-gradient(var(--dot),var(--dot)) 0 0/var(--done,0%) 100% no-repeat,#E3E0E0}
 .gcal.gcal-atelier .gcal-daynum,.gcal.gcal-atelier .gcal-cell:hover .gcal-daynum{grid-area:1/1;align-self:baseline;display:block;min-width:0;height:var(--dh);margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-family:inherit;font-size:var(--df);font-weight:650;line-height:var(--dh);letter-spacing:-.035em;word-spacing:.14em;text-align:left;white-space:nowrap;font-variant-numeric:lining-nums proportional-nums;transition:color .25s}
 .gcal.gcal-atelier .gcal-cell:not(:has(.gcal-row)) .gcal-daynum{color:var(--faint);font-weight:400}
 .gcal.gcal-atelier .gcal-cell.is-today .gcal-daynum{margin-left:-7px;padding:0 8px 0 7px;border-radius:9px;background:var(--accent);box-shadow:none;color:#fff}
@@ -227,12 +230,12 @@
 .gcal.gcal-atelier .gcal-cell.is-out:not(.is-sel)>*{opacity:.55}
 .gcal.gcal-atelier .gcal-cell.is-out:has(.gcal-row):not(.is-sel) .gcal-daynum{color:var(--ink)}
 .gcal.gcal-atelier .gcal-cell.is-out .gcal-row{opacity:1}
-.at-mark{position:absolute;z-index:0;left:0;top:0;opacity:0}
+.at-mark{position:absolute;z-index:0;left:0;top:0;box-sizing:border-box;padding:var(--tile);border-radius:calc(var(--tr) + 4px);background:var(--day) content-box;opacity:0} /* grey like the other days until its tile has opened */
 .at-mark::before,.at-mark::after{content:"";position:absolute;inset:var(--tile);border-radius:var(--tr);background:var(--blush);box-shadow:0 12px 20px -14px rgba(120,30,30,.42)}
 /* the chosen day: halftone dots, as in a print seen close (js/calendar-cloth.js), its date in red; without WebGL it is plain */
 .at-swatch{position:absolute;isolation:isolate;inset:var(--tile);border-radius:var(--tr);overflow:hidden}
 .at-mark::after{background:none;box-shadow:inset 0 0 0 1px var(--rim)}
-.at-mark.is-set{opacity:1;transition:transform .7s cubic-bezier(.22,.9,.24,1),width .7s var(--ease),height .7s var(--ease),opacity .3s}
+.at-mark.is-set{opacity:1;transition:opacity .3s}
 .at-mark.is-off{opacity:0}
 .gcal.gcal-atelier .gcal-cell.is-sel{background:none;box-shadow:none}
 .gcal.gcal-atelier .gcal-cell.is-sel:not(.is-today) .gcal-daynum,.gcal.gcal-atelier .gcal-cell.is-sel:not(.is-today):hover .gcal-daynum{color:var(--accent)}
