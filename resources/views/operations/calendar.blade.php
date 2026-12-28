@@ -69,6 +69,8 @@
     // One icon per vertical, rendered once and shared by every job on the page.
     $icons = collect(array_keys(\App\Models\User::OPERATION_VERTICALS))->push('all')->mapWithKeys(fn ($v) => [$v => trim(view('operations.partials.vertical-icon', ['v' => $v])->render())]);
     $statusIcons = [
+        'machine_not_assigned' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+        'in_progress' => '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>',
         'yet_to_print' => '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
         'printed' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>',
         'collected' => '<path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
@@ -267,6 +269,15 @@
                         <p class="gcal-range-hint" x-show="!pickMonth" x-text="hint()"></p>
                     </div>
                 </div>
+                <div class="gcal-f" x-data="{ o: false }" @click.outside="o = false" @keydown.escape.stop="o = false"><span>Status</span>
+                    <button type="button" class="gcal-sel" :class="o && 'is-open'" @click="o = !o" aria-haspopup="listbox" :aria-expanded="o.toString()" data-testid="cal-f-status"><em>{{ $statuses[$filters['status'] ?? '']['label'] ?? 'All statuses' }}</em>{!! $chev !!}</button>
+                    <ul class="gcal-opts" x-show="o" x-cloak x-transition.origin.top.duration.160ms role="listbox">
+                        <li><button type="button" role="option" class="{{ ($filters['status'] ?? '') === '' ? 'is-sel' : '' }}" @click="o = false; chosen($el); setFilter('status', '')"><span>All statuses</span>{!! $tick !!}</button></li>
+                        @foreach($statuses as $key => $status)
+                            <li><button type="button" role="option" class="{{ ($filters['status'] ?? '') === $key ? 'is-sel' : '' }}" @click="o = false; chosen($el); setFilter('status', '{{ $key }}')"><span>{{ $status['label'] }}</span>{!! $tick !!}</button></li>
+                        @endforeach
+                    </ul>
+                </div>
                 <div class="gcal-f" x-data="{ o: false }" @click.outside="o = false" @keydown.escape.stop="o = false"><span>Vertical</span>
                     <button type="button" class="gcal-sel" :class="o && 'is-open'" @click="o = !o" aria-haspopup="listbox" :aria-expanded="o.toString()" data-testid="cal-f-vertical"><em>{{ $headBar['verticals'][$filters['vertical'] ?? ''] ?? 'All verticals' }}</em>{!! $chev !!}</button>
                     <ul class="gcal-opts" x-show="o" x-cloak x-transition.origin.top.duration.160ms role="listbox">
@@ -328,7 +339,7 @@
             @if($look === 'press')<div class="gcal-press-key"><span><i></i>To print</span><span><i class="is-late"></i>Late</span><span>Taller means more sq ft</span></div>@endif
         </section>
     @else
-    {{-- Colour legend of the three print statuses (no filters). --}}
+    {{-- Colour legend of the print statuses (no filters). --}}
     <div class="gcal-legend" data-testid="cal-statuses">
         <ul aria-label="Status colours">
             @foreach($statuses as $key => $status)
@@ -462,18 +473,18 @@
         <div class="gcal-list-tools">
             <input type="search" x-model="lf.q" placeholder="Search task ID, print ID, name, client…" data-testid="cal-list-search">
             <select x-model="lf.vertical"><option value="">All verticals</option>@foreach($headBar['verticals'] as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
-            <select x-model="lf.machine"><option value="">All machines</option>@foreach($headBar['machines'] as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
+            <select x-show="list !== 'machine_not_assigned'" x-model="lf.machine"><option value="">All machines</option>@foreach($headBar['machines'] as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
             <select x-model="lf.operator"><option value="">All Printing Operators</option>@foreach($headBar['operators'] as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
             <button type="button" class="gcal-f-reset" @click="lf = {q:'',vertical:'',machine:'',operator:''}">Clear</button>
         </div>
         <div class="gcal-list-body">
             <table>
-                <thead><tr><th>Task ID</th><th>Print ID</th><th>Task name</th><th>Client</th><th>Vertical</th><th>Machine</th><th>Date</th><th>Status</th></tr></thead>
+                <thead><tr><th>Task ID</th><th>Print ID</th><th>Task name</th><th>Client</th><th>Vertical</th><th x-show="list !== 'machine_not_assigned'">Machine</th><th>Date</th><th>Status</th></tr></thead>
                 <tbody>
                     <template x-for="r in listRows()" :key="r.id">
                         <tr @click="ev = r" tabindex="0" @keydown.enter="ev = r">
                             <td x-text="r.task_id"></td><td x-text="r.print_id || '—'"></td><td class="is-name" x-text="plain(r.task_name)" :title="r.task_name"></td><td x-text="r.client || '—'"></td>
-                            <td x-text="r.vertical_label"></td><td x-text="r.machine || '—'"></td>
+                            <td x-text="r.vertical_label"></td><td x-show="list !== 'machine_not_assigned'" x-text="r.machine || '—'"></td>
                             <td x-text="fmt(r.date)"></td><td><span class="gcal-list-pill" :class="'gcal-t-' + r.tone" x-text="r.status"></span></td>
                         </tr>
                     </template>
@@ -1022,7 +1033,7 @@
                 if (first) { const el = this.$root.querySelector('[data-date="' + first + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
             },
             match() { this.$root.querySelectorAll('[data-task], [data-job]').forEach((el) => el.classList.toggle('is-match', this.found.has(el.dataset.task || el.dataset.job))); }, // the jobs the search found
-            openList(key) { this.lf = {q:'',vertical:'',machine:'',operator:''}; this.list = key; },
+            openList(key) { const on = new URL(location.href).searchParams.get('status'); if (on && on !== key) { this.setFilter('status', key); return; } /* the page holds only the filtered status: show the other one instead */ this.lf = {q:'',vertical:'',machine:'',operator:''}; this.list = key; },
             listRows() {
                 const q = this.lf.q.trim().toLowerCase(), f = this.lf;
                 return Object.values(this.jobs).filter((j) => j.key === this.list
@@ -1030,7 +1041,7 @@
                     && (!q || [j.task_id, j.print_id, j.task_name, j.client, j.project_number].join(' ').toLowerCase().includes(q)))
                     .sort((a, b) => a.date.localeCompare(b.date));
             },
-            listLabel() { const j = Object.values(this.jobs).find((x) => x.key === this.list); return j ? j.status : ({yet_to_print:'Yet to Print',printed:'Printed',collected:'Collected',on_hold:'On Hold',aborted:'Aborted'})[this.list] || ''; },
+            listLabel() { const j = Object.values(this.jobs).find((x) => x.key === this.list); return j ? j.status : (@js(array_map(fn ($s) => $s['label'], $statuses)))[this.list] || ''; },
             listTone() { const j = Object.values(this.jobs).find((x) => x.key === this.list); return j ? j.tone : ''; },
             fmt(d) { return d ? new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; },
             back() { if (this.out) return; this.out = true; setTimeout(() => { this.ev = null; this.out = false; }, 280); },

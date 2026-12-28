@@ -374,16 +374,20 @@ class PrintingCollectionTest extends TestCase
 
     // ------------------------------------------------------------------ status movement on the calendar
 
-    public function test_a_job_moves_through_the_three_calendar_statuses_on_its_planned_date(): void
+    public function test_a_job_moves_through_the_calendar_statuses_on_its_planned_date(): void
     {
         $this->at('2031-03-03 09:00:00');
         $task = $this->job();
         $flow = app(PrintingWorkflowService::class);
-        $flow->allocate($task, $this->manager, 'grando_solvent');
 
         $check = function (string $status, array $timeline) use ($task) {
             foreach ([[$this->ops, 'operations.calendar'], [$this->manager, 'printing.calendar'], [$this->one, 'printing.calendar']] as [$user, $route]) {
                 $page = $this->actingAs($user)->get(route($route, ['date' => '2031-03-05']))->assertOk();
+                if ($status === 'machine_not_assigned' && $user->is($this->one)) {
+                    $page->assertDontSee($task->task_id); // a Printing Operator only gets jobs that have a machine
+
+                    continue;
+                }
                 $html = $page->getContent();
                 // The job shows in its status colour (the legend has no lists).
                 $tone = OperationsCalendarService::PRINT_STATUSES[$status]['tone'];
@@ -395,10 +399,12 @@ class PrintingCollectionTest extends TestCase
             return $event;
         };
         $steps = ['Operations Verified', 'Awaiting Printing'];
+        $check('machine_not_assigned', $steps);
+        $flow->allocate($task, $this->manager, 'grando_solvent');
         $check('yet_to_print', $steps);
         $this->at('2031-03-04 10:00:00');
         $flow->start($task, $this->one);
-        $this->assertSame('Printing', $check('yet_to_print', [...$steps, 'Printing Started'])['progress']);
+        $this->assertSame('Printing', $check('in_progress', [...$steps, 'Printing Started'])['progress']);
         $this->at('2031-03-04 12:00:00');
         $flow->complete($task, $this->one, ['printed_quantity' => 1]);
         $check('printed', [...$steps, 'Printing Started', 'Printing Completed']);

@@ -22,9 +22,11 @@ class OperationsCalendarService
 {
     public const VIEWS = ['month' => 'Month', 'week' => 'Week'];
 
-    /** The three statuses of the calendar, its status lists and its legend. */
+    /** The statuses of the calendar, its status lists and its legend, in the order a job goes through them (see status()). */
     public const PRINT_STATUSES = [
+        'machine_not_assigned' => ['label' => 'Machine Not Assigned', 'tone' => 'purple'],
         'yet_to_print' => ['label' => 'Yet to Print', 'tone' => 'orange'],
+        'in_progress' => ['label' => 'In Progress', 'tone' => 'teal'],
         'printed' => ['label' => 'Printed', 'tone' => 'blue'],
         'collected' => ['label' => 'Collected', 'tone' => 'green'],
     ];
@@ -34,6 +36,9 @@ class OperationsCalendarService
         'on_hold' => ['label' => 'On Hold', 'tone' => 'grey'],
         'aborted' => ['label' => 'Aborted', 'tone' => 'maroon'],
     ];
+
+    /** Still to be printed: what can be late or overdue. */
+    private const NOT_PRINTED = ['machine_not_assigned', 'yet_to_print', 'in_progress'];
 
     /** Order of the jobs within one day: the task's own priority, most important first. */
     private const PRIORITY_ORDER = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
@@ -115,8 +120,8 @@ class OperationsCalendarService
     {
         return match (true) {
             $status === 'on_hold' => ['hold', $holdReason ? 'On hold: '.$holdReason : 'On hold'],
-            $status !== 'yet_to_print' => ['done', self::HEAD_STATUSES[$status]['label']],
-            $allocation === null => ['machine', 'No machine yet'],
+            ! in_array($status, self::NOT_PRINTED, true) => ['done', self::HEAD_STATUSES[$status]['label']],
+            $status === 'machine_not_assigned' => ['machine', self::PRINT_STATUSES[$status]['label']],
             default => ['print', $allocation->statusLabel().' on '.$allocation->machineName()],
         };
     }
@@ -174,7 +179,7 @@ class OperationsCalendarService
                 'timeline' => $this->timeline($reviews->get($task->id), $allocation, $head ? $task : null, $names),
                 'date' => $at->format('Y-m-d'),
                 'when' => $at->format('D, d M Y, h:i A'),
-                'overdue' => $at->isPast() && $status === 'yet_to_print',
+                'overdue' => $at->isPast() && in_array($status, self::NOT_PRINTED, true),
                 // Operations opens Job Review; the Printing Team the job page.
                 // The Operations Head has no job page (Calendar only): no link.
                 'url' => $head ? null : route($printingTeam ? 'printing.job.show' : 'operations.submissions.show', $task->task_id),
@@ -323,13 +328,22 @@ class OperationsCalendarService
         return $steps;
     }
 
-    /** Key of PRINT_STATUSES, from what the operators recorded. Being printed is still Yet to Print. */
+    /**
+     * Key of PRINT_STATUSES, always worked out from what was recorded: no machine allocated by the Printing Manager
+     * (or only a cancelled allocation), allocated but not started, started (a paused job stays In Progress),
+     * printed, collected. Nothing is stored, so it follows the workflow by itself.
+     */
     private function status(?PrintingAllocation $allocation): string
     {
-        return match ($allocation?->stage()) {
+        if ($allocation === null) {
+            return 'machine_not_assigned';
+        }
+
+        return match ($allocation->stage()) {
             'collected' => 'collected',
             'completed' => 'printed',
-            default => 'yet_to_print',
+            'printing', 'stopped' => 'in_progress',
+            default => blank($allocation->machine) ? 'machine_not_assigned' : 'yet_to_print',
         };
     }
 

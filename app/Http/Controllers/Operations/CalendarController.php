@@ -26,14 +26,15 @@ class CalendarController extends Controller
         // The Operations Head's own calendar (read only): every vertical, with the jobs On Hold and Aborted.
         $head = $user->isOperationsHead() && $request->routeIs('ops-head.*');
         $routeName = $head ? 'ops-head.calendar' : ($printingTeam ? 'printing.calendar' : 'operations.calendar');
-        $filters = $this->headFilters($request); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
+        $statuses = $head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES;
+        $filters = $this->headFilters($request, $statuses); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
 
         $range = $this->headRange($request); // custom date range picked in the mini calendar
         $built = $calendar->build($user, is_string($request->query('view')) ? $request->query('view') : 'month', is_string($request->query('date')) ? $request->query('date') : null, $printingTeam, $head, $filters, $range, true);
 
         return view('operations.calendar', $built + [
             'views' => OperationsCalendarService::VIEWS,
-            'statuses' => $head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES,
+            'statuses' => $statuses,
             'routeName' => $routeName,
             'printingTeam' => $printingTeam,
             'headView' => true,
@@ -74,12 +75,13 @@ class CalendarController extends Controller
     }
 
     /** The Head's filter values, each checked against what it may be (anything else is ignored). */
-    private function headFilters(Request $request): array
+    private function headFilters(Request $request, array $statuses): array
     {
         $pick = fn (string $key, array $allowed) => is_string($request->query($key)) && in_array($request->query($key), $allowed, true) ? $request->query($key) : '';
         $q = $request->query('q');
 
         return array_filter([
+            'status' => $pick('status', array_keys($statuses)),
             'vertical' => $pick('vertical', array_keys(User::OPERATION_VERTICALS)),
             'machine' => $pick('machine', array_keys(MachineCatalog::names())),
             'operator' => $pick('operator', array_map('strval', array_keys($this->operators()))),
@@ -130,7 +132,7 @@ class CalendarController extends Controller
             'operators' => $this->operators(),
             'reset' => route($routeName, ['view' => $view, 'date' => $date->format('Y-m-d')]),
             'filtered' => $filters !== [] || $ranged,
-            'active' => count(array_diff_key($filters, ['status' => 1])),
+            'active' => count($filters),
         ];
     }
 }

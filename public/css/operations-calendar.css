@@ -8,8 +8,9 @@
 .gcal-t-orange{--c:#B45309;--bg:#FEF3E2}
 .gcal-t-blue{--c:#1A73E8;--bg:#E8F1FD}
 .gcal-t-green{--c:#2E7D32;--bg:#E8F5E9}
-/* Operations Head calendar only */
 .gcal-t-purple{--c:#6D28D9;--bg:#F1EAFE}
+.gcal-t-teal{--c:#0F766E;--bg:#E3F5F3}
+/* Operations Head calendar only */
 .gcal-t-grey{--c:#52525B;--bg:#EDEDEF}
 .gcal-hold{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#EDEDEF;color:#333;font-size:12.5px;overflow-wrap:anywhere}
 

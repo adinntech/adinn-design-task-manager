@@ -178,7 +178,7 @@ class OperationsHeadTest extends TestCase
         $json = json_decode(html_entity_decode(preg_replace('/^.*?<script type="application\/json"[^>]*>(.*?)<\/script>.*$/s', '$1', $page)), true);
         $this->assertIsArray($json, 'The calendar data is on the page.');
         $byId = collect($json)->keyBy('task_id');
-        $this->assertSame(['Yet to Print', 'On Hold'], [$byId[$ready->task_id]['status'], $byId[$held->task_id]['status']]);
+        $this->assertSame(['Machine Not Assigned', 'On Hold'], [$byId[$ready->task_id]['status'], $byId[$held->task_id]['status']]);
         $this->assertFalse($byId->has($review->task_id), 'The deadline is only fixed at the final approval: a job in review is not on the calendar.');
         $this->assertSame('Waiting for client PO', $byId[$held->task_id]['hold_reason']);
         $this->assertSame($at->format('Y-m-d'), $byId[$ready->task_id]['date']);
@@ -239,7 +239,7 @@ class OperationsHeadTest extends TestCase
         // Cards: one per status, with the counts of the month; and the filter bar.
         [$page, $all, $counts] = $get();
         $this->assertSame($ids($ready, $outdoor, $held), $all); // not $review: its deadline is not fixed yet
-        $this->assertSame(['yet_to_print' => 2, 'printed' => 0, 'collected' => 0, 'on_hold' => 1, 'aborted' => 0], $counts);
+        $this->assertSame(['machine_not_assigned' => 1, 'yet_to_print' => 1, 'in_progress' => 0, 'printed' => 0, 'collected' => 0, 'on_hold' => 1, 'aborted' => 0], $counts);
         foreach (['cal-cards', 'cal-filters', 'cal-f-period', 'cal-f-vertical', 'cal-f-machine', 'cal-f-search'] as $testid) {
             $this->assertStringContainsString('data-testid="'.$testid.'"', $page);
         }
@@ -250,12 +250,15 @@ class OperationsHeadTest extends TestCase
         $this->assertNotContains($outsourced->task_id, $all);
         $this->assertSame($ids($ready), $get(['machine' => 'grando_solvent'])[1]);
         $this->assertSame($ids($ready), $get(['q' => 'zeta retail'])[1]);
-        $this->assertSame(['yet_to_print' => 1, 'printed' => 0, 'collected' => 0, 'on_hold' => 0, 'aborted' => 0], $get(['vertical' => 'outdoor'])[2]);
+        $this->assertSame(['machine_not_assigned' => 1, 'yet_to_print' => 0, 'in_progress' => 0, 'printed' => 0, 'collected' => 0, 'on_hold' => 0, 'aborted' => 0], $get(['vertical' => 'outdoor'])[2]);
 
-        // The cards open a table; a leftover status in the URL never narrows the calendar.
-        [, $all, $withStatus] = $get(['status' => 'on_hold']);
-        $this->assertSame($ids($ready, $outdoor, $held), $all);
-        $this->assertSame(2, $withStatus['yet_to_print']);
+        // The status filter narrows the calendar; the cards keep the count of every status.
+        foreach (['machine_not_assigned' => $outdoor, 'yet_to_print' => $ready, 'on_hold' => $held] as $status => $job) {
+            [, $only, $withStatus] = $get(['status' => $status]);
+            $this->assertSame($ids($job), $only, $status);
+            $this->assertSame($counts, $withStatus, $status);
+        }
+        $this->assertSame([], $get(['status' => 'in_progress'])[1]);
 
         // Anything that is not a real option is ignored.
         $this->assertSame($all, $get(['vertical' => 'nonsense', 'status' => 'x', 'method' => 'y', 'machine' => 'z'])[1]);
@@ -264,7 +267,7 @@ class OperationsHeadTest extends TestCase
         $page = $get(['vertical' => 'outdoor'])[0];
         $this->assertMatchesRegularExpression('/href="[^"]*vertical=outdoor[^"]*"[^>]*data-testid="cal-next"/', $page);
 
-        // The Printing Manager gets the same calendar UI, with the three print statuses and no On Hold.
+        // The Printing Manager gets the same calendar UI, with the print statuses and no On Hold.
         $mgr = $this->actingAs($this->manager)->get(route('printing.calendar', ['vertical' => 'outdoor']))->assertOk()->assertSee('data-testid="cal-filters"', false)->assertSee('data-testid="cal-count-yet_to_print"', false)->assertDontSee('data-testid="cal-count-on_hold"', false)->getContent();
         $this->assertStringContainsString('data-testid="cal-close"', $mgr);
     }
@@ -426,7 +429,7 @@ class OperationsHeadTest extends TestCase
         $list = fn (User $user, bool $head) => app(\App\Services\Operations\OperationsCalendarService::class)->actionList($user, false, $head, [])->keyBy('task_id');
 
         $jobs = $list($this->head, true);
-        foreach ([[$machine, 'machine', 'No machine yet'], [$held, 'hold', 'On hold: Waiting for client PO'], [$lastMonth, 'machine', 'No machine yet']] as [$task, $waiting, $note]) {
+        foreach ([[$machine, 'machine', 'Machine Not Assigned'], [$held, 'hold', 'On hold: Waiting for client PO'], [$lastMonth, 'machine', 'Machine Not Assigned']] as [$task, $waiting, $note]) {
             $this->assertSame([true, $waiting, $note], [$jobs[$task->task_id]['late'], $jobs[$task->task_id]['waiting'], $jobs[$task->task_id]['note']]);
         }
         $this->assertFalse($jobs[$soon->task_id]['late']);

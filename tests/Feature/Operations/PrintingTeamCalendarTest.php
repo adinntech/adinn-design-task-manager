@@ -165,10 +165,10 @@ class PrintingTeamCalendarTest extends TestCase
             ->assertSee('printing/job/'.$mine->task_id, false);
 
         // Print status colours on top (a legend only, no filter lists); the review statuses are gone.
-        $page->assertSeeInOrder(['data-testid="cal-status-yet_to_print"', 'Yet to Print', 'Printed', 'Collected'], false)->assertDontSee('Yet to Review')->assertDontSee('Job status')
+        $page->assertSeeInOrder(['data-testid="cal-status-machine_not_assigned"', 'Machine Not Assigned', 'data-testid="cal-status-yet_to_print"', 'Yet to Print', 'In Progress', 'Printed', 'Collected'], false)->assertDontSee('Yet to Review')->assertDontSee('Job status')
             ->assertDontSee('data-list-task', false)->assertDontSee('gcal-drop', false);
         // Month cells: one line per job - status dot, Task ID, Task Name.
-        $row = Str::betweenFirst($page->getContent(), 'class="gcal-row gcal-t-orange"', '</button>');
+        $row = Str::betweenFirst($page->getContent(), 'class="gcal-row gcal-t-purple"', '</button>');
         $this->assertStringContainsString('data-task="'.$mine->task_id.'"', $row);
         $this->assertStringContainsString('<i class="gcal-dot" aria-hidden="true"></i><b>'.$mine->task_id.'</b><span>'.$mine->task_name.'</span>', $row);
 
@@ -212,6 +212,75 @@ class PrintingTeamCalendarTest extends TestCase
             ->viewData('events');
         $this->assertCount(13, $events['2031-05-14']);
         $this->assertSame(['urgent', 'high', 'medium', 'low'], $events['2031-05-14']->take(4)->pluck('priority')->all());
+    }
+
+    public function test_the_status_follows_the_machine_and_the_printing_of_the_job(): void
+    {
+        $at = Carbon::create(2031, 7, 9, 15);
+        $job = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at]);
+        $waiting = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => $at]);
+        $undated = $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house']);
+        $flow = app(PrintingWorkflowService::class);
+        $keys = ['machine_not_assigned', 'yet_to_print', 'in_progress', 'printed', 'collected'];
+
+        // The same status, label and counts for every calendar role; the other job never gets a machine
+        // (a Printing Operator only gets jobs that have one).
+        $check = function (string $key, string $label, string $progress, string $date = '2031-07-09') use ($job, $waiting, $undated, $keys) {
+            foreach ([[$this->ops, 'operations.calendar'], [$this->manager, 'printing.calendar'], [$this->printer, 'printing.calendar']] as [$user, $route]) {
+                $page = $this->actingAs($user)->get(route($route, ['view' => 'month', 'date' => '2031-07-01']))->assertOk()->assertDontSee($undated->task_id);
+                $events = $page->viewData('events')->flatten(1)->keyBy('task_id');
+                $operator = $user->is($this->printer);
+                $this->assertSame(! $operator, $events->has($waiting->task_id));
+                if ($operator && $key === 'machine_not_assigned') {
+                    $this->assertFalse($events->has($job->task_id));
+
+                    continue;
+                }
+                $event = $events[$job->task_id];
+                $this->assertSame([$key, $label, $progress, $date], [$event['key'], $event['status'], $event['progress'], $event['date']]);
+                $this->assertSame(array_merge(array_fill_keys($keys, 0), array_count_values($operator ? [$key] : [$key, 'machine_not_assigned'])), array_map(fn ($c) => $c['count'], $page->viewData('headBar')['cards']));
+                foreach ($keys as $status) {
+                    $shown = $this->get(route($route, ['view' => 'month', 'date' => '2031-07-01', 'status' => $status]))->assertOk()->viewData('events')->flatten(1)->pluck('task_id');
+                    $this->assertSame([$status === $key, ! $operator && $status === 'machine_not_assigned'], [$shown->contains($job->task_id), $shown->contains($waiting->task_id)], $status);
+                }
+            }
+        };
+
+        $check('machine_not_assigned', 'Machine Not Assigned', 'Awaiting Machine');
+        $flow->allocate($job, $this->manager, 'grando_solvent', 'Size checked');
+        $check('yet_to_print', 'Yet to Print', 'Ready to Print');
+        $flow->reallocate($job, $this->manager, collect(\App\Services\Printing\MachineCatalog::names())->keys()->first(fn ($m) => $m !== 'grando_solvent'), 'Machine under service');
+        $check('yet_to_print', 'Yet to Print', 'Ready to Print');
+        $job->update(['flex_ready_deadline_at' => $at->copy()->addDays(5)]); // another deadline: another day, the same status
+        $check('yet_to_print', 'Yet to Print', 'Ready to Print', '2031-07-14');
+        $flow->start($job, $this->printer);
+        $check('in_progress', 'In Progress', 'Printing', '2031-07-14');
+        $flow->stop($job, $this->printer, 'Ink refill');
+        $check('in_progress', 'In Progress', 'Paused', '2031-07-14');
+        $flow->reallocate($job, $this->manager, 'grando_solvent', 'Back in service'); // started already: it stays in progress
+        $check('in_progress', 'In Progress', 'Paused', '2031-07-14');
+        $flow->resume($job, $this->printer);
+        $flow->complete($job, $this->printer, ['printed_quantity' => 1]);
+        $check('printed', 'Printed', 'Printed', '2031-07-14');
+        $this->assertSame(['machine_allocated', 'machine_reallocated', 'started', 'stopped', 'machine_reallocated', 'resumed', 'completed'],
+            \App\Models\PrintingEvent::where('design_task_id', $job->id)->where('action', '!=', 'route_confirmed')->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_a_cancelled_allocation_counts_as_no_machine_and_a_missed_deadline_is_late_in_every_open_status(): void
+    {
+        $late = fn () => $this->job('signage', ['operations_status' => 'approved', 'printing_method' => 'in_house', 'flex_ready_deadline_at' => now()->subHours(2)]);
+        $flow = app(PrintingWorkflowService::class);
+        [$none, $cancelled, $ready, $started] = [$late(), $late(), $late(), $late()];
+        foreach ([$cancelled, $ready, $started] as $job) {
+            $flow->allocate($job, $this->manager, 'grando_solvent', 'Size checked');
+        }
+        \App\Models\PrintingAllocation::where('design_task_id', $cancelled->id)->update(['status' => 'cancelled']);
+        $flow->start($started, $this->printer);
+
+        $events = $this->actingAs($this->manager)->get(route('printing.calendar', ['date' => now()->subHours(2)->format('Y-m-d')]))->assertOk()->viewData('events')->flatten(1)->keyBy('task_id');
+        foreach ([[$none, 'machine_not_assigned'], [$cancelled, 'machine_not_assigned'], [$ready, 'yet_to_print'], [$started, 'in_progress']] as [$job, $key]) {
+            $this->assertSame([$key, true, true], [$events[$job->task_id]['key'], $events[$job->task_id]['late'], $events[$job->task_id]['overdue']]);
+        }
     }
 
     public function test_a_job_moved_to_outsource_leaves_the_calendar(): void

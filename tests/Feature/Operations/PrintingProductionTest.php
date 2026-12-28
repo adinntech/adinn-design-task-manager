@@ -531,7 +531,7 @@ class PrintingProductionTest extends TestCase
         $this->operate($this->one, $task, 'start');
         $date = ['date' => $task->flex_ready_deadline_at->format('Y-m-d')];
         $event = fn () => $this->actingAs($this->one)->get(route('printing.calendar', $date))->assertOk()->viewData('events')->flatten(1)->firstWhere('task_id', $task->task_id);
-        $this->assertSame(['Yet to Print', 'Printing'], [$event()['status'], $event()['progress']]);
+        $this->assertSame(['In Progress', 'Printing'], [$event()['status'], $event()['progress']]);
         $this->operate($this->one, $task, 'complete', ['printed_quantity' => 1, 'printed_sq_ft' => 40]);
         $this->assertSame(['Printed', 'Printed'], [$event()['status'], $event()['progress']]);
         $this->assertSame('in_house', PrintQueueService::destination($task->fresh()));

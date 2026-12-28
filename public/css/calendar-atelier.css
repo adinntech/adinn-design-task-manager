@@ -20,6 +20,7 @@
 .gcal-atelier .gcal-t-blue{--c:#1F55C4;--dot:#3B78E7}
 .gcal-atelier .gcal-t-green{--c:#256B30;--dot:#3A9A48}
 .gcal-atelier .gcal-t-purple{--c:#5A3CB4;--dot:#7352D0}
+.gcal-atelier .gcal-t-teal{--c:#0B6B63;--dot:#12978B}
 .gcal-atelier .gcal-t-grey{--c:#5B5054;--dot:#8D8285}
 .gcal-atelier .gcal-t-maroon{--c:#7F1D1D;--dot:#7F1D1D}
 .workspace-shell .workspace-main:has(.gcal-atelier),.workspace-shell .workspace-content:has(.gcal-atelier){background:#fff!important}
@@ -176,6 +177,7 @@
 .gcal.gcal-atelier .gcal-card-top{order:1;margin:0;font-size:12.5px;font-weight:500;line-height:22px;letter-spacing:0;text-transform:none;color:var(--sub)}
 .gcal.gcal-atelier .gcal-card:hover .gcal-card-top{color:var(--ink)}
 .gcal.gcal-atelier .gcal-card-top .gcal-dot{display:none}
+.gcal.gcal-atelier .gcal-card.is-on .gcal-card-top{color:var(--ink);font-weight:650}
 .gcal.gcal-atelier .gcal-card.is-zero{opacity:1}
 .gcal.gcal-atelier .gcal-card.is-zero :is(strong,.gcal-card-top){color:var(--faint);font-weight:500}
 
@@ -214,6 +216,8 @@
 .gcal-atelier :is(.gcal-row,.gcal-tag){--rule:linear-gradient(var(--dot),var(--dot)) 0 0/var(--done,0%) 100% no-repeat,#EDE8E7}
 .gcal.gcal-atelier .gcal-cell .gcal-row::before{content:"";position:absolute;inset:auto 0 5px;width:auto;height:2px;margin:0;border-radius:1px;box-shadow:none;background:var(--rule);transition:background-color .2s}
 .gcal.gcal-atelier .gcal-cell .gcal-row:hover{color:var(--accent-deep)}
+/* no machine yet: nothing is drawn of the way, so the line is dashed in the colour of the status */
+.gcal-atelier [data-key=machine_not_assigned]{--rule:repeating-linear-gradient(90deg,var(--dot) 0 6px,transparent 6px 10px)!important}
 .gcal-atelier [data-run]{--rule:linear-gradient(90deg,transparent var(--done),#EDE8E7 var(--done)),linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent) -120px 0/60px 100% no-repeat,var(--dot)}
 @keyframes at-ink{from{background-position:0 0,-60px 0}65%,to{background-position:0 0,200px 0}}
 .gcal.gcal-atelier .gcal-row[data-key=on_hold]{color:var(--sub)}
@@ -288,7 +292,7 @@
 
 /* ---------- Pointing at a status shows its jobs; so does the search ---------- */
 .gcal-atelier:has(.gcal-card.gcal-t-orange:hover) :is([data-task],[data-job]):not(.gcal-t-orange),.gcal-atelier:has(.gcal-card.gcal-t-blue:hover) :is([data-task],[data-job]):not(.gcal-t-blue),.gcal-atelier:has(.gcal-card.gcal-t-green:hover) :is([data-task],[data-job]):not(.gcal-t-green),
-.gcal-atelier:has(.gcal-card.gcal-t-purple:hover) :is([data-task],[data-job]):not(.gcal-t-purple),.gcal-atelier:has(.gcal-card.gcal-t-grey:hover) :is([data-task],[data-job]):not(.gcal-t-grey),.gcal-atelier:has(.gcal-card.gcal-t-maroon:hover) :is([data-task],[data-job]):not(.gcal-t-maroon),
+.gcal-atelier:has(.gcal-card.gcal-t-teal:hover) :is([data-task],[data-job]):not(.gcal-t-teal),.gcal-atelier:has(.gcal-card.gcal-t-purple:hover) :is([data-task],[data-job]):not(.gcal-t-purple),.gcal-atelier:has(.gcal-card.gcal-t-grey:hover) :is([data-task],[data-job]):not(.gcal-t-grey),.gcal-atelier:has(.gcal-card.gcal-t-maroon:hover) :is([data-task],[data-job]):not(.gcal-t-maroon),
 .gcal-atelier:has(:is([data-testid=cal-late],.at-chip):hover) :is([data-task],[data-job]):not([data-state=late]),.gcal-atelier.is-searching :is([data-task],[data-job]):not(.is-match),.gcal-atelier.is-searching .gcal-cell:not(.is-hit) .gcal-more{opacity:.14!important}
 .gcal-atelier:has(.gcal-card:not(.gcal-t-blue):hover) .at-fin.gcal-t-blue,.gcal-atelier:has(.gcal-card:not(.gcal-t-green):hover) .at-fin.gcal-t-green,.gcal-atelier:has(.gcal-card:not(.gcal-t-maroon):hover) .at-fin.gcal-t-maroon{opacity:.14}
 .gcal.gcal-atelier :is(.gcal-cell,.gcal-col).is-hit{box-shadow:none;animation:none}
