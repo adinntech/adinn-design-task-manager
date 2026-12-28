@@ -468,7 +468,7 @@ class MockDashboardDataSeeder extends Seeder
 
     private function clean(): void
     {
-        $ids = DB::table('design_tasks')->where('task_id', 'like', 'MOCK-%')->pluck('id');
+        $ids = DB::table('design_tasks')->where('task_id', 'like', 'MOCK-____-%')->pluck('id');
         if ($ids->isEmpty()) {
             return;
         }

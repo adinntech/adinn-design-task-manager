@@ -280,7 +280,7 @@ class MockOperationsPrintingSeeder extends Seeder
 
     private function clean(): void
     {
-        $ids = DB::table('design_tasks')->where('task_id', 'like', 'MOCK-%')->pluck('id');
+        $ids = DB::table('design_tasks')->where('task_id', 'like', 'MOCK-___')->pluck('id');
         if ($ids->isEmpty()) {
             return;
         }
