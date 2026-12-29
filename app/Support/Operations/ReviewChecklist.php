@@ -72,10 +72,10 @@ final class ReviewChecklist
         'media_material_check' => [
             'label' => 'Media & Material Verification',
             'short' => 'Media & Material',
-            'goal' => 'Confirm the media type, finishing and material details.',
+            'goal' => 'Confirm the material and media details for the printing team.',
+            // media_type and finishing were removed from the checklist (as in the Designer checklist); their
+            // reasons stay so earlier correction records keep their labels.
             'items' => [
-                'media_type' => 'Media type matches the BD requirement.',
-                'finishing' => 'Vinyl, lamination and other finishing requirements are specified.',
                 'material_communicated' => 'Material and media details are clearly communicated to the printing team.',
             ],
             'reasons' => [
@@ -85,8 +85,6 @@ final class ReviewChecklist
                 'material_unavailable' => 'Material not available',
             ],
             'item_reasons' => [
-                'media_type' => 'wrong_media_type',
-                'finishing' => 'finishing_not_specified',
                 'material_communicated' => 'material_details_unclear',
             ],
         ],
@@ -120,11 +118,11 @@ final class ReviewChecklist
         'reference_matching_check' => [
             'label' => 'Reference & Requirement Matching',
             'short' => 'Reference & Requirement',
-            'goal' => 'Confirm the artwork follows the brief, references and client corrections.',
+            'goal' => 'Confirm the artwork follows the brief and references.',
+            // client_corrections was removed from the checklist (as in the Designer checklist).
             'items' => [
                 'brief_match' => 'Artwork matches the BD-approved brief.',
                 'references_followed' => 'Reference images and attachments are followed.',
-                'client_corrections' => 'Client corrections have been incorporated.',
             ],
             'reasons' => [
                 'brief_mismatch' => 'Does not match the approved brief',
@@ -135,7 +133,6 @@ final class ReviewChecklist
             'item_reasons' => [
                 'brief_match' => 'brief_mismatch',
                 'references_followed' => 'references_not_followed',
-                'client_corrections' => 'corrections_missing',
             ],
         ],
         'final_file_check' => [

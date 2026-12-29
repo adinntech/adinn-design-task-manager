@@ -48,6 +48,17 @@ class PreparePrintingFile extends Component
 
     public string $linkInput = '';
 
+    /** Project Number: typed here only when the ticket has none (a ticket cannot move to Operations without it). */
+    public string $projectNumber = '';
+
+    /**
+     * Board Details (Name, Width (ft), Height (ft)): typed here only when the job has no size of its own, in the same
+     * format as BD's Board Details (a ticket cannot move to Operations without one).
+     *
+     * @var array<int, array{name: string, width: string, height: string}>
+     */
+    public array $sizeRows = [['name' => '', 'width' => '', 'height' => '']];
+
     public ?int $editingIndex = null;
 
     public string $editingValue = '';
@@ -348,9 +359,10 @@ class PreparePrintingFile extends Component
 
     /**
      * "Move to Operations": checks every field first (so the Designer sees all missing details at once),
-     * saves a pending link / upload, then opens the six-stage verification. Nothing is handed over here.
+     * saves a pending link / upload, then opens the six-stage verification. When all six stages are already
+     * verified, the ticket goes straight to Operations (no further popup); an In-house project still opens the last stage.
      */
-    public function startVerification(DesignerHandoverChecklistService $checklist): void
+    public function startVerification(DesignerHandoverChecklistService $checklist)
     {
         $this->guard();
         $this->resetErrorBag();
@@ -366,7 +378,10 @@ class PreparePrintingFile extends Component
         app(PreviewMatchService::class)->assertSettled($this->task->fresh());
 
         $states = $checklist->states($this->task);
-        // All verified already: open the last stage, where Confirm & Move to Operations is.
+        if (! $this->task->isManagedInhouse() && $checklist->isComplete($this->task)) {
+            return $this->moveToOperations(app(OperationsHandoverService::class));
+        }
+        // In-house project with all six verified: open the last stage, where Confirm & Move to BD is.
         $first = collect(HandoverChecklist::stageKeys())->first(fn ($k) => $states[$k]['status'] !== DesignerHandoverStage::VERIFIED) ?? last(HandoverChecklist::stageKeys());
 
         $this->verifying = true;
@@ -388,6 +403,20 @@ class PreparePrintingFile extends Component
         $this->resetErrorBag();
         $checklist->save($this->task, Auth::user(), $this->stage, $this->draftResults($checklist));
         $this->showStage($stage, $checklist);
+    }
+
+    /**
+     * Auto-save: every tick / untick is saved at once (no Save button). Same rule as Previous / Next: a ticked
+     * item is Verified, an item un-ticked after it was saved is Not Verified, an untouched item stays unmarked.
+     */
+    public function updatedChecked(): void
+    {
+        $this->guard();
+        $this->resetErrorBag();
+        $checklist = app(DesignerHandoverChecklistService::class);
+        $status = $checklist->save($this->task, Auth::user(), $this->stage, $this->draftResults($checklist));
+        $this->loadResults($checklist);
+        $this->dispatch('handover-stage-saved', status: $status);
     }
 
     /** Save Verification: a fully Verified stage moves on to the next stage. */
@@ -421,19 +450,10 @@ class PreparePrintingFile extends Component
 
         $task = $service->handover($this->task, Auth::user(), $this->operationsTeam, $print);
 
-        session()->flash('success', $task->task_id.($task->operations_status === 'resubmitted' ? ' resubmitted to Operations (Rework '.$task->operations_rework_count.').' : ' moved to Operations and marked Completed.'));
-
-        // Confirmation popup on the next page: who now has the ticket.
+        // One success message on the next page (no extra popup): where the ticket is now.
         $recipients = app(IncomingSubmissionService::class)->recipientsFor($task);
-        $team = DesignTask::OPERATIONS_TEAMS[$task->operations_team] ?? 'Operations';
-        session()->flash('popup', [
-            'title' => 'Project successfully handed over to the Operations Team.',
-            'message' => "{$task->task_id} - {$task->task_name} was sent to the {$team} team and marked Completed.",
-            'detail' => $recipients->isEmpty()
-                ? 'No Operations user is assigned to this vertical yet. The ticket will appear for them as soon as an Admin adds it.'
-                : 'It is now in Incoming Submissions for '.$recipients->pluck('name')->join(', ', ' and ').'. They have been notified.',
-            'tone' => $recipients->isEmpty() ? 'warning' : 'success',
-        ]);
+        session()->flash('success', $task->task_id.($task->operations_status === 'resubmitted' ? ' resubmitted to Operations (Rework '.$task->operations_rework_count.').' : ' moved to Operations and marked Completed.')
+            .($recipients->isEmpty() ? ' No Operations user is assigned to this vertical yet; it will appear for them as soon as an Admin adds one.' : ' It is now in Submission Jobs for '.$recipients->pluck('name')->join(', ', ' and ').'.'));
 
         return $this->redirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
     }
@@ -484,6 +504,28 @@ class PreparePrintingFile extends Component
             $errors['detailRows'] = ['Fix '.count($bad).' row(s) in the Print Details table (marked in red): enter the dimensions, File Name and Print Type.'];
         }
 
+        // Project Number: a ticket cannot move to Operations without it (typed here when BD gave none).
+        if (! $this->task->isManagedInhouse() && blank($this->task->fresh()->zoho_project_number)) {
+            try {
+                if ($this->checkedProjectNumber() === null) {
+                    $errors['projectNumber'] = ['Enter the Project Number. A ticket cannot move to Operations without it.'];
+                }
+            } catch (ValidationException $e) {
+                $errors += $e->errors();
+            }
+        }
+
+        // Width and Height: a ticket cannot move to Operations without a size (typed here when the job has none).
+        if (! $this->task->isManagedInhouse() && self::jobSize($this->task->fresh()) === null) {
+            try {
+                if ($this->checkedSize() === null) {
+                    $errors['sizeRows'] = ['Fill at least one complete row of Board Details (Width and Height). A ticket cannot move to Operations without them.'];
+                }
+            } catch (ValidationException $e) {
+                $errors += $e->errors();
+            }
+        }
+
         // The team follows the ticket's own vertical; the posted value is ignored for a vertical with a team.
         // An In-house project goes to BD, so it has no Operations Team.
         if ($this->task->isManagedInhouse()) {
@@ -518,8 +560,148 @@ class PreparePrintingFile extends Component
     }
 
     /** A link typed but not yet added, or files chosen but not yet saved, are part of the handover. */
+    /** Saves the Project Number the Designer typed, when the ticket has none yet (BD's number is never changed here). */
+    public function saveProjectNumber(): void
+    {
+        $this->guard();
+        $this->resetErrorBag('projectNumber');
+        if (filled($this->task->fresh()->zoho_project_number)) {
+            return;
+        }
+        $number = $this->checkedProjectNumber() ?? throw ValidationException::withMessages(['projectNumber' => 'Enter the Project Number.']);
+        DB::transaction(function () use ($number) {
+            $locked = DesignTask::query()->lockForUpdate()->findOrFail($this->task->id);
+            if (filled($locked->zoho_project_number)) {
+                return;
+            }
+            $locked->update(['zoho_project_number' => $number]);
+            $this->history($locked, 'project_number_added', 'Project Number added by the Designer: '.$number);
+        });
+        $this->task->refresh();
+        $this->projectNumber = '';
+    }
+
+    /** The typed Project Number, trimmed and checked (same rule as BD's form), or null when empty. */
+    private function checkedProjectNumber(): ?string
+    {
+        $number = trim(preg_replace('/\s+/u', ' ', $this->projectNumber));
+        if ($number === '') {
+            return null;
+        }
+        if (mb_strlen($number) > 60) {
+            throw ValidationException::withMessages(['projectNumber' => 'The Project Number may have up to 60 characters.']);
+        }
+
+        return $number;
+    }
+
+    /**
+     * The job's own size as Board Details rows (name, width, height, area), for the read-only view: BD's Board
+     * Details rows, else its board size or Width / Height (with their unit). Null when the job has none.
+     *
+     * @return array<int, array{name: string, width: string, height: string, area: ?string}>|null
+     */
+    public static function jobSize(DesignTask $task): ?array
+    {
+        $req = $task->requirements ?? [];
+        $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+        $rows = collect($req['board_details'] ?? [])->filter(fn ($r) => is_array($r) && (float) ($r['width'] ?? 0) > 0 && (float) ($r['height'] ?? 0) > 0)
+            ->map(fn (array $r) => ['name' => trim((string) ($r['name'] ?? '')), 'width' => $num($r['width']).' ft', 'height' => $num($r['height']).' ft', 'area' => $num($r['area'] ?? (float) $r['width'] * (float) $r['height']).' sq. ft.'])
+            ->values()->all();
+        if ($rows !== []) {
+            return $rows;
+        }
+        $info = app(\App\Services\Operations\SubmissionOverview::class)->jobInformation($task);
+        if (isset($info['Width'], $info['Height'])) {
+            return [['name' => '', 'width' => $info['Width'], 'height' => $info['Height'], 'area' => $info['Total Square Feet'] ?? null]];
+        }
+
+        return null;
+    }
+
+    public function addSizeRow(): void
+    {
+        if (count($this->sizeRows) < 20) {
+            $this->sizeRows[] = ['name' => '', 'width' => '', 'height' => ''];
+        }
+    }
+
+    public function removeSizeRow(int $index): void
+    {
+        unset($this->sizeRows[$index]);
+        $this->sizeRows = array_values($this->sizeRows) ?: [['name' => '', 'width' => '', 'height' => '']];
+        $this->resetErrorBag('sizeRows');
+    }
+
+    /** Saves the Board Details the Designer typed, only when the job has no size (a size from BD is never changed here). */
+    public function saveSize(): void
+    {
+        $this->guard();
+        $this->resetErrorBag('sizeRows');
+        if (self::jobSize($this->task->fresh()) !== null) {
+            return;
+        }
+        $rows = $this->checkedSize() ?? throw ValidationException::withMessages(['sizeRows' => 'Fill at least one complete row of Board Details (Width and Height).']);
+        DB::transaction(function () use ($rows) {
+            $locked = DesignTask::query()->lockForUpdate()->findOrFail($this->task->id);
+            if (self::jobSize($locked) !== null) {
+                return;
+            }
+            // Same format as BD's Board Details; only added (the job had no rows), nothing BD entered is changed.
+            $req = $locked->requirements ?? [];
+            $req['board_details'] = $rows;
+            $locked->update(['requirements' => $req]);
+            $this->history($locked, 'job_size_added', 'Board Details added by the Designer: '.collect($rows)->map(fn ($r) => trim(($r['name'] !== '' ? $r['name'].': ' : '').$r['width'].' x '.$r['height'].' ft'))->join('; '));
+        });
+        $this->task->refresh();
+        $this->sizeRows = [['name' => '', 'width' => '', 'height' => '']];
+    }
+
+    /**
+     * The typed Board Details rows, checked (Width and Height above 0 in feet, Name optional), in BD's stored format;
+     * empty rows are skipped. Null when every row is empty.
+     *
+     * @return array<int, array{name: string, width: float, height: float, unit: string, area: float}>|null
+     */
+    private function checkedSize(): ?array
+    {
+        $rows = [];
+        $errors = [];
+        foreach (array_values($this->sizeRows) as $i => $row) {
+            $name = trim(preg_replace('/\s+/u', ' ', (string) ($row['name'] ?? '')));
+            $width = trim((string) ($row['width'] ?? ''));
+            $height = trim((string) ($row['height'] ?? ''));
+            if ($name === '' && $width === '' && $height === '') {
+                continue;
+            }
+            $bad = fn (string $v) => ! is_numeric($v) || (float) $v <= 0 || (float) $v > 99999;
+            if ($width === '' || $height === '') {
+                $errors[] = 'Row '.($i + 1).': enter both the Width and the Height.';
+            } elseif ($bad($width) || $bad($height)) {
+                $errors[] = 'Row '.($i + 1).': the Width and Height must be numbers above 0, for example 10 or 12.5.';
+            } elseif (mb_strlen($name) > 100) {
+                $errors[] = 'Row '.($i + 1).': the Name may have up to 100 characters.';
+            } else {
+                $rows[] = ['name' => $name, 'width' => round((float) $width, 2), 'height' => round((float) $height, 2), 'unit' => 'feet', 'area' => round((float) $width * (float) $height, 2)];
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['sizeRows' => implode(' ', $errors)]);
+        }
+
+        return $rows === [] ? null : $rows;
+    }
+
     private function settlePending(): void
     {
+        if (blank($this->task->zoho_project_number) && trim($this->projectNumber) !== '') {
+            $this->saveProjectNumber();
+        }
+
+        if (! $this->task->isManagedInhouse() && collect($this->sizeRows)->contains(fn ($r) => trim(implode('', array_map('strval', (array) $r))) !== '') && self::jobSize($this->task->fresh()) === null) {
+            $this->saveSize();
+        }
+
         if (trim($this->linkInput) !== '') {
             $this->addLink();
         }
@@ -1018,6 +1200,7 @@ class PreparePrintingFile extends Component
             'verifiedCount' => $states === [] ? 0 : app(DesignerHandoverChecklistService::class)->verifiedCount($states),
             'stageDefs' => HandoverChecklist::STAGES,
             'inhouseJob' => $this->task->isManagedInhouse(),
+            'jobSize' => self::jobSize($this->task),
             'inhouseRemarks' => $this->task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK ? \App\Services\InhouseProjectService::openRemarks($this->task) : collect(),
             // BD Rework: Move to BD stays disabled until a corrected printing file is uploaded.
             'needsNewFile' => $this->task->status === DesignTask::STATUS_INHOUSE_PRINT_REWORK && ! \App\Services\OperationsHandoverService::hasNewInhouseFile($this->task),

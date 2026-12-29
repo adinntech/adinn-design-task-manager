@@ -1,0 +1,403 @@
+/*
+ * Printing Manager: the job popup on the Printing calendar (Job Overview, Print Details, Attachments,
+ * Preview, Job Timeline, Machine Selection, Machine Queue, Passes, Allocation Confirmation).
+ * Loaded only for the Printing Manager on the Printing calendar. The popup sits inside the calendar
+ * (.gcal.gcal-atelier), so it uses the calendar's own design tokens and font (css/calendar-atelier.css):
+ * --ink, --text, --sub, --faint, --hair, --line-2, --soft, --tint, --blush, --accent, --accent-deep,
+ * --fc / --fd / --fj / --fh (sizes), --ctl / --btn (control heights). Fallbacks match those values.
+ * The surfaces copy the calendar's: popup = its job popup and job list (white, 24px, deep shadow);
+ * cards = its day tiles; tables = its job list; buttons = its pill buttons; statuses = its text + bar;
+ * timeline = its journey strip. Nothing here changes the calendar itself.
+ */
+.pjm-wrap{--pj-ink:var(--ink,#1C1214);--pj-text:var(--text,#403437);--pj-sub:var(--sub,#75686B);--pj-faint:var(--faint,#9A8E91);--pj-hair:var(--hair,#ECE7E6);--pj-line:var(--line-2,#D6CDCD);
+    --pj-soft:var(--soft,#F6F3F2);--pj-tint:var(--tint,#FDEDEB);--pj-blush:var(--blush,#FFF7F5);--pj-red:var(--accent,#C62828);--pj-red-deep:var(--accent-deep,#A81F1F);
+    --pj-tile:#F9F9F9;--pj-tile-rim:#EEEEEE;--pj-fc:var(--fc,13px);--pj-fd:var(--fd,12px);--pj-fj:var(--fj,13px);--pj-fh:var(--fh,14px);--pj-ctl:calc(var(--ctl,36px) + 2px);--pj-btn:var(--btn,34px);
+    /* status colours of the calendar (text colour, then its bar / dot) */
+    --pj-green:#256B30;--pj-green-dot:#3A9A48;--pj-blue:#1F55C4;--pj-blue-dot:#3B78E7;--pj-orange:#A8540A;--pj-orange-dot:#E08A1E;--pj-grey:#5B5054;--pj-grey-dot:#8D8285;--pj-maroon:#B71C1C;--pj-maroon-dot:#B71C1C;
+    /* Job Timeline and machine availability: the colours set for the Printing Manager. Text on white uses a darker shade of amber so it stays readable. */
+    --pj-done:#2E7D32;--pj-current:#E53935;--pj-pending:#BDBDBD;--pj-hold:#F59E0B;--pj-hold-text:#B45309;--pj-rejected:#B71C1C;--pj-offline:#757575;
+    font-family:inherit;color:var(--pj-text)}
+
+/* Printing Manager's Collected card on the calendar: Partially / Fully Collected counts. */
+.gcal .pjm-card-split{margin-left:2px;font-style:normal;font-weight:500;color:var(--faint,#9A8E91)}
+
+/* ---------- Shell: like the calendar's job popup / job list ---------- */
+html.pjm-lock{overflow:hidden}
+.pjm-wrap [x-cloak]{display:none!important}
+.pjm-back{position:fixed;inset:0;z-index:1200;background:rgba(28,14,17,.55)}
+.pjm-dialog{position:fixed;z-index:1201;left:50%;top:50%;width:min(1120px,calc(100vw - 48px));max-height:88vh;transform:translate(-50%,-50%);display:flex;flex-direction:column;overflow:hidden;
+    border:0;border-radius:24px;background:#fff;box-shadow:0 50px 100px -30px rgba(28,14,17,.75);color:var(--pj-text)}
+.pjm-dialog>div[x-ref=body]{display:flex;flex-direction:column;min-height:0;flex:1}
+.pjm-in{transition:opacity .2s ease,transform .25s cubic-bezier(.2,.75,.2,1)}
+.pjm-out{transition:opacity .15s ease,transform .15s ease}
+.pjm-from{opacity:0;transform:translate(-50%,-48%)}
+.pjm-to{opacity:1;transform:translate(-50%,-50%)}
+.pjm-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:280px;font-size:var(--pj-fc);font-weight:600;color:var(--pj-sub)}
+.pjm-spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--pj-hair);border-top-color:var(--pj-red);animation:pjmSpin .8s linear infinite}
+@keyframes pjmSpin{to{transform:rotate(360deg)}}
+.pjm-error{padding:40px 28px;text-align:center}
+.pjm-error p{margin:0 0 16px;font-size:var(--pj-fh);font-weight:600;color:var(--pj-red-deep)}
+.pjm-error div{display:flex;gap:8px;justify-content:center}
+
+/* ---------- Header: like the calendar popup header ---------- */
+.pjm{position:relative;display:flex;flex-direction:column;min-height:0;flex:1}
+.pjm svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pjm-head{position:sticky;top:0;z-index:3;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 14px 25px;background:#fff}
+.pjm-title{min-width:0}
+.pjm-id{margin:0 0 4px;font-size:var(--pj-fc);font-weight:500;color:var(--pj-sub);font-variant-numeric:tabular-nums}
+.pjm-title h2{margin:0;color:var(--pj-ink);font-size:22px;font-weight:700;line-height:1.15;letter-spacing:-.035em;overflow-wrap:anywhere}
+.pjm-badges{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:10px}
+/* status: the calendar's text + bar */
+.pjm-badge{display:inline-flex;align-items:center;gap:8px;color:var(--pj-text);font-size:var(--pj-fc);font-weight:600;line-height:18px;white-space:nowrap}
+.pjm-badge>i{width:18px;height:4px;border-radius:2px;background:var(--d,var(--pj-grey-dot))}
+.pjm-pm-grey{color:var(--pj-grey);--d:var(--pj-grey-dot)}
+.pjm-pm-blue{color:var(--pj-blue);--d:var(--pj-blue-dot)}
+.pjm-pm-green{color:var(--pj-green);--d:var(--pj-green-dot)}
+.pjm-pm-orange,.pjm-pm-amber{color:var(--pj-orange);--d:var(--pj-orange-dot)}
+.pjm-pm-darkred{color:var(--pj-maroon);--d:var(--pj-maroon-dot)}
+.pjm-pm-grey,.pjm-pm-blue,.pjm-pm-green,.pjm-pm-orange,.pjm-pm-amber,.pjm-pm-darkred{font-weight:650}
+/* route and priority: quiet soft pills, like the calendar's controls */
+.pjm-route-in,.pjm-route-out,.pjm-prio,.pjm-prio-high{height:24px;padding:0 11px;border-radius:22px;background:var(--pj-soft);color:var(--pj-text);font-size:var(--pj-fd);font-weight:600}
+.pjm-prio-high{background:var(--pj-tint);color:var(--pj-red-deep)}
+.pjm-head-act{display:flex;align-items:center;gap:8px;flex:none}
+.pjm-x{display:grid;place-items:center;width:var(--pj-btn);height:var(--pj-btn);border:0;border-radius:50%;background:var(--pj-soft);color:var(--pj-ink);cursor:pointer;transition:background-color .15s,color .15s}
+.pjm-x:hover{background:var(--pj-ink);color:#fff}
+.pjm-x:focus-visible,.pjm-btn:focus-visible,.pjo-alloc-btn:focus-visible,.pjf-back:focus-visible,.pjf-pass:focus-visible,.pjf-count:focus-visible{outline:2px solid var(--pj-red);outline-offset:2px}
+.pjm-x svg{width:15px;height:15px;stroke-width:2.2}
+.pjm-body{flex:1;min-height:0;overflow-y:auto;padding:0 25px 24px;overscroll-behavior:contain}
+
+/* ---------- Buttons: the calendar's pills ---------- */
+.pjm-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--pj-ctl);padding:0 16px;border:0;border-radius:22px;background:var(--pj-soft);color:var(--pj-ink);font-family:inherit;font-size:var(--pj-fc);font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,color .15s}
+.pjm-btn:hover{background:var(--pj-hair)}
+.pjm-btn:disabled{opacity:.45;cursor:not-allowed}
+.pjm-btn-dark{background:var(--pj-ink);color:#fff}
+.pjm-btn-dark:hover{background:#000;color:#fff}
+.pjo-alloc-btn{display:inline-flex;align-items:center;justify-content:center;height:var(--pj-ctl);padding:0 22px;border:0;border-radius:22px;background:var(--pj-red);color:#fff;font-family:inherit;font-size:var(--pj-fc);font-weight:600;text-decoration:none;cursor:pointer;transition:background-color .15s}
+.pjo-alloc-btn:hover{background:var(--pj-red-deep);color:#fff}
+.pjo-alloc-btn.is-off{background:var(--pj-soft);color:var(--pj-faint);cursor:not-allowed}
+.pjo-allocate .pjo-alloc-btn{height:calc(var(--pj-ctl) + 6px);padding:0 28px;font-size:var(--pj-fh)}
+
+/* ---------- Sections ---------- */
+.pjo-body{display:flex;flex-direction:column}
+.pjo-sec{padding:18px 0 20px;border-top:1px solid var(--pj-hair)}
+.pjo-sec:first-child{border-top:0;padding-top:6px}
+.pjo-sec:last-child{padding-bottom:4px}
+.pjo-h,.pjo .pt-rows-head{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--pj-ink);font-size:14.5px;font-weight:700;letter-spacing:-.01em;text-transform:none}
+.pjo .bda-count{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 6px;border-radius:9px;background:var(--pj-soft);color:var(--pj-sub);font-size:11px;font-weight:600}
+.pjm-empty{margin:0;padding:16px 18px;border-radius:14px;background:var(--pj-soft);color:var(--pj-sub);font-size:var(--pj-fc);text-align:center}
+.pjo-note{margin:0;color:var(--pj-sub);font-size:var(--pj-fc)}
+
+/* ---------- Overview cards: the calendar's day tiles ---------- */
+.pjo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.pjo-kv{min-width:0;padding:11px 14px 12px;border-radius:15px;background:var(--pj-tile);box-shadow:inset 0 0 0 1px var(--pj-tile-rim)}
+.pjo-kv dt{margin:0 0 3px;color:var(--pj-sub);font-size:var(--pj-fd);font-weight:500}
+.pjo-kv dd{margin:0;color:var(--pj-ink);font-size:calc(var(--pj-fj) + .5px);font-weight:600;overflow-wrap:anywhere}
+.pjo-kv.is-none dd{color:var(--pj-faint);font-weight:500}
+.pjo-kv.is-machine{background:color-mix(in srgb,var(--pj-green-dot) 9%,#fff);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pj-green-dot) 22%,#fff)}
+.pjo-kv.is-machine dd{color:var(--pj-green)}
+
+/* ---------- Tables: the calendar's job list ---------- */
+.pjo .pt-rows-wrap{overflow-x:auto;border:0;border-radius:16px;box-shadow:inset 0 0 0 1px var(--pj-hair)}
+.pjo .pt-rows-table{width:100%;min-width:560px;border-collapse:collapse;color:var(--pj-text);font-size:12.5px}
+.pjo .pt-rows-table th{padding:9px 12px;border:0;border-bottom:1px solid var(--pj-line);background:#fff;color:var(--pj-sub);font-size:12px!important;font-weight:500!important;letter-spacing:0;text-transform:none;text-align:left;white-space:nowrap}
+.pjo .pt-rows-table td{padding:10px 12px;border:0;border-bottom:1px solid var(--pj-hair);color:var(--pj-text);font-size:12.5px!important;line-height:1.45;vertical-align:middle}
+.pjo .pt-rows-table :is(th,td):first-child{padding-left:16px}
+.pjo .pt-rows-table :is(th,td):last-child{padding-right:16px}
+.pjo .pt-rows-table .is-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pjo .pt-rows-table td b{color:var(--pj-ink);font-weight:600}
+.pjo .pt-rows-name{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pj-ink);font-weight:600}
+.pjo .pt-rows-table tbody tr:hover{background:var(--pj-soft)}
+.pjo .pt-rows-sub td{background:#fff;color:var(--pj-sub);font-weight:500}
+.pjo .pt-rows-total td{border-bottom:0;background:var(--pj-tint);color:var(--pj-ink);font-weight:700}
+
+/* ---------- Attachments ---------- */
+.pjo-cards{display:flex;flex-direction:column;gap:8px}
+.pjo-card{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 1px var(--pj-hair)}
+.pjo-card.is-empty{background:var(--pj-soft);box-shadow:none}
+.pjo-card.is-empty b{font-weight:500;color:var(--pj-sub)}
+.pjm-file-ico{position:relative;flex:none;display:grid;place-items:center;width:42px;height:46px;border-radius:12px;background:var(--pj-tint);color:var(--pj-red)}
+.pjm-file-ico svg{width:22px;height:22px}
+.pjm-file-ico em{position:absolute;bottom:3px;font-size:8.5px;font-style:normal;font-weight:700}
+.pjo-link-ico{background:var(--pj-soft);color:var(--pj-ink)}
+.pjo-card-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pjo-card-main b{color:var(--pj-ink);font-size:var(--pj-fh);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pjo-card-main small{color:var(--pj-sub);font-size:var(--pj-fd)}
+.pjo-card-kind{font-weight:500}
+.pjo-url{font-weight:500!important}
+.pjo-verified{display:inline-flex;align-items:center;gap:5px}
+.pjo-verified.is-ok{color:var(--pj-green)!important;font-weight:600}
+.pjo-verified svg{width:14px;height:14px;stroke-width:2.4}
+.pjo-card-act{flex:none;display:flex;gap:8px}
+
+/* ---------- Job Timeline: the calendar's journey strip ---------- */
+.pjo-steps{--n:4;list-style:none;margin:0;padding:20px 8px 17px 18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:18px;background:var(--pj-soft)}
+.pjo-step{--dot:var(--pj-pending);--c:var(--pj-sub);position:relative;min-width:0;display:block;padding:35px 12px 0 0;color:var(--pj-sub);font-size:var(--pj-fd);line-height:1.38}
+.pjo-step::after{content:"";position:absolute;left:30px;right:6px;top:10px;height:4px;background:radial-gradient(circle,#C2B8B8 1.4px,transparent 1.9px) 0 50%/8px 4px repeat-x}
+.pjo-step:last-child::after{display:none}
+.pjo-step.is-done::after{background:var(--pj-done);height:2px;top:11px;border-radius:1px}
+.pjo-dot{position:absolute;left:0;top:0;box-sizing:border-box;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--dot);background:#fff}
+.pjo-dot svg{width:13px;height:13px;stroke:#fff;stroke-width:3.4}
+.pjo-step div{min-width:0;display:flex;flex-direction:column;gap:2px}
+.pjo-step b{color:var(--pj-ink);font-size:var(--pj-fj);font-weight:600;line-height:1.32}
+.pjo-step em{color:var(--c);font-style:normal;font-weight:650}
+.pjo-step small{color:var(--pj-sub);font-size:inherit;overflow-wrap:anywhere}
+.pjo-step .is-wait{color:var(--pj-faint)}
+.pjo-step-detail{color:var(--pj-text)!important;font-weight:600}
+.pjo-step-tag{display:none}
+/* completed green, current red, pending grey outline, on hold amber, rejected dark red */
+.pjo-step.is-done{--dot:var(--pj-done);--c:var(--pj-done)}
+.pjo-step.is-done .pjo-dot{background:var(--dot)}
+.pjo-step.is-current{--dot:var(--pj-current);--c:var(--pj-current)}
+.pjo-step.is-current .pjo-dot{border-width:7px;box-shadow:0 0 0 4px color-mix(in srgb,var(--pj-current) 18%,transparent)}
+.pjo-step.is-hold,.pjo-step.is-partial{--dot:var(--pj-hold);--c:var(--pj-hold-text)}
+.pjo-step.is-hold .pjo-dot,.pjo-step.is-partial .pjo-dot{border-width:7px}
+.pjo-step.is-rejected{--dot:var(--pj-rejected);--c:var(--pj-rejected)}
+.pjo-step.is-rejected .pjo-dot{background:var(--dot)}
+.pjo-step.is-pending b{color:var(--pj-sub);font-weight:550}
+.pjo-allocate{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.pjo-blockers{margin:0;padding:0 0 0 18px;color:var(--pj-sub);font-size:var(--pj-fc)}
+.pjo-blockers li{margin:3px 0}
+
+/* ---------- Allocation steps inside the popup ---------- */
+.pjf-flash{display:flex;align-items:center;gap:10px;margin:0;padding:11px 25px;background:color-mix(in srgb,var(--pj-green-dot) 12%,#fff);color:var(--pj-green);font-size:var(--pj-fc);font-weight:600}
+.pjf-flash svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.pjf-flash span{flex:1}
+.pjf-flash button{border:0;background:none;font-size:20px;line-height:1;color:inherit;cursor:pointer}
+.pjf-job{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pj-sub);font-size:var(--pj-fc);font-weight:500}
+.pjf-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 25px 14px;background:#fff}
+.pjf-back{display:inline-flex;align-items:center;gap:6px;height:var(--pj-ctl);padding:0 16px 0 11px;border:0;border-radius:22px;background:var(--pj-soft);color:var(--pj-ink);font-family:inherit;font-size:var(--pj-fc);font-weight:600;text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s}
+.pjf-back:hover{background:var(--pj-ink);color:#fff}
+.pjf-back svg{width:15px;height:15px;stroke-width:2.2}
+.pjf-steps{list-style:none;display:flex;gap:6px;margin:0;padding:0;flex-wrap:wrap}
+.pjf-steps li{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 5px;border-radius:22px;background:var(--pj-soft);color:var(--pj-sub);font-size:var(--pj-fd);font-weight:600}
+.pjf-steps b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#fff;color:var(--pj-sub);font-size:11px}
+.pjf-steps li.is-on{background:var(--pj-tint);color:var(--pj-red-deep)}
+.pjf-steps li.is-on b{background:var(--pj-red);color:#fff}
+.pjf-steps li.is-done{color:var(--pj-green)}
+.pjf-steps li.is-done b{background:var(--pj-green-dot);color:#fff}
+.pjf .pjm-body{border-top:1px solid var(--pj-hair)}
+.pjf-machines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:20px 0 4px}
+.pjf-machine{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 1px var(--pj-hair)}
+.pjf-machine.is-off{background:var(--pj-soft);box-shadow:none}
+.pjf-machine header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.pjf-machine h3{margin:0;color:var(--pj-ink);font-size:16px;font-weight:700;letter-spacing:-.02em}
+.pjf-machine header p{margin:2px 0 0;color:var(--pj-sub);font-size:var(--pj-fd)}
+.pjf-machine dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.pjf-machine dl div{min-width:0;padding:9px 12px 10px;border-radius:15px;background:var(--pj-tile);box-shadow:inset 0 0 0 1px var(--pj-tile-rim)}
+.pjf-machine dl .is-wide{grid-column:1/-1}
+.pjf-machine dt{margin:0 0 3px;color:var(--pj-sub);font-size:var(--pj-fd);font-weight:500}
+.pjf-machine dd{margin:0;color:var(--pj-ink);font-size:var(--pj-fj);font-weight:600;overflow-wrap:anywhere}
+.pjf-count{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:26px;padding:0 10px;border-radius:22px;background:var(--pj-ink);color:#fff;font-weight:600;text-decoration:none;transition:background-color .15s}
+.pjf-count:hover{background:var(--pj-red)}
+/* availability: the calendar's text + bar */
+.pjf-avail{display:inline-flex;align-items:center;gap:8px;flex:none;color:var(--pj-grey);font-size:var(--pj-fc);font-weight:650;white-space:nowrap}
+.pjf-avail i{width:18px;height:4px;border-radius:2px;background:var(--pj-grey-dot)}
+.pjf-avail.is-available{color:var(--pj-done)}
+.pjf-avail.is-available i{background:var(--pj-done)}
+.pjf-avail.is-busy,.pjf-avail.is-maintenance{color:var(--pj-hold-text)}
+.pjf-avail.is-busy i,.pjf-avail.is-maintenance i{background:var(--pj-hold)}
+.pjf-avail.is-offline{color:var(--pj-offline)}
+.pjf-avail.is-offline i{background:var(--pj-offline)}
+.pjf-warn{margin:0;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--pj-orange-dot) 12%,#fff);color:var(--pj-orange);font-size:var(--pj-fd)}
+.pjf-warn.is-bad{background:var(--pj-tint);color:var(--pj-red-deep)}
+.pjf-pick{align-self:stretch;margin-top:auto}
+.pjf-machine.is-rec{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--pj-red) 55%,#fff)}
+.pjf-rec-flag{margin:3px 0 0!important;color:var(--pj-red)!important;font-size:var(--pj-fd);font-weight:650}
+/* Why a machine cannot take the job: short lines, not boxes. */
+.pjf-why{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.pjf-why li{display:flex;align-items:flex-start;gap:7px;color:var(--pj-sub);font-size:var(--pj-fd);font-weight:500;line-height:1.4}
+.pjf-why li.is-bad{color:var(--pj-red-deep);font-weight:600}
+.pjf-why li.is-warn{color:var(--pj-hold-text);font-weight:600}
+.pjf-confirm-warn{flex-basis:100%;display:flex;flex-direction:column;gap:8px;margin:0 0 4px;padding:12px 14px;border-radius:15px;background:color-mix(in srgb,var(--pj-hold) 10%,#fff)}
+.pjf-confirm-warn .pjf-why li{color:var(--pj-hold-text);font-weight:600}
+.pjf-note-label{color:var(--pj-ink);font-size:var(--pj-fc);font-weight:600}
+.pjf-note{width:100%;min-height:56px;padding:10px 14px;border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--pj-hair);font:inherit;font-size:var(--pj-fc);color:var(--pj-ink);resize:vertical}
+.pjf-note:focus{outline:none;box-shadow:inset 0 0 0 2px var(--pj-ink)}
+.pjf-why svg{flex:none;width:14px;height:14px;margin-top:1px;stroke-width:2.4}
+/* Recommended Machine: small, with a soft glow. */
+.pjf-rec{display:flex;align-items:center;gap:14px;margin:20px 0 0;padding:12px 16px 12px 12px;border-radius:18px;background:linear-gradient(100deg,var(--pj-blush),#fff 70%);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pj-red) 28%,#fff),0 10px 30px -14px color-mix(in srgb,var(--pj-red) 70%,transparent);animation:pjfGlow 2.8s ease-in-out infinite}
+@keyframes pjfGlow{50%{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pj-red) 40%,#fff),0 12px 34px -12px color-mix(in srgb,var(--pj-red) 85%,transparent)}}
+.pjf-rec.is-none{display:block;background:var(--pj-soft);box-shadow:none;animation:none;color:var(--pj-sub);font-size:var(--pj-fc);padding:12px 16px}
+.pjf-rec-ico{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--pj-red);color:#fff}
+.pjf-rec-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pjf-rec-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pjf-rec-main small{color:var(--pj-red);font-size:var(--pj-fd);font-weight:650}
+.pjf-rec-main b{color:var(--pj-ink);font-size:16px;font-weight:700;letter-spacing:-.02em}
+.pjf-rec-main p{margin:1px 0 0;color:var(--pj-sub);font-size:var(--pj-fd)}
+.pjf-rec-tags{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.pjf-rec-tag{height:24px;display:inline-flex;align-items:center;padding:0 11px;border-radius:22px;background:#fff;box-shadow:inset 0 0 0 1px var(--pj-hair);color:var(--pj-text);font-size:var(--pj-fd);font-weight:600}
+.pjf-dims{min-width:150px;color:var(--pj-text)}
+.pjf-sum{padding-top:20px}
+.pjo-kv.is-key dd{color:var(--pj-red-deep)}
+/* Number of passes: [ - ] 1 [ + ] */
+.pjf-pass-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:20px 0 0;padding:14px 16px;border-radius:15px;background:var(--pj-tile);box-shadow:inset 0 0 0 1px var(--pj-tile-rim)}
+.pjf-pass-row .pjf-lead{margin:0}
+.pjf-stepper{display:inline-flex;align-items:center;gap:6px;padding:4px;border-radius:22px;background:#fff;box-shadow:inset 0 0 0 1px var(--pj-hair)}
+.pjf-step-btn{display:grid;place-items:center;width:var(--pj-btn);height:var(--pj-btn);border:0;border-radius:50%;background:var(--pj-soft);color:var(--pj-ink);cursor:pointer;transition:background-color .15s,color .15s}
+.pjf-step-btn:hover:not(:disabled){background:var(--pj-ink);color:#fff}
+.pjf-step-btn:disabled{opacity:.35;cursor:not-allowed}
+.pjf-step-btn:focus-visible{outline:2px solid var(--pj-red);outline-offset:2px}
+.pjf-step-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.pjf-step-val{min-width:74px;display:inline-flex;align-items:baseline;justify-content:center;gap:5px;color:var(--pj-sub);font-size:var(--pj-fc);font-weight:600}
+.pjf-step-val b{color:var(--pj-ink);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.pjf-queue-sum{padding-top:20px}
+.pjf-table{margin:14px 0 4px}
+.pjf-table td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums}
+.pjf-none{text-align:center;color:var(--pj-sub)!important;padding:18px!important}
+.pjf-qstatus{color:var(--pj-blue);font-weight:600}
+.pjf-qstatus.is-printing{color:var(--pj-green)}
+.pjf-qstatus.is-stopped{color:var(--pj-orange)}
+.pjf-lead{margin:20px 0 14px;color:var(--pj-text);font-size:var(--pj-fh)}
+.pjf-lead b{color:var(--pj-ink);font-weight:600}
+.pjf-pass-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pjf-pass{display:flex;flex-direction:column;align-items:center;gap:2px;padding:18px 10px;border:0;border-radius:15px;background:var(--pj-tile);box-shadow:inset 0 0 0 1px var(--pj-tile-rim);color:var(--pj-sub);font-family:inherit;cursor:pointer;transition:background-color .15s,box-shadow .15s}
+.pjf-pass b{color:var(--pj-ink);font-size:28px;font-weight:700;letter-spacing:-.035em;line-height:1.1}
+.pjf-pass span{font-size:var(--pj-fc);font-weight:600}
+.pjf-pass:hover{background:#F3F3F3}
+.pjf-pass.is-on{background:var(--pj-blush);box-shadow:inset 0 0 0 2px var(--pj-red)}
+.pjf-pass.is-on b{color:var(--pj-red)}
+.pjf-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:20px 0 0}
+.pjf-problem{margin:20px 0 0;padding:14px 16px;border-radius:14px;background:var(--pj-tint);color:var(--pj-red-deep);font-size:var(--pj-fc)}
+.pjf-problem ul{margin:8px 0 0;padding-left:18px;color:var(--pj-text)}
+
+/* ---------- Printing Operator: Printing section and its steps ---------- */
+.pjo-kv.is-wide{grid-column:1/-1}
+.pjw-figures{margin-bottom:12px}
+.pjw-list{margin:0 0 12px;padding:12px 14px;border-radius:15px;background:var(--pj-tile);box-shadow:inset 0 0 0 1px var(--pj-tile-rim)}
+.pjw-list h4{margin:0 0 6px;color:var(--pj-ink);font-size:var(--pj-fc);font-weight:700}
+.pjw-list ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pjw-list li{display:grid;grid-template-columns:1fr auto;gap:1px 12px;font-size:var(--pj-fc)}
+.pjw-list li b{color:var(--pj-ink);font-weight:600}
+.pjw-list li span{color:var(--pj-text);font-weight:600;text-align:right}
+.pjw-list li small{grid-column:1/-1;color:var(--pj-sub);font-size:var(--pj-fd)}
+.pjw-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pjw-act form{margin:0}
+.pjo-alloc-btn.pjw-green{background:var(--pj-done)}
+.pjo-alloc-btn.pjw-green:hover{background:#1B5E20}
+.pjo-alloc-btn:disabled{background:var(--pj-soft);color:var(--pj-faint);cursor:not-allowed}
+.pjw-form{display:flex;flex-direction:column;gap:14px;padding-top:20px}
+.pjw-form .pjf-lead{margin:0}
+.pjw-form .pjf-foot{padding-top:6px}
+.pjw-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pjw-field{display:flex;flex-direction:column;gap:6px;color:var(--pj-ink);font-size:var(--pj-fc);font-weight:600}
+.pjw-field i{color:var(--pj-red);font-style:normal}
+.pjw-field small{color:var(--pj-sub);font-size:var(--pj-fd);font-weight:500}
+.pjw-field :is(select,input,textarea){width:100%;min-height:var(--pj-ctl);padding:8px 14px;border:0;border-radius:12px;background:var(--pj-soft);color:var(--pj-ink);font:inherit;font-size:var(--pj-fc);font-weight:500}
+.pjw-field textarea{min-height:64px;resize:vertical}
+.pjw-field :is(select,input,textarea):focus{outline:none;box-shadow:inset 0 0 0 2px var(--pj-ink)}
+/* One focus ring only: the calendar page's own :focus-visible outline must not add a second one around popup fields. */
+.pjw-field :is(select,input,textarea):is(:focus,:focus-visible){outline:0 !important;outline-offset:0 !important;box-shadow:inset 0 0 0 2px var(--pj-ink)}
+/* Handover: Employee ID / Employee Name suggestions (Admin employee records). */
+.pjw-emp-field{position:relative}
+.pjw-emp-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:228px;overflow-y:auto;padding:4px;border:1px solid var(--pj-hair);border-radius:12px;background:#fff;box-shadow:0 12px 28px -12px rgba(23,23,23,.28)}
+.pjw-emp-opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--pj-ink);font:inherit;text-align:left;cursor:pointer}
+.pjw-emp-opt b{font-size:var(--pj-fc);font-weight:600}
+.pjw-emp-opt small{color:var(--pj-sub);font-size:var(--pj-fd);font-weight:500}
+.pjw-emp-opt:is(:hover,.is-active){background:var(--pj-soft)}
+.pjw-emp-note{grid-column:1/-1;margin:0;color:var(--pj-red-deep);font-size:var(--pj-fd);font-weight:600}
+.pjw-emp-ok{grid-column:1/-1;margin:0;color:#2E7D32;font-size:var(--pj-fd);font-weight:600}.pjw-err{color:var(--pj-red-deep);font-size:var(--pj-fd);font-weight:600}
+.pjo .pt-rows-tick{width:38px;text-align:center}
+.pjo .pt-rows-tick input{width:16px;height:16px;accent-color:var(--pj-red)}
+.pjo .pt-rows-table tr.is-off td{opacity:.5}
+.pjm-wrap [data-testid=pjw-step-start] .pjf-lead,.pjm-wrap [data-testid=pjw-step-entry] .pjf-lead{margin-top:20px}
+@media (max-width:560px){.pjw-row{grid-template-columns:1fr}}
+
+/* ---------- Print file preview inside the popup ---------- */
+.pjo-pv{position:absolute;inset:0;z-index:5;display:flex;background:var(--pj-soft)}
+.pjo-pv-in{display:flex;flex-direction:column;flex:1;min-height:0}
+.pjo-pv-bar{display:flex;align-items:center;gap:12px;padding:14px 18px 14px 20px;background:#fff;border-bottom:1px solid var(--pj-hair)}
+.pjo-pv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pj-ink);font-size:var(--pj-fh);font-weight:600}
+.pjo-pv-act{display:flex;align-items:center;gap:8px}
+.pjo-pv-zoom{display:inline-flex;align-items:center;gap:6px;color:var(--pj-text);font-size:var(--pj-fc);font-weight:600}
+.pjo-pv-zoom .pjm-btn{min-width:38px;padding:0 12px}
+.pjo-pv-zoom span{min-width:44px;text-align:center}
+.pjo-pv-body{flex:1;min-height:0;display:flex}
+.pjo-pv-pdf{flex:1;width:100%;border:0;background:#fff}
+.pjo-pv-img{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:18px}
+.pjo-pv-img img{max-width:none;height:auto;background:#fff;border-radius:12px;box-shadow:0 12px 30px -16px rgba(28,14,17,.4)}
+.pjo-pv-img:not(.is-zoomed) img{max-width:100%}
+.pjo-pv-img.is-zoomed{justify-content:flex-start}
+.pjo-pv-none{margin:auto;display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px;text-align:center;color:var(--pj-text)}
+.pjo-pv-none b{color:var(--pj-ink)}
+.pjo-pv-none p{margin:0 0 6px;color:var(--pj-sub);font-size:var(--pj-fc)}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width:1100px){
+    .pjo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pjf-machines{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+    .pjm-dialog{width:calc(100vw - 20px);max-height:92vh;border-radius:20px}
+    .pjm-head{padding:18px 18px 12px}
+    .pjm-body{padding:0 18px 20px}
+    .pjf-bar{padding:0 18px 12px}
+    .pjo-steps{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:18px}
+    .pjo-step:nth-child(2)::after{display:none}
+}
+@media (max-width:560px){
+    .pjo-grid,.pjf-machines{grid-template-columns:minmax(0,1fr)}
+    .pjf-pass-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .pjo-card{flex-wrap:wrap}
+    .pjo-card-act{width:100%}
+    .pjo-card-act .pjm-btn{flex:1}
+    .pjo-pv-bar{flex-wrap:wrap}
+    .pjo-pv-name{order:3;flex-basis:100%}
+}
+@media (prefers-reduced-motion:reduce){.pjm-in,.pjm-out{transition:none}.pjf-rec{animation:none}}
+/* Allocate Machine and Move to Outsource side by side. */
+.pjo-alloc-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pjo-allocate .pjo-out-btn{height:calc(var(--pj-ctl) + 6px);padding:0 24px;font-size:var(--pj-fh)}
+.pjf-out-h{margin:6px 0 -4px}
+/* Printing Operator handover: a remark per artwork, and the handed-over list on the Confirm screen. */
+.pjw-remark{min-width:200px}
+.pjw-remark input{width:100%;height:32px;padding:0 10px;border:0;border-radius:10px;background:var(--pj-soft);color:var(--pj-ink);font:inherit;font-size:var(--pj-fd)}
+.pjw-remark input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--pj-ink)}
+.pjw-remark input:disabled{opacity:.55;cursor:not-allowed}
+.pjw-entry-items{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.pjw-entry-items span{color:var(--pj-sub);font-weight:500}
+/* A job opened from the status list: one box. The list is hidden (kept as it is) and the job takes its size and place, without an opening animation. */
+html.pjm-over-list .gcal-list,html.pjm-over-list .gcal-list-back{visibility:hidden!important;transition:none!important}
+html.pjm-over-list .pjm-dialog{width:var(--pjm-lw,min(1120px,calc(100vw - 48px)));height:var(--pjm-lh,min(720px,calc(100vh - 48px)));max-height:none;border-radius:18px;transition:none!important;opacity:1!important;transform:translate(-50%,-50%)!important}
+html.pjm-over-list .pjm-back{transition:none!important}
+
+/* Printing Operator: optional voice note (handover, pause) and read-only Employee fields */
+.pjw-field input.is-readonly{background:#F5F5F5;color:#333;cursor:default}
+.pjw-note{margin:-4px 0 10px;font-size:12px;color:#737373}
+.pjv{display:flex;flex-direction:column;gap:6px;margin:4px 0 12px}
+.pjv-label{font-size:12px;font-weight:600;color:#333}
+.pjv-box{display:flex;align-items:center;min-height:44px;padding:5px 8px 5px 5px;border:1px solid #E5E5E5;border-radius:22px;background:#fff}
+.pjv-box.is-rec{border-color:#F3B4B2;background:#FFF7F7}
+.pjv-line{display:flex;align-items:center;gap:10px;width:100%}
+.pjv-mic{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px 0 10px;border:0;border-radius:16px;background:#171717;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pjv-mic:hover{background:#333}
+.pjv-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:50%;background:#F1F1F1;color:#171717;cursor:pointer}
+.pjv-btn:hover{background:#E5E5E5}
+.pjv-btn.is-play{background:#171717;color:#fff}
+.pjv-btn.is-stop{background:#E53935;color:#fff}
+.pjv-btn.is-del:hover{color:#E53935}
+.pjv svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pjv-mic:focus-visible,.pjv-btn:focus-visible{outline:2px solid #171717;outline-offset:2px}
+.pjv-dot{width:10px;height:10px;margin-left:6px;border-radius:50%;background:#E53935;animation:pjvPulse 1s ease-in-out infinite}
+@keyframes pjvPulse{50%{opacity:.35}}
+.pjv-track{position:relative;flex:1 1 auto;min-width:40px;height:6px;border-radius:3px;background:#E5E5E5;cursor:pointer}
+.pjv-track i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#E53935}
+.pjv-time{flex:0 0 auto;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#333}
+.pjv-hint{flex:1 1 auto;font-size:12.5px;color:#737373}
+.pjv-err{margin:0;font-size:12px;font-weight:600;color:#E53935}
+.pjv-audio{display:block;width:100%;max-width:320px;height:34px;margin-top:6px}
+@media (prefers-reduced-motion:reduce){.pjv-dot{animation:none}}
+/* Voice note as a microphone icon button (in the Remark box's corner) */
+.pjv-field{position:relative}
+.pjv.has-field .pjv-field textarea{display:block;width:100%;min-height:72px;padding:10px 52px 10px 12px;border:1px solid #E5E5E5;border-radius:10px;background:#fff;font:inherit;font-size:13.5px;color:#171717;resize:vertical}
+.pjv.has-field .pjv-field textarea:focus{outline:none;border-color:#171717}
+.pjv-ico{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0;border-radius:50%;background:#171717;color:#fff;cursor:pointer}
+.pjv-ico:hover{background:#E53935}
+.pjv-ico:focus-visible{outline:2px solid #171717;outline-offset:2px}
+.pjv.has-field .pjv-ico{position:absolute;right:8px;bottom:8px}
+/* Handover: Employee Name and Employee ID as two labelled values */
+.pjw-emp em{font-style:normal;font-size:11.5px;font-weight:600;color:#737373;margin:0 4px 0 10px}
+.pjw-emp em:first-child{margin-left:0}
+.pjw-emp-cell{display:block;line-height:1.45}
+.pjw-emp-cell small{color:#737373}
+/* Job Chat button in the job popup's header (top right, beside Close); the chat opens on the right of the popup (job-group-chat.css). */

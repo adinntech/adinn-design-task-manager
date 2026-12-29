@@ -15,7 +15,7 @@
                 <span class="rv-radio" aria-hidden="true"></span>
             </span>
             <b>{{ $label }}</b>
-            <small>{{ $key === 'in_house' ? 'Printing will be handled by the ADINN Printing Team.' : 'Printing will be handled by an external printing vendor.' }}</small>
+            <small>{{ $key === 'in_house' ? 'Printing Will Be Handled By The ADINN Printing Team.' : 'Printing Will Be Handled By An External Printing Vendor.' }}</small>
         </label>
     @endforeach
 </div>

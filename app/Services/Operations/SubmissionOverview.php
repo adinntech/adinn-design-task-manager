@@ -87,8 +87,9 @@ class SubmissionOverview
             'Dealer Name' => $value('dealer_details') ?? $value('dealer_name'),
             'Vertical' => IncomingSubmissionService::verticalLabel($task->vertical),
             'Job Date' => $task->created_at?->format('d M Y'),
+            'Assigned Date' => $task->assigned_at?->format('d M Y, h:i A'), // when BD assigned the job to the Designer
             'Submission Date' => $task->operations_handed_over_at?->format('d M Y, h:i A'),
-            'Media Type' => $task->mediaTypeLabel(),
+            'Media Type' => $task->jobMediaTypeText(),
             'Width' => $width !== null ? $width.' '.$unit : null,
             'Height' => $height !== null ? $height.' '.$unit : null,
             'Total Square Feet' => $sqFt !== null ? rtrim(rtrim(number_format($sqFt, 2, '.', ','), '0'), '.').' sq. ft.' : null,
@@ -176,13 +177,50 @@ class SubmissionOverview
         return isset($info['Width'], $info['Height']) ? $info['Width'].' x '.$info['Height'] : $this->dimensions($task->requirements ?? []);
     }
 
+    /**
+     * Job Review > Overview: the board sizes of Design Specifications as separate fields, one entry per
+     * item (Item Name, Width, Height, Total Area), with the units as submitted. Empty when the job
+     * has no sizes or its Design Specifications is the Designer's own text (other_details), which
+     * then stays one field. The joined text of dimensions() is unchanged for the other screens and the API.
+     *
+     * @return list<array<string, string>>
+     */
+    public function specificationItems(DesignTask $task): array
+    {
+        $req = $task->requirements ?? [];
+        if (is_scalar($req['other_details'] ?? null) && trim((string) $req['other_details']) !== '') {
+            return [];
+        }
+        $num = fn ($v) => $v === null || $v === '' ? null : (is_numeric($v) ? rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') : trim((string) $v));
+        $item = fn (?string $name, $width, $height, string $unit, $area) => array_filter([
+            'Item Name' => $name !== null && trim($name) !== '' ? Str::title(trim($name)) : null,
+            'Width' => $num($width) !== null ? $num($width).' '.$unit : null,
+            'Height' => $num($height) !== null ? $num($height).' '.$unit : null,
+            'Total Area' => $num($area) !== null ? $num($area).' sq. ft.' : null,
+        ], fn ($v) => $v !== null);
+
+        $rows = collect($req['board_details'] ?? [])->filter(fn ($r) => is_array($r))
+            ->map(fn (array $r) => $item(isset($r['name']) ? (string) $r['name'] : null, $r['width'] ?? null, $r['height'] ?? null, (string) ($r['unit'] ?? 'ft'), $r['area'] ?? null))
+            ->filter(fn (array $r) => isset($r['Width']) || isset($r['Height']))
+            ->values()->all();
+        if ($rows !== []) {
+            return $rows;
+        }
+
+        $board = $req['board_size'] ?? null;
+
+        return is_array($board) && isset($board['width'], $board['height'])
+            ? [$item(null, $board['width'], $board['height'], 'ft', $board['square_feet'] ?? null)]
+            : [];
+    }
+
     private function dimensions(array $req): ?string
     {
         $rows = collect($req['board_details'] ?? [])->filter(fn ($r) => is_array($r))->map(function (array $r) {
             $size = rtrim(rtrim((string) ($r['width'] ?? ''), '0'), '.').' x '.rtrim(rtrim((string) ($r['height'] ?? ''), '0'), '.').' '.($r['unit'] ?? 'ft');
             $area = isset($r['area']) ? ' ('.$r['area'].' sq. ft.)' : '';
 
-            return trim(($r['name'] ?? '') !== '' ? $r['name'].': ' : '').$size.$area;
+            return (trim((string) ($r['name'] ?? '')) !== '' ? trim((string) $r['name']).': ' : '').$size.$area; // "Main Board: 8.5 x 8.5 feet"
         });
 
         if ($rows->isNotEmpty()) {
@@ -339,6 +377,9 @@ class SubmissionOverview
                     'error' => trim((string) ($file['path'] ?? '')) === '' ? 'File unavailable: it was not found in storage.' : null,
                     'download_url' => route('operations.submissions.files.creative', [$task->task_id, $index, 'download']),
                     'preview_url' => route('operations.submissions.files.creative', [$task->task_id, $index, 'preview']),
+                    // PDF or image of any version, opened in a new tab (earlier versions: preview only).
+                    'viewable' => \App\Services\Printing\AllocationFlow::previewKind($name) !== null,
+                    'version_url' => route('operations.submissions.files.creative', [$task->task_id, $index, 'version']),
                 ];
             })
             ->filter(fn (array $file) => $file['version'] <= OperationsReworkService::submittedVersion($task))

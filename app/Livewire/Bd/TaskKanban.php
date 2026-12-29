@@ -229,8 +229,7 @@ class TaskKanban extends Component
             'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo,
             'overdue' => $isOverdue,
-            // Main Kanban: client and In-house jobs together (null = no filter); In-house Projects page: In-house only.
-            'inhouse' => $this->inhouse ? true : null,
+            'inhouse' => $this->inhouse,
         ];
     }
 
@@ -414,9 +413,9 @@ class TaskKanban extends Component
             ->with(['designer:id,name'])
             // In-house Kanban: Prepare Printing File, then Review (the Designer sent the files to BD).
             // Print files BD sent back from the Review go to BD Rework until the Designer moves them to BD again.
-            // (Review and its rework only ever hold In-house jobs, so the main Kanban shows them too.)
-            ->whereIn('status', [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK, DesignTask::STATUS_OPERATION_REWORK_REVIEW])
-            ->when($this->inhouse, fn ($q) => $q->managedInhouse())
+            // Main Kanban: Prepare Printing File and Operation Rework Review (BD verifies the Designer's corrections).
+            ->whereIn('status', $this->inhouse ? [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_INHOUSE_PRINT_REVIEW, DesignTask::STATUS_INHOUSE_PRINT_REWORK] : [DesignTask::STATUS_PREPARE_PRINTING_FILE, DesignTask::STATUS_OPERATION_REWORK_REVIEW])
+            ->when($this->inhouse, fn ($q) => $q->managedInhouse(), fn ($q) => $q->notManagedInhouse())
             ->where('assigned_by', Auth::id())
             ->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($w) => $w->where('task_id', 'like', $term)
                 ->orWhere('task_name', 'like', $term)->orWhere('party_name', 'like', $term)))
@@ -429,7 +428,7 @@ class TaskKanban extends Component
             ->get();
 
         $printingColumn = [DesignTask::STATUS_PREPARE_PRINTING_FILE => DesignTask::HANDOVER_STAGE_LABELS[DesignTask::STATUS_PREPARE_PRINTING_FILE]]
-            + [DesignTask::STATUS_INHOUSE_PRINT_REVIEW => $this->inhouse ? 'Review' : 'In-house Review'];
+            + ($this->inhouse ? [DesignTask::STATUS_INHOUSE_PRINT_REVIEW => 'Review'] : []);
         $completedAt = array_search('completed', array_keys($statuses), true);
         $statuses = $completedAt === false
             ? $statuses + $printingColumn

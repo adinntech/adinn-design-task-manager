@@ -51,7 +51,7 @@ class DesignerSubmissionTabTest extends TestCase
             'task_id' => 'DT-SUB-'.uniqid(), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id, 'task_name' => 'Submission', 'vertical' => 'signage',
             'task_nature' => 'mockup', 'party_type' => 'client', 'party_name' => 'Acme Stores', 'contact_person' => 'Jo', 'mobile_number' => '9898989898', 'priority' => 'medium',
             'due_at' => now()->addDay(), 'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE,
-            'requirements' => [], 'zoho_project_number' => 'ZP-777',
+            'requirements' => ['board_details' => [['name' => 'Main Board', 'width' => 8, 'height' => 5, 'unit' => 'feet', 'area' => 40]]], 'zoho_project_number' => 'ZP-777',
         ]);
     }
 
@@ -110,7 +110,7 @@ class DesignerSubmissionTabTest extends TestCase
             foreach ([...array_column(HandoverChecklist::STAGES, 'label'), ...$labels] as $label) {
                 $this->assertStringContainsString($label, $text);
             }
-            foreach (['23 of 23 selected', $task->operations_handed_over_at->format('d M Y, h:i A'), 'Tab designer', 'Signage', 'ZP-777', 'Acme Stores', 'sheet-a.png', 'sheet-b.png', 'Backlit Flex', 'Vinyl', '240', '144', '240.00', '12.50', '252.50', 'Settled by the test helper.', 'Accepted without a matching preview'] as $value) {
+            foreach ([count($labels).' of '.count($labels).' selected', $task->operations_handed_over_at->format('d M Y, h:i A'), 'Tab designer', 'Signage', 'ZP-777', 'Acme Stores', 'sheet-a.png', 'sheet-b.png', 'Backlit Flex', 'Vinyl', '240', '144', '240.00', '12.50', '252.50', 'Settled by the test helper.', 'Accepted without a matching preview'] as $value) {
                 $this->assertStringContainsString($value, $text, $route.': '.$value);
             }
 
@@ -137,8 +137,8 @@ class DesignerSubmissionTabTest extends TestCase
         $shown = $this->shown($html);
         $this->assertSame([['verified', 'Selected'], ['not_verified', 'Not selected'], ['none', 'Not selected']], [$shown['width'], $shown['height'], $shown['units']]);
         $this->assertSame(['verified', 'Selected'], $shown['retired_question'], 'An option that left the form keeps its answer.');
-        $this->assertCount(24, $shown);
-        $this->assertStringContainsString('2 of 24 selected', $this->section($html));
+        $this->assertCount(21, $shown); // 20 checklist items (3 removed from stages 3 and 5) + the retired one
+        $this->assertStringContainsString('2 of 21 selected', $this->section($html));
     }
 
     public function test_older_tasks_without_the_newer_fields_say_so(): void

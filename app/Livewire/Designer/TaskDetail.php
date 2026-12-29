@@ -42,6 +42,9 @@ class TaskDetail extends Component
     /** Comma-separated FileUpload ids, set by multi-file-upload.js once each chat attachment has finished uploading. */
     public ?string $commentUploadId = null;
 
+    /** @mention tokens of the chat message being written ("u:<id>,r:<role>"; js/chat-mentions.js). */
+    public string $chatMentions = '';
+
     public string $clarificationMessage = '';
 
     public array $clarificationAttachments = [];
@@ -388,9 +391,11 @@ class TaskDetail extends Component
 
         $uploads = app(CloudMultipartUploadService::class)->resolveCommentUploads(Auth::user(), $this->task, $this->commentUploadId);
 
-        $this->persistComment($this->comment, [], null, 'comment', $uploads);
+        $recipients = app(\App\Services\Operations\JobGroupChatService::class)->resolveMentions(Auth::user(), $this->task, array_filter(explode(',', $this->chatMentions)));
 
-        $this->reset(['comment', 'attachments', 'commentUploadId']);
+        $this->persistComment($this->comment, [], null, 'comment', $uploads, $recipients);
+
+        $this->reset(['comment', 'attachments', 'commentUploadId', 'chatMentions']);
         $this->dispatch('chat-comment-sent');
         $this->dispatch('comment-added', message: 'Comment added successfully.');
     }
@@ -417,16 +422,16 @@ class TaskDetail extends Component
         $this->dispatch('comment-added', message: 'Clarification sent successfully.');
     }
 
-    private function persistComment(string $message, array $files, ?string $statusAtComment = null, string $context = 'comment', array $uploads = []): void
+    private function persistComment(string $message, array $files, ?string $statusAtComment = null, string $context = 'comment', array $uploads = [], ?array $recipients = null): void
     {
-        DB::transaction(function () use ($message, $files, $statusAtComment, $context, $uploads) {
+        $newComment = DB::transaction(function () use ($message, $files, $statusAtComment, $context, $uploads, $recipients) {
             $newComment = DesignTaskComment::create([
                 'design_task_id' => $this->task->id,
                 'user_id' => Auth::id(),
                 'status_at_comment' => $statusAtComment ?? $this->task->status,
                 'context' => $context,
                 'comment' => trim($message),
-            ]);
+            ] + \App\Services\Operations\JobGroupChatService::recipientsColumn($recipients)); // only tagged messages write the column
 
             foreach ($files as $index => $file) {
                 if (! $file instanceof UploadedFile) {
@@ -473,6 +478,8 @@ class TaskDetail extends Component
             if ($uploads !== []) {
                 app(CloudMultipartUploadService::class)->attachToComment($newComment, $this->task, $uploads);
             }
+
+            return $newComment;
         });
 
         app(TaskNotificationService::class)->commentAdded(
@@ -481,6 +488,9 @@ class TaskDetail extends Component
             trim($message),
             $context === 'clarification'
         );
+        if ($recipients) { // the selected recipients only
+            app(\App\Services\Operations\JobGroupChatService::class)->notifyMentions($newComment, $this->task, Auth::user(), $recipients);
+        }
     }
 
     public function submitEod(): void
@@ -871,6 +881,7 @@ class TaskDetail extends Component
                 : app(DesignTaskStatusService::class)->nextDesignerStatus($this->task->status),
             'comments' => $comments,
             'generalComments' => $generalComments,
+            'chatMentionables' => app(\App\Services\Operations\JobGroupChatService::class)->mentionables($this->task, Auth::user()),
             'clarificationComments' => $clarificationComments,
             'history' => $history = DesignTaskStatusHistory::query()
                 ->with('changedBy:id,name,role')

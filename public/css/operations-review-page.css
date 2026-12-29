@@ -386,3 +386,375 @@ textarea.rv-control{min-height:84px;resize:vertical}
     .ops-shell.ops-team .opsr-root .rv-info-top{flex-wrap:wrap;padding:0 0 14px 18px}
     .ops-shell.ops-team .opsr-root .rv-ret-info{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Review tab: checklist left, the latest printing file (kept in view on every stage) right */
+.opsr-root .rv-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+/* Grid items may shrink below their content width, so the checklist never runs under the preview. */
+.opsr-root .rv-split>*{min-width:0}
+.opsr-root .rv-split-main{display:grid;gap:16px}
+.opsr-root .rv-split-main>.rv-card{margin-bottom:0;min-width:0}
+.opsr-root .rv-split .rv-stepper{overflow-x:auto}
+.opsr-root .rv-side{position:sticky;top:96px;display:grid;gap:16px;max-height:calc(100vh - 112px);overflow:auto;overscroll-behavior:contain}
+.opsr-root .rv-side>.rv-card{margin-bottom:0}
+.opsr-root .rv-pv-tabs{display:flex;gap:6px;padding:10px 18px 0;overflow-x:auto}
+.opsr-root .rv-pv-tabs button{flex:0 0 auto;max-width:180px;height:28px;padding:0 10px;border:1px solid var(--rv-line);border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:600;color:var(--rv-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.opsr-root .rv-pv-tabs button.is-on{border-color:var(--rv-ink);background:var(--rv-ink);color:#fff}
+.opsr-root .rv-pv-file{padding:12px 18px 14px}
+.opsr-root .rv-pv-frame{height:calc(100vh - 290px);min-height:320px;border:1px solid var(--rv-line);border-radius:8px;background:var(--rv-soft);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.opsr-root .rv-pv-frame iframe{width:100%;height:100%;border:0;background:#fff}
+.opsr-root .rv-pv-frame img{max-width:100%;max-height:100%;object-fit:contain}
+.opsr-root .rv-pv-none{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px;text-align:center;color:var(--rv-muted)}
+.opsr-root .rv-pv-none svg{width:28px;height:28px}
+.opsr-root .rv-pv-none p{margin:0;max-width:280px;font-size:12.5px;line-height:1.5}
+.opsr-root .rv-pv-meta{display:flex;align-items:center;gap:8px;margin-top:10px}
+.opsr-root .rv-pv-name{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px;font-weight:600;color:var(--rv-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opsr-root .rv-pv-name small{font-size:11.5px;font-weight:400;color:var(--rv-muted);overflow:hidden;text-overflow:ellipsis}
+.opsr-root .rv-btn-sm{height:30px;padding:0 10px;font-size:12px;text-decoration:none}
+.opsr-root .rv-btn-sm svg{width:14px;height:14px}
+.opsr-root .rv-pv-table{overflow-x:auto;margin-top:12px}
+.opsr-root .rv-pv-table table{width:100%;border-collapse:collapse;font-size:12px}
+.opsr-root .rv-pv-table th{padding:6px 8px;text-align:left;font-size:11px;font-weight:600;color:var(--rv-muted);border-bottom:1px solid var(--rv-line)}
+.opsr-root .rv-pv-table td{padding:7px 8px;border-bottom:1px solid #F0F1F3;color:var(--rv-ink);overflow-wrap:anywhere}
+.opsr-root .rv-pv-table .is-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.opsr-root .rv-pv-group td{font-weight:600;color:var(--rv-text);background:var(--rv-soft)}
+.opsr-root .rv-pv-total td{font-weight:700;border-bottom:0}
+/* Pass / Fail per item; a failed item opens its remark and voice note right below it */
+/* Symbols only (✓ / ✕): no words beside them; overrides the shared Pass / Correction labels on this page only. */
+.ops-shell.ops-team .opsr-root.rv .rv-marks .rv-mark{width:34px;height:34px;padding:0;gap:0}
+.ops-shell.ops-team .opsr-root.rv .rv-marks .rv-mark::after{content:none}
+.opsr-root .rv-mark svg{width:16px;height:16px}
+.opsr-root .rv-item-fail{grid-column:1/-1;padding:2px 0 2px 38px}
+.opsr-root .rv-item-fail-label{display:block;margin:0 0 5px;font-size:12px;font-weight:600;color:var(--rv-text)}
+.opsr-root .rv-item-fail-row{display:flex;align-items:flex-start;gap:8px}
+.opsr-root .rv-item-fail textarea.rv-control{flex:1;min-height:58px}
+.opsr-root .rv-item-voice{flex:0 0 auto;margin-top:0;min-width:40px}
+.opsr-root .rv-item-voice .wa-row{width:auto;gap:6px;padding:3px 8px 3px 3px;border:1px solid var(--rv-line);border-radius:22px;background:#fff}
+.opsr-root .rv-item-voice .wa-btn{width:32px;height:32px}
+.opsr-root .rv-item-mic{width:40px;height:40px;border:1px solid #D9DBE0;border-radius:8px;background:#fff;color:var(--rv-red);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.opsr-root .rv-item-mic:hover:not(:disabled){background:var(--rv-red-soft);border-color:#E9B4B4}
+.opsr-root .rv-item-mic:disabled{color:#BDBDBD;cursor:not-allowed}
+.opsr-root .rv-item-voice-err{margin:4px 0 0;white-space:normal;max-width:220px}
+.opsr-root .rv-stage-note{margin-top:12px;padding:10px 12px;border:1px solid var(--rv-line);border-radius:8px;background:var(--rv-soft)}
+.opsr-root .rv-stage-note .rv-hint{margin:0 0 4px}
+.opsr-root .rv-stage-note-text{margin:0 0 6px;font-size:13px;color:var(--rv-ink);white-space:pre-line}
+/* Overview: version badges, links with Copy / Open, the Designer handover record */
+.opsr-root .rv-ver.is-latest{background:#E6F4EA;color:#1E7B34}
+.opsr-root .rv-file-acts{display:inline-flex;gap:2px}
+.opsr-root .rv-file:has(.rv-file-acts){grid-template-columns:32px minmax(0,1fr) auto auto}
+.opsr-root .rv-file:has(.rv-link-acts){grid-template-columns:32px minmax(0,1fr) auto}
+.opsr-root .rv-link-acts{display:inline-flex;gap:6px}
+.opsr-root .rv-sub-record{padding:16px 18px;border-bottom:1px solid var(--rv-line)}
+.opsr-root .rv-sub-record>h3{margin:0 0 14px;font-size:13.5px;font-weight:700;color:var(--rv-ink)}
+.opsr-root .rv-sub-record .ops-sub{margin:0}
+@media (max-width:1180px){
+    .opsr-root .rv-split{grid-template-columns:1fr}
+    .opsr-root .rv-side{position:static;max-height:none;overflow:visible}
+}
+@media (max-width:640px){
+    .opsr-root .rv-item-fail{padding-left:0}
+    .opsr-root .rv-file:has(.rv-link-acts){grid-template-columns:32px minmax(0,1fr)}
+    .opsr-root .rv-link-acts{grid-column:1/-1;justify-content:flex-end}
+}
+/* Overview: print file comparison (artwork picture beside its extracted details) */
+.opsr-root .rv-cmp-intro{margin:-8px 0 12px}
+.opsr-root .rv-cmp-summary{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:14px}
+.opsr-root .rv-cmp-file{border:1px solid var(--rv-line);border-radius:8px;margin-bottom:12px;overflow:hidden}
+.opsr-root .rv-cmp-file-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--rv-soft);border-bottom:1px solid var(--rv-line)}
+.opsr-root .rv-cmp-file-name{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--rv-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opsr-root .rv-cmp-file-name small{margin-left:8px;font-size:11.5px;font-weight:400;color:var(--rv-muted)}
+.opsr-root .rv-cmp-rows{list-style:none;margin:0;padding:0}
+.opsr-root .rv-cmp-row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:14px;align-items:center;padding:10px 12px;border-bottom:1px solid #F0F1F3}
+.opsr-root .rv-cmp-row:last-child{border-bottom:0}
+.opsr-root .rv-cmp-art{display:flex;align-items:center;justify-content:center;width:140px;height:100px;border:1px solid var(--rv-line);border-radius:6px;background:#fff;overflow:hidden}
+.opsr-root .rv-cmp-art a{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
+.opsr-root .rv-cmp-art img{max-width:100%;max-height:100%;object-fit:contain}
+.opsr-root .rv-cmp-art i{font-size:11.5px;font-style:normal;color:var(--rv-muted)}
+.opsr-root .rv-cmp-data{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px;margin:0}
+.opsr-root .rv-cmp-data .is-wide{grid-column:1/-1;display:flex;gap:8px;align-items:baseline}
+.opsr-root .rv-cmp-data dt{font-size:11.5px;color:var(--rv-muted);font-weight:500;margin:0 0 2px}
+.opsr-root .rv-cmp-data .is-wide dt{font-weight:700;color:var(--rv-text)}
+.opsr-root .rv-cmp-data dd{margin:0;font-size:13px;font-weight:600;color:var(--rv-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.opsr-root .rv-cmp-data dd small{display:block;font-weight:400;color:var(--rv-muted)}
+.opsr-root .rv-cmp-total{margin:4px 0 0;text-align:right;font-size:13px;color:var(--rv-text)}
+@media (max-width:640px){
+    .opsr-root .rv-cmp-row{grid-template-columns:1fr}
+    .opsr-root .rv-cmp-art{width:100%;height:160px}
+    .opsr-root .rv-cmp-data{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Review tab: Preview check (read-only), below the checklist */
+.opsr-root .rv-pvc-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.opsr-root .rv-pvc-sum>div{padding:10px 12px;border-radius:8px;background:#F2F4F7}
+.opsr-root .rv-pvc-sum dt{font-size:11.5px;font-weight:600;color:var(--rv-text)}
+.opsr-root .rv-pvc-sum dd{margin:4px 0 0;font-size:18px;font-weight:700;color:var(--rv-ink)}
+.opsr-root .rv-pvc-sum .is-matched{background:#ECFDF3}
+.opsr-root .rv-pvc-sum .is-mismatch{background:#FFFAEB}
+.opsr-root .rv-pvc-sum .is-missing{background:#FEF3F2}
+.opsr-root .rv-pvc-sum .is-review{background:#EFF8FF}
+.opsr-root .rv-pvc-list{list-style:none;margin:0;padding:0}
+.opsr-root .rv-pvc-row{display:grid;grid-template-columns:80px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #F0F1F3}
+.opsr-root .rv-pvc-pic{display:flex;align-items:center;justify-content:center;width:80px;height:80px;border:1px solid var(--rv-line);border-radius:6px;background:#fff;overflow:hidden}
+.opsr-root .rv-pvc-pic a{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
+.opsr-root .rv-pvc-pic img{max-width:100%;max-height:100%;object-fit:contain}
+.opsr-root .rv-pvc-pic i{font-size:11px;font-style:normal;color:var(--rv-muted);text-align:center}
+.opsr-root .rv-pvc-text{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--rv-text)}
+.opsr-root .rv-pvc-text b{font-size:13px;color:var(--rv-ink);overflow-wrap:anywhere}
+.opsr-root .rv-pvc-text small{font-size:11.5px;color:var(--rv-muted);overflow-wrap:anywhere}
+.opsr-root .rv-pvc-decided{font-weight:600;color:#067647}
+.opsr-root .rv-pvc-badge{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:#F2F4F7;color:#475467}
+.opsr-root .rv-pvc-badge.is-matched{background:#D1FADF;color:#05603A}
+.opsr-root .rv-pvc-badge.is-mismatch{background:#FEF0C7;color:#93370D}
+.opsr-root .rv-pvc-badge.is-missing{background:#FEE4E2;color:#912018}
+.opsr-root .rv-pvc-badge.is-review{background:#D1E9FF;color:#1849A9}
+@media (max-width:900px){.opsr-root .rv-pvc-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.opsr-root .rv-pvc-row{grid-template-columns:64px minmax(0,1fr)}.opsr-root .rv-pvc-pic{width:64px;height:64px}.opsr-root .rv-pvc-badge{grid-column:2;justify-self:start}}
+/* Review tab: the checklist and the printing file in one panel, the Preview check below it */
+.opsr-root .rv-review{display:grid;gap:16px}
+.opsr-root .rv-review>.rv-card{margin-bottom:0}
+.opsr-root .rv-combo{overflow:visible}
+.opsr-root .rv-combo .rv-split{gap:0}
+.ops-shell.ops-team .opsr-root.rv .rv-combo .rv-card,.opsr-root .rv-combo .rv-card{border:0;border-radius:0;box-shadow:none;margin:0;background:transparent}
+.opsr-root .rv-combo .rv-side{gap:0;border-left:1px solid var(--rv-line)}
+@media (max-width:1180px){.opsr-root .rv-combo .rv-side{border-left:0;border-top:1px solid var(--rv-line)}}
+
+/* Return to Correction: stage-wise corrections (stage > failed checklist > reason > remarks) */
+.ops-shell.ops-team .opsr-root .rv-ret-info.rv-ret-info-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ops-shell.ops-team .opsr-root .rv-ret-group{margin:0 0 10px;border:1px solid #F3D4D3;border-radius:10px;background:#FFF8F8;overflow:hidden}
+.ops-shell.ops-team .opsr-root .rv-ret-group-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #F3D4D3}
+.ops-shell.ops-team .opsr-root .rv-ret-stage-no{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:var(--rx-red);color:#FFFFFF;font-size:12px;font-weight:700}
+.ops-shell.ops-team .opsr-root .rv-ret-stage-name{flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--rx-ink)}
+.ops-shell.ops-team .opsr-root .rv-ret-stage-name small{display:block;font-size:11.5px;font-weight:500;color:var(--rx-muted)}
+.ops-shell.ops-team .opsr-root .rv-ret-count{flex:none;font-size:12px;color:var(--rx-muted)}
+.ops-shell.ops-team .opsr-root .rv-ret-item{display:grid;gap:6px;margin:8px 10px;padding:10px 12px;border:1px solid var(--rx-line);border-radius:8px;background:#FFFFFF}
+.ops-shell.ops-team .opsr-root .rv-ret-item>div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px}
+.ops-shell.ops-team .opsr-root .rv-ret-item dt{margin:0;font-size:12px;color:var(--rx-muted)}
+.ops-shell.ops-team .opsr-root .rv-ret-item dd{margin:0;font-size:13px;color:var(--rx-ink);overflow-wrap:anywhere;white-space:pre-line}
+.ops-shell.ops-team .opsr-root .rv-ret-item>div:first-child dd{font-weight:700}
+.ops-shell.ops-team .opsr-root .rv-ret-item .rv-voice-tag{margin-left:8px}
+.ops-shell.ops-team .opsr-root .rv-file.is-old{opacity:.8}
+@media (max-width:640px){
+    .ops-shell.ops-team .opsr-root .rv-ret-info.rv-ret-info-3{grid-template-columns:minmax(0,1fr)}
+    .ops-shell.ops-team .opsr-root .rv-ret-item>div{grid-template-columns:minmax(0,1fr);gap:2px}
+}
+
+/* Approval blockers on the last stage: same stage-wise layout as Return to Correction */
+.ops-shell.ops-team .opsr-root .rv-blockers-v2{margin:14px 0 0}
+.ops-shell.ops-team .opsr-root .rv-blockers-v2 .rv-ret-group-head .rv-btn{flex:none}
+
+/* Popups on this page: labels in normal case ("Print ID", "Production Method"), not all capitals */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-kv dt,
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-field-title,
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-field>label,
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .jr-field>label{text-transform:none;letter-spacing:0}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-kv dt{font-size:12.5px;font-weight:500;color:var(--rx-muted)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-field-title,
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .rv-field>label,
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .jr-field>label{font-size:13px;font-weight:600;color:var(--rx-ink)}
+
+/* Production Method: the selected card in one red family (border, tint, icon, radio, title) */
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method{background:#FFFFFF}
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method.is-on{border-color:var(--rx-red);box-shadow:none;background:#FFF5F5}
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method.is-on .rv-method-ico{background:#FDECEC;border-color:#F3C4C2;color:var(--rx-red)}
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method.is-on .rv-radio{border-color:var(--rx-red)}
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method.is-on b{color:var(--rx-red-d)}
+.ops-shell.ops-team .opsr-root .rv-modal .rv-method.is-on small{color:#8A4B4A}
+
+/* Outsource details in the approval popup: file pickers styled like the page's ghost buttons */
+.ops-shell.ops-team .opsr-root .rv-modal .jr-file-input{display:flex;align-items:center;height:auto;min-height:44px;padding:6px 10px;font-size:13px;color:var(--rx-muted);background:#FFFFFF;cursor:pointer}
+.ops-shell.ops-team .opsr-root .rv-modal .jr-file-input::file-selector-button{margin:0 10px 0 0;height:30px;padding:0 12px;border:1px solid var(--rx-line);border-radius:8px;background:#F5F5F5;color:var(--rx-ink);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s}
+.ops-shell.ops-team .opsr-root .rv-modal .jr-file-input:hover::file-selector-button{border-color:#D0D3D9;background:#EEEEEE}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-modal .jr-field>label small{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500;color:var(--rx-muted)}
+.ops-shell.ops-team .opsr-root .rv-modal .jr-field-note{display:block;margin-top:4px;font-size:12px;color:var(--rx-muted)}
+.ops-shell.ops-team .opsr-root .rv-modal .jr-field input[readonly]{background:#F5F5F5;color:var(--rx-ink);font-weight:600;cursor:default}
+
+/* Printing File Deadline: note when it falls after the Campaign Date (amber, like the page's other warnings) */
+.ops-shell.ops-team .opsr-root .rv-deadline-note{margin:8px 0 0;padding:8px 10px;border:1px solid #F7D9A6;border-radius:8px;background:#FFF8EC;color:#92400E;font-size:12.5px;line-height:1.45}
+
+/* Job Review tabs in the Designer module's style: a white bar of pills, the open tab red on a light red pill. */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabbar{border-bottom:0;margin-bottom:16px}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabs{gap:4px;padding:5px;background:#FFFFFF;border:1px solid #E7E9EF;border-radius:12px;width:max-content;max-width:100%}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabs button{display:inline-flex;align-items:center;margin:0;padding:9px 15px;min-height:36px;border:1px solid transparent;border-radius:9px;font-size:13px;font-weight:600;color:#697386;transition:background-color .15s,color .15s}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabs button:hover{color:var(--rx-ink);background:#F5F5F5}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabs button.is-active{color:var(--rx-red);background:#FFF5F5;border-color:#F8C9C7;font-weight:700}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-tabs button.is-active::after{display:none}
+
+/* History tab: the Rework Details above the activity list. */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-sec-title{margin:0 0 10px;font-size:15px;font-weight:700;color:var(--rx-ink)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root [data-testid="opsr-rework-details"]{margin-bottom:16px}
+
+/* Review tab before the review starts. */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-review-wait .rv-pad{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+
+/* Progress tab: the job's stages as a vertical timeline (done green, current red, pending grey). */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-journey{list-style:none;margin:0;padding:4px 20px 20px}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep{position:relative;display:flex;gap:14px;padding:0 0 18px}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep:not(:last-child)::before{content:'';position:absolute;left:11px;top:26px;bottom:2px;width:2px;background:var(--rx-line)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-done:not(:last-child)::before{background:#2E7D32}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jdot{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--rx-line);background:#FFFFFF}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-done .rv-jdot{background:#2E7D32;border-color:#2E7D32}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-current .rv-jdot{border-color:var(--rx-red);box-shadow:0 0 0 4px #FDECEC}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jdot svg{width:14px;height:14px;fill:none;stroke:#FFFFFF;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jbody{display:flex;flex-direction:column;gap:2px;min-width:0;padding-top:2px}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jbody b{font-size:14px;font-weight:600;color:var(--rx-ink)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-pending .rv-jbody b{color:var(--rx-muted);font-weight:500}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstate{font-size:12px;font-weight:600;color:#2E7D32}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-current .rv-jstate{color:var(--rx-red)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jstep.is-pending .rv-jstate{color:var(--rx-muted)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jbody small{font-size:12px;color:var(--rx-muted)}
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-jbody p{margin:2px 0 0;font-size:13px;color:var(--rx-text)}
+
+/* Review tab: one page scroll for both columns (no separate scrolling in the preview column). */
+html body .workspace-shell.ops-shell.ops-team .opsr-root .rv-side,
+.opsr-root .rv-side{position:static;top:auto;max-height:none;overflow:visible;overscroll-behavior:auto}
+.opsr-root .rv-pv-frame{height:clamp(420px,72vh,860px);position:relative;overflow:hidden}
+
+/* Printing File Preview zoom (preview only). */
+.opsr-root .rv-pv-zoom{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opsr-root .rv-pv-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border:1px solid #E5E5E5;border-radius:10px;background:#FFFFFF}
+.opsr-root .rv-pv-tools button{display:inline-flex;align-items:center;gap:6px;height:30px;min-width:30px;padding:0 10px;border:1px solid #E5E5E5;border-radius:8px;background:#FFFFFF;color:#333333;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.opsr-root .rv-pv-tools button:hover:not(:disabled){border-color:#F8C9C7;background:#FFF5F5;color:#E53935}
+.opsr-root .rv-pv-tools button:disabled{opacity:.45;cursor:not-allowed}
+.opsr-root .rv-pv-tools button:focus-visible{outline:2px solid #E53935;outline-offset:1px}
+.opsr-root .rv-pv-tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.opsr-root .rv-pv-pct{min-width:46px;text-align:center;font-size:12.5px;font-weight:700;color:#171717;font-variant-numeric:tabular-nums}
+.opsr-root .rv-pv-sep{width:1px;height:20px;background:#E5E5E5;margin:0 2px}
+.opsr-root .rv-pv-tip{margin-left:auto;font-size:11.5px;color:#737373}
+.opsr-root .rv-pv-frame img{transform-origin:center center;transition:transform .12s ease;user-select:none;-webkit-user-drag:none;image-rendering:auto}
+.opsr-root .rv-pv-frame.is-zoomed{cursor:grab;touch-action:none}
+.opsr-root .rv-pv-frame.is-drag{cursor:grabbing}
+.opsr-root .rv-pv-frame.is-drag img{transition:none}
+.opsr-root .rv-pv-zoom.is-full{background:#F5F5F5;padding:12px;height:100vh;box-sizing:border-box}
+.opsr-root .rv-pv-zoom.is-full .rv-pv-frame{flex:1;height:auto;min-height:0;background:#FFFFFF}
+.opsr-root .rv-pv-zoom:fullscreen{background:#F5F5F5;padding:12px}
+@media (max-width:640px){.opsr-root .rv-pv-tip{display:none}.opsr-root .rv-pv-frame{height:clamp(320px,60vh,600px)}}
+
+/* Job page -> History: Pipeline History and Edit History (same layout as the BD / Designer task History). */
+.opsr-root .jh-switcher{display:inline-flex;gap:6px;padding:6px;background:#F5F5F5;border:1px solid #E5E5E5;border-radius:12px;margin-bottom:14px;max-width:100%;overflow-x:auto}
+.opsr-root .jh-switch-btn{border:0;background:transparent;color:#667085;border-radius:8px;padding:8px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .16s ease,color .16s ease}
+.opsr-root .jh-switch-btn:hover{background:#FFFFFF;color:#171717}
+.opsr-root .jh-switch-btn.is-active{background:#171717;color:#FFFFFF;box-shadow:0 4px 12px rgba(16,24,40,.14)}
+.opsr-root .jh-switch-btn:focus-visible{outline:2px solid #E53935;outline-offset:2px}
+.opsr-root .jh-card{border:1px solid #E5E5E5;border-radius:14px;background:#FFFFFF;overflow:hidden;box-shadow:0 5px 16px rgba(16,24,40,.04);margin-bottom:12px}
+.opsr-root .jh-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(180deg,#FFFFFF,#FAFAFA);border-bottom:1px solid #EEEEEE}
+.opsr-root .jh-title{margin:0;font-size:15px;font-weight:800;color:#171717}
+.opsr-root .jh-sub{margin:3px 0 0;font-size:12px;color:#667085}
+.opsr-root .jh-count{flex:0 0 auto;display:inline-flex;align-items:center;min-height:26px;padding:4px 11px;border-radius:999px;background:#F2F4F7;color:#475467;font-size:12px;font-weight:800}
+.opsr-root .jh-body{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.opsr-root .jh-event,.opsr-root .jh-edit{border:1px solid #E7E9EE;border-left:4px solid #98A2B3;border-radius:11px;background:#FFFFFF;padding:12px 14px;box-shadow:0 1px 2px rgba(16,24,40,.03);min-width:0;overflow-wrap:anywhere}
+.opsr-root .jh-event{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.opsr-root .jh-event-main{min-width:0;flex:1}
+.opsr-root .jh-event-title,.opsr-root .jh-edit-field{display:block;font-size:13.5px;font-weight:800;color:#171717}
+.opsr-root .jh-event-desc{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:#333333}
+.opsr-root .jh-stage{font-weight:700}
+.opsr-root .jh-event-meta{margin:6px 0 0;font-size:12px;color:#667085}
+.opsr-root .jh-badge{flex:0 0 auto;display:inline-flex;align-items:center;min-height:24px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap;background:#F2F4F7;color:#667085;border:1px solid #E4E7EC}
+.opsr-root .jh-edit-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.opsr-root .jh-values{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:stretch;margin-top:10px}
+.opsr-root .jh-old,.opsr-root .jh-new{padding:8px 10px;border-radius:8px;font-size:12.5px;line-height:1.45}
+.opsr-root .jh-old small,.opsr-root .jh-new small{display:block;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;opacity:.8}
+.opsr-root .jh-old{background:#FFF1F1;color:#B42318;border:1px solid #FECACA}
+.opsr-root .jh-new{background:#ECFDF3;color:#067647;border:1px solid #ABEFC6;font-weight:700}
+.opsr-root .jh-arrow{align-self:center;text-align:center;color:#98A2B3;font-weight:800}
+.opsr-root .jh-none{margin:0;padding:34px 14px;text-align:center;font-size:13px;color:#98A2B3}
+.opsr-root .jh-more{align-self:center;margin-top:4px;height:36px;padding:0 18px;border:1px solid #E5E5E5;border-radius:999px;background:#FFFFFF;color:#171717;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.opsr-root .jh-more span{color:#667085;font-weight:600}
+.opsr-root .jh-more:hover{border-color:#F8C9C7;background:#FFF5F5;color:#E53935}
+.opsr-root .jh-more:disabled{opacity:.6;cursor:wait}
+/* Role colours: left border + badge */
+.opsr-root .jh-event.jh-role-designer,.opsr-root .jh-edit.jh-role-designer{border-left-color:#2563EB;background:linear-gradient(90deg,#F7FBFF 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-bd,.opsr-root .jh-edit.jh-role-bd{border-left-color:#E53935;background:linear-gradient(90deg,#FFF7F7 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-operations,.opsr-root .jh-edit.jh-role-operations{border-left-color:#2E7D32;background:linear-gradient(90deg,#F4FBF4 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-operations_head,.opsr-root .jh-edit.jh-role-operations_head{border-left-color:#0F766E;background:linear-gradient(90deg,#F0FDFA 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-printing_manager,.opsr-root .jh-edit.jh-role-printing_manager{border-left-color:#F59E0B;background:linear-gradient(90deg,#FFFBEB 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-printer,.opsr-root .jh-edit.jh-role-printer{border-left-color:#7C3AED;background:linear-gradient(90deg,#FAF8FF 0,#FFFFFF 72px)}
+.opsr-root .jh-event.jh-role-designer_head,.opsr-root .jh-edit.jh-role-designer_head{border-left-color:#4F46E5}
+.opsr-root .jh-event.jh-role-admin,.opsr-root .jh-edit.jh-role-admin{border-left-color:#171717}
+.opsr-root .jh-badge.jh-role-designer{background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE}
+.opsr-root .jh-badge.jh-role-bd{background:#FFF1F1;color:#B42318;border-color:#FECACA}
+.opsr-root .jh-badge.jh-role-operations{background:#EDF7EE;color:#1B5E20;border-color:#C8E6C9}
+.opsr-root .jh-badge.jh-role-operations_head{background:#F0FDFA;color:#0F766E;border-color:#99F6E4}
+.opsr-root .jh-badge.jh-role-printing_manager{background:#FFFBEB;color:#B45309;border-color:#FDE68A}
+.opsr-root .jh-badge.jh-role-printer{background:#F5F3FF;color:#6D28D9;border-color:#DDD6FE}
+.opsr-root .jh-badge.jh-role-designer_head{background:#EEF2FF;color:#4338CA;border-color:#C7D2FE}
+.opsr-root .jh-badge.jh-role-admin{background:#171717;color:#FFFFFF;border-color:#171717}
+@media (max-width:700px){.opsr-root .jh-values{grid-template-columns:1fr}.opsr-root .jh-arrow{transform:rotate(90deg)}}
+@media (max-width:480px){.opsr-root .jh-head{flex-wrap:wrap}.opsr-root .jh-event,.opsr-root .jh-edit-top{flex-direction:column}.opsr-root .jh-badge{align-self:flex-start}}
+
+/* Overview: one entry per Design Specification item */
+.opsr-root .rv-spec{margin-top:14px;padding-top:12px;border-top:1px solid var(--rv-line,#E5E5E5)}
+.opsr-root .rv-spec-title{margin:0 0 10px;font-size:12.5px;font-weight:800;color:#171717;text-transform:uppercase;letter-spacing:.04em}
+
+/* Progress tab -> Rework Progress */
+.opsr-root .rp{margin-bottom:16px}
+.opsr-root .rp-head h2{margin:0;font-size:17px;font-weight:800;color:#171717}
+.opsr-root .rp-head p{margin:3px 0 0;font-size:12.5px;color:#667085}
+.opsr-root .rp-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.opsr-root .rp-card{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid #E5E5E5;border-radius:12px;background:#FFFFFF;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.opsr-root .rp-card span{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.04em}
+.opsr-root .rp-card b{font-size:26px;font-weight:800;line-height:1.2;color:#171717;font-variant-numeric:tabular-nums}
+.opsr-root .rp-card small{font-size:12px;color:#667085}
+.opsr-root .rp-card.is-good b{color:#2E7D32}
+.opsr-root .rp-empty{margin:0;padding:28px 16px;text-align:center;font-size:13px;color:#98A2B3;border:1px dashed #E5E5E5;border-radius:12px;background:#FFFFFF}
+.opsr-root .rp-empty-sm{padding:14px;text-align:left}
+.opsr-root .rp-timeline{list-style:none;margin:0;padding:0 0 0 22px;position:relative}
+.opsr-root .rp-timeline::before{content:"";position:absolute;left:6px;top:10px;bottom:10px;width:2px;background:#E5E5E5}
+.opsr-root .rp-node{position:relative;margin-bottom:12px}
+.opsr-root .rp-dot{position:absolute;left:-22px;top:20px;width:14px;height:14px;border-radius:50%;background:#FFFFFF;border:3px solid #98A2B3}
+.opsr-root .rp-round{border:1px solid #E5E5E5;border-radius:12px;background:#FFFFFF;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden}
+.opsr-root .rp-round-head{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"title status chev" "stats stats stats";gap:10px 12px;align-items:center;padding:14px 16px}
+.opsr-root .rp-round-head::-webkit-details-marker{display:none}
+.opsr-root .rp-round-title{grid-area:title;min-width:0}
+.opsr-root .rp-round-title h3{margin:0;font-size:15px;font-weight:800;color:#171717}
+.opsr-root .rp-round-title p{margin:3px 0 0;font-size:12.5px;color:#667085}
+.opsr-root .rp-round-title p b{color:#333333}
+.opsr-root .rp-round-head>.rp-status{grid-area:status}
+.opsr-root .rp-chev{grid-area:chev;width:10px;height:10px;border-right:2px solid #667085;border-bottom:2px solid #667085;transform:rotate(45deg);margin:0 4px 4px}
+.opsr-root .rp-round[open] .rp-chev{transform:rotate(-135deg);margin-top:6px}
+.opsr-root .rp-stats{grid-area:stats;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.opsr-root .rp-stats div{padding:8px 10px;border-radius:8px;background:#F5F5F5}
+.opsr-root .rp-stats dt{font-size:11.5px;color:#667085}
+.opsr-root .rp-stats dd{margin:0;font-size:15px;font-weight:800;color:#171717}
+.opsr-root .rp-stats .is-good dd{color:#2E7D32}
+.opsr-root .rp-stats .is-pending dd{color:#B45309}
+.opsr-root .rp-status{display:inline-flex;align-items:center;min-height:24px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap;border:1px solid #E4E7EC;background:#F2F4F7;color:#475467}
+.opsr-root .rp-tone-green{background:#EDF7EE;color:#1B5E20;border-color:#C8E6C9}
+.opsr-root .rp-tone-blue{background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE}
+.opsr-root .rp-tone-orange{background:#FFFBEB;color:#B45309;border-color:#FDE68A}
+.opsr-root .rp-tone-red{background:#FFF1F1;color:#B42318;border-color:#FECACA}
+.opsr-root .rp-dot.rp-tone-green{border-color:#2E7D32}
+.opsr-root .rp-dot.rp-tone-blue{border-color:#2563EB}
+.opsr-root .rp-dot.rp-tone-orange{border-color:#F59E0B}
+.opsr-root .rp-dot.rp-tone-red{border-color:#E53935}
+.opsr-root .rp-round-body{padding:4px 16px 16px;border-top:1px solid #EEEEEE}
+.opsr-root .rp-sub{margin:14px 0 8px;font-size:12.5px;font-weight:800;color:#333333;text-transform:uppercase;letter-spacing:.04em}
+.opsr-root .rp-corrections{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.opsr-root .rp-corr{padding:10px 12px;border:1px solid #FDE2E1;border-left:4px solid #E53935;border-radius:10px;background:#FFFFFF}
+.opsr-root .rp-corr-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.opsr-root .rp-corr-head b{font-size:13.5px;color:#171717}
+.opsr-root .rp-x{color:#E53935;font-weight:800}
+.opsr-root .rp-res{margin-left:auto;display:inline-flex;align-items:center;min-height:22px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;background:#FFFBEB;color:#B45309;border:1px solid #FDE68A}
+.opsr-root .rp-res-resolved{background:#EDF7EE;color:#1B5E20;border-color:#C8E6C9}
+.opsr-root .rp-res-addressed{background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE}
+.opsr-root .rp-corr-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:10px 0 0}
+.opsr-root .rp-corr-kv dt{font-size:11.5px;color:#667085}
+.opsr-root .rp-corr-kv dd{margin:2px 0 0;font-size:13px;font-weight:600;color:#171717;overflow-wrap:anywhere;white-space:pre-line}
+.opsr-root .rp-voice{grid-column:1/-1}
+.opsr-root .rp-voice audio{width:100%;max-width:420px;height:36px}
+.opsr-root .rp-sub-card{padding:12px;border:1px solid #E5E5E5;border-radius:10px;background:#FAFAFA;margin-bottom:8px}
+.opsr-root .rp-sub-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.opsr-root .rp-sub-head b{font-size:13.5px;color:#171717}
+.opsr-root .rp-sub-head small{margin-left:auto;font-size:12px;color:#667085}
+.opsr-root .rp-note{margin:6px 0 0;font-size:12.5px;color:#333333}
+.opsr-root .rp-files-title{margin:12px 0 6px;font-size:13px;font-weight:800;color:#171717}
+.opsr-root .rp-files-title small{font-weight:600;color:#667085}
+.opsr-root .rv-file-prev{margin-right:4px}
+/* Version files: a text Preview button (earlier versions are preview-only). */
+.rv-file:has(.rv-file-prev-btn){grid-template-columns:32px minmax(0,1fr) auto auto 28px}
+.rv-file-prev-btn{height:30px;padding:0 12px;font-size:12px;text-decoration:none}
+@media (max-width:900px){.opsr-root .rp-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.opsr-root .rp-stats,.opsr-root .rp-corr-kv{grid-template-columns:repeat(2,minmax(0,1fr))}.opsr-root .rp-round-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title chev" "status status" "stats stats"}.opsr-root .rp-sub-head small{margin-left:0;width:100%}}
+/* Printing File Deadline after the Campaign Date: warning (approval still allowed) and optional remarks. */
+.ops-shell.ops-team .opsr-root .rv-deadline-warn .rv-deadline-note{display:flex;align-items:flex-start;gap:8px}
+.ops-shell.ops-team .opsr-root .rv-deadline-warn .rv-deadline-note svg{flex:0 0 16px;width:16px;height:16px;margin-top:1px;fill:none;stroke:#B45309;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ops-shell.ops-team .opsr-root .rv-deadline-warn .rv-field-title{margin:10px 0 6px}
+.ops-shell.ops-team .opsr-root .rv-deadline-warn .rv-field-title small{font-weight:500;color:#667085}
+.ops-shell.ops-team .opsr-root .rv-camp-remark{width:100%;min-height:60px;resize:vertical}

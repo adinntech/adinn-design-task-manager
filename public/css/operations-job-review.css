@@ -469,3 +469,38 @@
     .jr-method-dialog .jr-methods,.jr-out-grid,.jr-out-grid .jr-vendor{grid-template-columns:1fr}
     .jr-tabbar{flex-wrap:wrap}
 }
+
+/* Confirm Operational Approval -> Outsource: sections (General Information, Zoho Purchase Order, Printing File, Vendor) */
+.jr-out-form{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+.jr-sec{padding:14px 16px 16px;border:1px solid #E5E5E5;border-radius:12px;background:#FFFFFF;min-width:0}
+.jr-sec-title{margin:0;font-size:14px;font-weight:700;color:#171717}
+.jr-sec-help{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:#667085}
+.jr-sec-title+.jr-sec-grid,.jr-sec-title+.jr-field,.jr-sec-help+.jr-sec-grid,.jr-sec-help+.jr-field,.jr-sec-help+.jr-up{margin-top:12px}
+.jr-sec-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;align-items:start}
+.jr-sec-grid .jr-span-2{grid-column:1/-1}
+.jr-out-form .jr-field label,.jr-out-form .jr-label{display:block;margin-bottom:5px;font-size:13px;font-weight:600;color:#333333}
+.jr-out-form .jr-field label small{font-weight:500;color:#8A8A8A}
+.jr-or{display:flex;align-items:center;gap:10px;margin:10px 0;color:#98A2B3;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.jr-or::before,.jr-or::after{content:"";flex:1;height:1px;background:#EEEEEE}
+/* Upload card: one document per full-width row */
+.jr-up{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed #D0D5DD;border-radius:10px;background:#FAFAFA;min-width:0}
+.jr-up.is-chosen,.jr-up.is-saved{border-style:solid;border-color:#E5E5E5;background:#FFFFFF}
+.jr-up.is-error{border-color:#E53935;background:#FFF5F5}
+.jr-up-ico{flex:0 0 36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:#F5F5F5;color:#333333}
+.jr-up.is-chosen .jr-up-ico,.jr-up.is-saved .jr-up-ico{background:#EDF7EE;color:#2E7D32}
+.jr-up-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.jr-up-body{flex:1;min-width:0}
+.jr-up-state{display:flex;flex-direction:column;gap:2px;min-width:0}
+.jr-up-name{display:block;font-size:13px;font-weight:700;color:#171717;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jr-up-name a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.jr-up-empty{color:#667085;font-weight:600}
+.jr-up-state small{font-size:12px;color:#667085}
+.jr-up-ok{color:#2E7D32;font-weight:700}
+.jr-up-actions{flex:0 0 auto;display:flex;gap:6px}
+.jr-up-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:1px solid #E5E5E5;border-radius:8px;background:#FFFFFF;color:#171717;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;margin:0}
+.jr-out-form .jr-up-btn{margin:0;font-size:12.5px;font-weight:700;color:#171717}
+.jr-up-btn:hover{border-color:#F8C9C7;background:#FFF5F5;color:#E53935}
+.jr-up-remove{color:#B42318}
+.jr-up-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.jr-up:focus-within{outline:2px solid #E53935;outline-offset:2px}
+@media (max-width:640px){.jr-sec-grid{grid-template-columns:1fr}.jr-up{flex-wrap:wrap}.jr-up-actions{width:100%;justify-content:flex-end}}

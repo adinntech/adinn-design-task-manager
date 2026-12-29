@@ -2,6 +2,15 @@
     <style>
         .ppf{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;max-width:1680px}
         .ppf-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+        .ppf-project{margin-bottom:12px}
+        .ppf-size-row{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(100px,.8fr) minmax(100px,.8fr) minmax(110px,.9fr) auto;gap:9px;align-items:end;margin-top:9px}
+        .ppf-size-row:first-child{margin-top:0}
+        .ppf-size-row.is-readonly{grid-template-columns:minmax(150px,1.4fr) minmax(100px,.8fr) minmax(100px,.8fr) minmax(110px,.9fr)}
+        .ppf-size-label{display:block;font-size:12px;font-weight:700;color:#1d2939;margin-bottom:4px}
+        .ppf-size-row input[readonly]{background:#f5f5f5}
+        .ppf-size-remove{height:42px;min-width:42px;border:1px solid #fecaca;background:#fff;color:#b42318;border-radius:10px;font-weight:900;cursor:pointer}
+        .ppf-size-foot{display:flex;justify-content:flex-end;margin-top:10px}
+        @media(max-width:900px){.ppf-size-row,.ppf-size-row.is-readonly{grid-template-columns:1fr 1fr}.ppf-size-row>div:first-child{grid-column:1/-1}.ppf-size-remove{width:100%}}
         .ppf-card{background:#fff;border:1px solid #e7e9ef;border-radius:14px;box-shadow:0 1px 3px rgba(16,24,40,.04)}
         .ppf-head{display:flex;align-items:center;gap:11px;padding:10px 14px;border-bottom:1px solid #f0f1f4}
         .ppf-icon{width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:#fff1f2;color:#e30613;display:flex;align-items:center;justify-content:center}
@@ -260,6 +269,64 @@
             </div>
         </section>
     @endif
+
+    @unless($inhouseJob)
+    {{-- Project Number: required before Move to Operations. BD's number is shown; typed here only when there is none. --}}
+    <section class="ppf-card ppf-project" aria-labelledby="ppfProjectTitle" data-testid="ppf-project">
+        <div class="ppf-head">
+            <div class="ppf-head-text">
+                <h3 class="ppf-title" id="ppfProjectTitle">Project Number <span style="color:#b4232f" aria-hidden="true">*</span></h3>
+                <div class="ppf-sub">{{ filled($task->zoho_project_number) ? 'From the task details.' : 'This ticket has no Project Number. Enter it: the ticket cannot move to Operations without it.' }}</div>
+            </div>
+        </div>
+        <div class="ppf-body">
+            @if(filled($task->zoho_project_number))
+                <div class="ppf-field"><input class="premium-input" type="text" value="{{ $task->zoho_project_number }}" readonly aria-readonly="true" aria-label="Project Number" data-testid="ppf-project-number"></div>
+            @else
+                <div class="ppf-field">
+                    <input class="premium-input" type="text" maxlength="60" placeholder="Enter the Project Number" aria-label="Project Number" wire:model="projectNumber" wire:keydown.enter.prevent="saveProjectNumber" @error('projectNumber') aria-invalid="true" @enderror data-testid="ppf-project-input">
+                    <button type="button" class="btn btn-secondary" wire:click="saveProjectNumber" wire:loading.attr="disabled" data-testid="ppf-project-save">Save</button>
+                </div>
+            @endif
+            @error('projectNumber')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
+        </div>
+    </section>
+
+    {{-- Board Details (same format as BD's): required before Move to Operations. The job's own size is shown; typed here only when there is none. --}}
+    <section class="ppf-card ppf-project" aria-labelledby="ppfSizeTitle" data-testid="ppf-size">
+        <div class="ppf-head">
+            <div class="ppf-head-text">
+                <h3 class="ppf-title" id="ppfSizeTitle">Board Details <span style="color:#b4232f" aria-hidden="true">*</span></h3>
+                <div class="ppf-sub">{{ $jobSize ? 'From the task details.' : 'This job has no Board Details. Fill at least one complete row: the ticket cannot move to Operations without it. Area is calculated automatically.' }}</div>
+            </div>
+            @unless($jobSize)<button type="button" class="btn btn-secondary ppf-btn" wire:click="addSizeRow" data-testid="ppf-size-add">+ Add Row</button>@endunless
+        </div>
+        <div class="ppf-body">
+            @if($jobSize)
+                @foreach($jobSize as $i => $row)
+                    <div class="ppf-size-row is-readonly" data-testid="ppf-size-row">
+                        <div><label class="ppf-size-label">Name</label><input class="premium-input" type="text" value="{{ $row['name'] !== '' ? $row['name'] : '—' }}" readonly aria-readonly="true" aria-label="Name"></div>
+                        <div><label class="ppf-size-label">Width</label><input class="premium-input" type="text" value="{{ $row['width'] }}" readonly aria-readonly="true" aria-label="Width" data-testid="ppf-size-width"></div>
+                        <div><label class="ppf-size-label">Height</label><input class="premium-input" type="text" value="{{ $row['height'] }}" readonly aria-readonly="true" aria-label="Height" data-testid="ppf-size-height"></div>
+                        <div><label class="ppf-size-label">Area</label><input class="premium-input" type="text" value="{{ $row['area'] ?? '—' }}" readonly aria-readonly="true" aria-label="Area"></div>
+                    </div>
+                @endforeach
+            @else
+                @foreach($sizeRows as $i => $row)
+                    <div class="ppf-size-row" wire:key="size-row-{{ $i }}" x-data="{ w: @entangle('sizeRows.'.$i.'.width'), h: @entangle('sizeRows.'.$i.'.height') }" data-testid="ppf-size-row">
+                        <div><label class="ppf-size-label" for="ppfSizeName{{ $i }}">Name</label><input id="ppfSizeName{{ $i }}" class="premium-input" type="text" maxlength="100" placeholder="e.g. Main Board" wire:model="sizeRows.{{ $i }}.name" data-testid="ppf-size-name-input"></div>
+                        <div><label class="ppf-size-label" for="ppfSizeW{{ $i }}">Width (ft)</label><input id="ppfSizeW{{ $i }}" class="premium-input" type="number" min="0.01" step="0.01" placeholder="Width" x-model="w" data-testid="ppf-size-width-input"></div>
+                        <div><label class="ppf-size-label" for="ppfSizeH{{ $i }}">Height (ft)</label><input id="ppfSizeH{{ $i }}" class="premium-input" type="number" min="0.01" step="0.01" placeholder="Height" x-model="h" data-testid="ppf-size-height-input"></div>
+                        <div><label class="ppf-size-label">Area (sq.ft)</label><input class="premium-input" type="text" readonly aria-readonly="true" aria-label="Area (sq.ft)" :value="Number(w) > 0 && Number(h) > 0 ? (Number(w) * Number(h)).toFixed(2) : ''"></div>
+                        <button type="button" class="ppf-size-remove" wire:click="removeSizeRow({{ $i }})" title="Remove row" aria-label="Remove row">&times;</button>
+                    </div>
+                @endforeach
+                <div class="ppf-size-foot"><button type="button" class="btn btn-secondary" wire:click="saveSize" wire:loading.attr="disabled" wire:target="saveSize" data-testid="ppf-size-save">Save</button></div>
+            @endif
+            @error('sizeRows')<div class="ppf-error" role="alert">{{ $message }}</div>@enderror
+        </div>
+    </section>
+    @endunless
 
     <div class="ppf-grid">
     <section class="ppf-card ppf-links" aria-labelledby="ppfLinksTitle">
@@ -583,7 +650,7 @@
         @if($needsNewFile)<span class="ppf-newfile-hint" data-testid="ppf-newfile-hint">Upload the corrected printing file to enable Move to BD.</span>@endif
         <button type="button" class="btn btn-primary" wire:click="startVerification" wire:loading.attr="disabled" wire:target="startVerification" :disabled="uploading || @js($needsNewFile)" @disabled($needsNewFile) data-testid="ppf-move">
             <span wire:loading.remove wire:target="startVerification">{{ $inhouseJob ? 'Move to BD' : 'Move to Operations' }}</span>
-            <span wire:loading wire:target="startVerification">Checking…</span>
+            <span wire:loading wire:target="startVerification">{{ $inhouseJob ? 'Checking…' : 'Please wait…' }}</span>
         </button>
     </div>
 
@@ -624,7 +691,7 @@
                     @foreach($def['items'] as $itemKey => $label)
                         <li data-item="{{ $itemKey }}" class="{{ ($checkStates[$stage]['results'][$itemKey] ?? '') === 'not_verified' ? 'is-bad' : '' }}">
                             <label>
-                                <input type="checkbox" wire:model="checked.{{ $itemKey }}">
+                                <input type="checkbox" wire:model.live="checked.{{ $itemKey }}" wire:loading.attr="disabled" wire:target="checked">
                                 <span class="ppf-vtext">{{ $label }}</span>
                             </label>
                         </li>
@@ -638,24 +705,30 @@
 
             <div class="ppf-vactions">
                 <button type="button" class="btn btn-secondary" @disabled(! $prevStage) @if($prevStage) wire:click="openVerificationStage('{{ $prevStage }}')" @endif data-testid="ppf-vprev">&larr; Previous Stage</button>
+                {{-- No Save button: each tick is saved at once (updatedChecked). --}}
                 <span class="ppf-vspacer"></span>
                 @if($nextStage)
                     <button type="button" class="btn btn-primary" wire:click="openVerificationStage('{{ $nextStage }}')" wire:loading.attr="disabled" data-testid="ppf-vnext">Next Stage &rarr;</button>
-                @else
-                    {{-- Last stage: Save Verification; once all six are verified, Confirm & Move to Operations appears. --}}
-                    <button type="button" class="btn btn-primary" wire:click="saveVerification" wire:loading.attr="disabled" wire:target="saveVerification" data-testid="ppf-vsave">Save Verification</button>
                 @endif
             </div>
 
             @if($allVerified && ! $nextStage)
                 <div class="ppf-vfinal" data-testid="ppf-vfinal">
                     <span><b>All six stages are verified.</b> The project is ready to hand over.</span>
-                    <button type="button" class="btn btn-primary" @click="confirm = true" data-testid="ppf-vconfirm">{{ $inhouseJob ? 'Confirm & Move to BD' : 'Confirm & Move to Operations' }}</button>
+                    @if($inhouseJob)
+                    <button type="button" class="btn btn-primary" @click="confirm = true" data-testid="ppf-vconfirm">Confirm & Move to BD</button>
+                    @else
+                    {{-- All six verified: Move to Operations submits at once (no second confirmation popup). --}}
+                    <button type="button" class="btn btn-primary" wire:click="moveToOperations" wire:loading.attr="disabled" wire:target="moveToOperations" :disabled="uploading" data-testid="ppf-vconfirm">
+                        <span wire:loading.remove wire:target="moveToOperations">Move to Operations</span>
+                        <span wire:loading wire:target="moveToOperations">Moving…</span>
+                    </button>
+                    @endif
                 </div>
             @endif
         </div>
 
-        @if($allVerified)
+        @if($allVerified && $inhouseJob)
         <div class="ppf-vback ppf-vback-inner" x-show="confirm" x-cloak style="display:none" @click.self="confirm = false">
             <div class="ppf-vdialog ppf-vconfirm" role="alertdialog" aria-modal="true" aria-labelledby="ppfCTitle" data-testid="ppf-confirm-dialog">
                 @if($inhouseJob)

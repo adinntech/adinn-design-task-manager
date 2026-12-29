@@ -9,7 +9,6 @@ use App\Services\Printing\CollectionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
 /**
  * Collection: the Printing Operators make entries and see their own (Collection); the Printing Manager and
@@ -18,46 +17,6 @@ use Illuminate\View\View;
 class CollectionController extends Controller
 {
     public function __construct(private readonly CollectionService $collections) {}
-
-    public function index(Request $request): View
-    {
-        $user = $request->user();
-        $verticals = $this->collections->verticals($user);
-        $printers = $this->collections->printers($user);
-        $filters = [
-            'search' => $this->text($request, 'search'),
-            'date' => preg_match('/^(20\d{2})-(\d{2})-(\d{2})$/', $date = $this->text($request, 'date'), $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $date : '',
-            'status' => array_key_exists($status = $this->text($request, 'status'), PrintingCollection::STATUSES) ? $status : '',
-            'vertical' => array_key_exists($vertical = $this->text($request, 'vertical'), $verticals) ? $vertical : '',
-            'printer' => $printers->has($printer = $this->text($request, 'printer')) ? $printer : '',
-        ];
-        $canAdd = $user->role === 'printer';
-        // Printing Operator: the job lists behind the three cards (Printed by default).
-        $view = array_key_exists($v = $this->text($request, 'view'), CollectionService::JOB_VIEWS) ? $v : 'printed';
-
-        return view('printing.collections', [
-            'jobView' => $view,
-            'jobViews' => CollectionService::JOB_VIEWS,
-            'jobs' => $canAdd ? $this->collections->jobs($user, $view, $this->text($request, 'job')) : null,
-            'jobCounts' => $canAdd ? $this->collections->jobCounts($user) : [],
-            'jobSearch' => $canAdd ? $this->text($request, 'job') : '',
-            'records' => $this->collections->records($user, $filters),
-            // Printing Manager: Partially / Fully Collected cards; each counts its status with the other filters applied.
-            'statusCounts' => $user->role === 'printing_manager'
-                ? collect(PrintingCollection::STATUSES)->map(fn ($label, $key) => $this->collections->records($user, ['status' => $key] + $filters)->total())->all()
-                : [],
-            'filters' => $filters,
-            'statuses' => PrintingCollection::STATUSES,
-            'verticals' => $verticals,
-            'printers' => $printers,
-            'canAdd' => $canAdd,
-            'draft' => $draft = $canAdd ? $this->collections->draftOf($user) : null,
-            'draftChecklist' => $draft ? $this->collections->checklist($draft->task) : null,
-            'draftCollector' => $draft ? $this->collections->collectorFor($draft->task) : null,
-            'team' => $user->isPrintingTeam() ? 'Printing Team' : 'Operational Team',
-            'collectors' => $this->collections->collectors($user),
-        ]);
-    }
 
     /** Operational Team: sets the default collector of one of its verticals (Employee ID and Name). */
     public function saveCollector(Request $request, string $vertical): RedirectResponse

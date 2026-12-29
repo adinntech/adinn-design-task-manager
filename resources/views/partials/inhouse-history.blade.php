@@ -34,7 +34,64 @@
     $grouped = collect($history)->groupBy($phaseOf);
     $rounds = $rounds ?? collect();
     $roundNo = 0;
+    // $style 'cards' (Designer Head overview): one short card per step, latest first, in the BD task page's Pipeline History look.
+    $asCards = ($style ?? null) === 'cards';
 @endphp
+@if($asCards)
+@php
+    $rowsAll = collect($history)->values();
+    $roundOf = []; $n = 0;
+    foreach ($rowsAll as $i => $h) { if ($h->change_source === 'inhouse_print_rework') { $roundOf[$i] = ++$n; } }
+    // Who did each step, by role (the rows may come with the name only).
+    $roleOf = \App\Models\User::query()->whereIn('id', $rowsAll->pluck('changed_by')->filter()->unique()->values())->pluck('role', 'id');
+    $cardsList = $rowsAll->map(function ($h, $i) use ($hSourceLabels, $hLabel, $hStatusOf, $roundOf, $rounds, $roleOf) {
+        $role = $roleOf[$h->changed_by] ?? null;
+        $move = $h->to_status && $h->from_status !== $h->to_status ? trim(($h->from_status ? $hStatusOf($h->from_status).' → ' : '').$hStatusOf($h->to_status)) : null;
+        $fixes = isset($roundOf[$i]) && $rounds->has($roundOf[$i]) ? $rounds[$roundOf[$i]]->count() : 0;
+        $note = $fixes ? $fixes.' '.\Illuminate\Support\Str::plural('correction', $fixes).' sent to the Designer' : (filled($h->note) ? \Illuminate\Support\Str::limit(trim((string) $h->note), 110) : null);
+
+        return [
+            'title' => $hSourceLabels[$h->change_source] ?? $hLabel($h->change_source),
+            'role' => in_array($role, ['bd', 'designer', 'designer_head', 'admin'], true) ? $role : 'default',
+            'badge' => $role ? (\App\Models\User::ROLE_LABELS[$role] ?? $hLabel($role)) : 'System',
+            'meta' => collect([$move, $note, $h->changedBy?->name ?? 'System', $h->created_at?->format('d M Y · h:i A')])->filter()->join(' · '),
+            'bad' => $h->change_source === 'inhouse_print_rework',
+        ];
+    })->reverse()->values();
+@endphp
+<style>
+    .ihh-cards{display:flex;flex-direction:column;gap:8px}
+    .ihh-cards .ihh-card{border:1px solid #e7e9ee;border-left:4px solid #98a2b3;border-radius:11px;background:#fff;padding:11px 13px}
+    .ihh-cards .ihh-card.role-bd{border-left-color:#e30613;background:linear-gradient(90deg,#fff7f7 0,#fff 72px)}
+    .ihh-cards .ihh-card.role-designer{border-left-color:#2563eb;background:linear-gradient(90deg,#f7fbff 0,#fff 72px)}
+    .ihh-cards .ihh-card.role-designer_head{border-left-color:#7c3aed;background:linear-gradient(90deg,#faf8ff 0,#fff 72px)}
+    .ihh-cards .ihh-card.role-admin{border-left-color:#111827}
+    .ihh-cards .ihh-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+    .ihh-cards .ihh-card-title{font-size:13px;font-weight:800;color:#101828;overflow-wrap:anywhere}
+    .ihh-cards .ihh-card.is-bad .ihh-card-title{color:#B42318}
+    .ihh-cards .ihh-card-meta{margin-top:4px;font-size:12px;line-height:1.45;color:#667085;overflow-wrap:anywhere}
+    .ihh-cards .ihh-badge{display:inline-flex;align-items:center;min-height:21px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:#f2f4f7;color:#667085;border:1px solid #e4e7ec}
+    .ihh-cards .ihh-badge.role-bd{background:#fff1f1;color:#b42318;border-color:#fecaca}
+    .ihh-cards .ihh-badge.role-designer{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+    .ihh-cards .ihh-badge.role-designer_head{background:#f5f3ff;color:#6d28d9;border-color:#ddd6fe}
+    .ihh-cards .ihh-badge.role-admin{background:#111827;color:#fff;border-color:#111827}
+    .ihh-cards .ihh-more{align-self:flex-start;margin-top:2px;padding:6px 12px;border:1px solid #E5E5E5;border-radius:8px;background:#fff;color:#171717;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+    .ihh-cards .ihh-more:hover{background:#F5F5F5}
+</style>
+<div class="ihh-cards" x-data="{ all: false }" data-testid="inhouse-history">
+    @forelse($cardsList as $i => $c)
+        <div class="ihh-card role-{{ $c['role'] }} {{ $c['bad'] ? 'is-bad' : '' }}" @if($i >= 6) x-show="all" x-cloak @endif data-testid="ihh-card">
+            <div class="ihh-card-top"><span class="ihh-card-title">{{ $c['title'] }}</span><span class="ihh-badge role-{{ $c['role'] }}">{{ $c['badge'] }}</span></div>
+            <div class="ihh-card-meta">{{ $c['meta'] }}</div>
+        </div>
+    @empty
+        <p class="ihv-muted">No history yet.</p>
+    @endforelse
+    @if($cardsList->count() > 6)
+        <button type="button" class="ihh-more" @click="all = !all" x-text="all ? 'Show less' : 'Show all {{ $cardsList->count() }} steps'" data-testid="ihh-more">Show all {{ $cardsList->count() }} steps</button>
+    @endif
+</div>
+@else
 <div class="ihh" data-testid="inhouse-history">
     @forelse(array_filter($phases, fn ($k) => $grouped->has($k), ARRAY_FILTER_USE_KEY) as $phase => $title)
         @php $rows = $grouped[$phase]; @endphp
@@ -72,3 +129,4 @@
         <p class="ihv-muted">No history yet.</p>
     @endforelse
 </div>
+@endif

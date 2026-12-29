@@ -27,6 +27,16 @@ class OperationsHandoverService
 {
     public function __construct(private readonly TaskNotificationService $notifications, private readonly DesignerHandoverChecklistService $checklist, private readonly PreviewMatchService $previews, private readonly OperationsReworkService $rework) {}
 
+    /** The first verification stage that is not Verified yet, in words ("Stage 3 (Media & Material Verification) is not verified yet. "), or ''. */
+    private function incompleteStage(DesignTask $task): string
+    {
+        $states = $this->checklist->states($task);
+        $keys = \App\Support\Designer\HandoverChecklist::stageKeys();
+        $open = collect($keys)->first(fn (string $k) => $states[$k]['status'] !== \App\Models\DesignerHandoverStage::VERIFIED);
+
+        return $open === null ? '' : 'Stage '.(array_search($open, $keys, true) + 1).' ('.\App\Support\Designer\HandoverChecklist::STAGES[$open]['label'].') is not verified yet. ';
+    }
+
     /**
      * $print holds the Printing Details from the Prepare Printing File tab (print_type, print_material,
      * print_sq_ft). When given, the first three are required and saved with the
@@ -70,6 +80,11 @@ class OperationsHandoverService
                 throw ValidationException::withMessages(['operationsTeam' => 'The Operations Team must match the ticket vertical ('.DesignTask::OPERATIONS_TEAMS[$expected].').']);
             }
 
+            // The Project Number is required (BD's, or the one the Designer added). Re-checked under the row lock.
+            if (blank($locked->zoho_project_number)) {
+                throw ValidationException::withMessages(['projectNumber' => 'Enter the Project Number. A ticket cannot move to Operations without it.', 'handover' => 'Enter the Project Number before moving this ticket to Operations.']);
+            }
+
             // A WeTransfer link and a printing file are required as well. Re-checked under the row lock.
             $missing = array_filter([
                 'linkInput' => ($locked->wetransfer_links ?? []) === [] ? 'Add at least one WeTransfer link.' : null,
@@ -84,7 +99,7 @@ class OperationsHandoverService
 
             // All six Designer verification stages must be saved as Verified. Re-checked under the row lock.
             if (! $this->checklist->isComplete($locked)) {
-                throw ValidationException::withMessages(['handover' => 'Complete all six verification stages before moving this ticket to Operations.']);
+                throw ValidationException::withMessages(['handover' => $this->incompleteStage($locked).'Complete all six verification stages before moving this ticket to Operations.']);
             }
 
             // Operation Rework: Operations already has this job, so it goes back as the next review cycle.

@@ -142,9 +142,17 @@ class OutsourceDetailsService
         if ($task && ($overviewSqFt = SubmissionOverview::squareFeet($task)) !== null && $overviewSqFt > 0) {
             $data['square_feet'] = $overviewSqFt;
         }
+        // Media Type likewise comes from the job's Overview whenever it names one or more (DesignTask::jobMediaTypes()).
+        $jobMedia = $task?->outsourceMediaValue();
+        if ($jobMedia !== null) {
+            $data['media_type'] = $jobMedia;
+        }
         $vendor = array_values(array_filter((array) ($files['vendor_attachments'] ?? []), fn ($f) => $f instanceof UploadedFile));
         $po = ($files['zoho_po_document'] ?? null) instanceof UploadedFile ? $files['zoho_po_document'] : null;
         $printing = ($files['printing_file'] ?? null) instanceof UploadedFile ? $files['printing_file'] : null;
+        // Zoho PO: the URL or the document, at least one (a saved document counts).
+        $hasPoDocument = $po !== null || ! empty($existing?->zoho_po_document);
+        $hasPoUrl = filled($data['zoho_url'] ?? null);
         $safe = function ($attr, $value, $fail) {
             if ($value instanceof UploadedFile && in_array(strtolower($value->getClientOriginalExtension()), self::BLOCKED_EXTENSIONS, true)) {
                 $fail('This file type is not allowed.');
@@ -164,11 +172,12 @@ class OutsourceDetailsService
             'printing_file' => $printing,
         ], [
             'outsource_reason' => ['required', 'string', Rule::in(array_keys(OperationsOutsourceJob::REASONS))],
-            'media_type' => ['required', 'string', Rule::in(array_keys(DesignTask::MEDIA_TYPES))],
+            // A listed type, or the job's own media types as the Overview shows them.
+            'media_type' => ['required', 'string', 'max:40', Rule::in([...array_keys(DesignTask::MEDIA_TYPES), ...array_filter([$jobMedia])])],
             'square_feet' => ['required', 'numeric', 'gt:0', 'max:9999999'],
-            'zoho_url' => ['required', 'string', 'max:1000', 'url:http,https'],
+            'zoho_url' => [Rule::requiredIf(! $hasPoDocument), 'nullable', 'string', 'max:1000', 'url:http,https'],
             ...self::vendorRules(),
-            'zoho_po_document' => ['nullable', 'file', 'max:'.self::FILE_MAX_KB, $safe],
+            'zoho_po_document' => [Rule::requiredIf(! $hasPoUrl && ! $hasPoDocument), 'nullable', 'file', 'max:'.self::FILE_MAX_KB, $safe],
             'vendor_attachments' => ['array', 'max:'.self::MAX_VENDOR_FILES],
             'vendor_attachments.*' => ['file', 'max:'.self::FILE_MAX_KB, $safe],
             'printing_file' => [Rule::requiredIf(empty($existing?->design_file)), 'nullable', 'file', 'max:'.self::FILE_MAX_KB, $safe],
@@ -177,14 +186,16 @@ class OutsourceDetailsService
             'outsource_reason.in' => 'Select a reason from the list.',
             'media_type.required' => 'Select the media type.',
             'media_type.in' => 'Select a media type from the list.',
-            'square_feet.required' => 'Enter the Sq/Ft.',
-            'square_feet.numeric' => 'Sq/Ft must be a number, for example 120 or 120.5.',
-            'square_feet.gt' => 'Sq/Ft must be more than 0.',
-            'square_feet.max' => 'Sq/Ft is too large.',
-            'zoho_url.required' => 'Enter the Zoho PO URL.',
+            'media_type.max' => 'The job names too many media types to save with the outsource details (40 characters at most).',
+            'square_feet.required' => 'Enter the Square Feet.',
+            'square_feet.numeric' => 'Square Feet must be a number, for example 120 or 120.5.',
+            'square_feet.gt' => 'Square Feet must be more than 0.',
+            'square_feet.max' => 'Square Feet is too large.',
+            'zoho_url.required' => 'Enter the Zoho PO URL or attach the Zoho PO Document.',
             'zoho_url.url' => 'Enter a valid Zoho PO URL starting with http:// or https://.',
             'zoho_url.max' => 'The Zoho PO URL may not be longer than 1000 characters.',
             ...self::vendorMessages(),
+            'zoho_po_document.required' => 'Attach the Zoho PO Document or enter the Zoho PO URL.',
             'zoho_po_document.file' => 'Attach the Zoho PO document as a file.',
             'zoho_po_document.max' => 'The Zoho PO document may not be larger than 50 MB.',
             'vendor_attachments.max' => 'Attach at most '.self::MAX_VENDOR_FILES.' vendor files.',
@@ -201,7 +212,7 @@ class OutsourceDetailsService
             'outsource_reason' => $valid['outsource_reason'],
             'media_type' => $valid['media_type'],
             'square_feet' => round((float) $valid['square_feet'], 2),
-            'zoho_url' => $valid['zoho_url'],
+            'zoho_url' => $valid['zoho_url'] ?? null,
             'vendor_name' => $valid['vendor_name'],
             'vendor_contact' => preg_replace('/\s+/', ' ', $valid['vendor_contact']),
             'vendor_address' => preg_replace('/[ \t]+/', ' ', $valid['vendor_address']),

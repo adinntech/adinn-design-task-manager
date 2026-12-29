@@ -34,8 +34,6 @@ final class HandoverChecklist
             'label' => 'Media & Material Verification',
             'short' => 'Media & Material',
             'items' => [
-                'media_type' => 'Media type matches the BD requirement.',
-                'finishing' => 'Vinyl, lamination and other finishing requirements are specified.',
                 'communicated' => 'Material and media details are clearly communicated to the Printing Team.',
             ],
         ],
@@ -56,7 +54,6 @@ final class HandoverChecklist
             'items' => [
                 'matches_brief' => 'Artwork matches the BD-approved brief.',
                 'references_followed' => 'Reference images and attachments are followed.',
-                'corrections_done' => 'Client corrections have been incorporated.',
             ],
         ],
         'final_file' => [

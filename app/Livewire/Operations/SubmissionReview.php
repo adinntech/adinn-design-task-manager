@@ -10,10 +10,13 @@ use App\Models\OperationsOutsourceJob;
 use App\Models\OperationsReviewCycle;
 use App\Models\OperationsReviewStage;
 use App\Models\User;
+use App\Services\Operations\DesignerSubmissionRecord;
 use App\Services\Operations\IncomingSubmissionService;
 use App\Services\Operations\OutsourceDetailsService;
 use App\Services\Operations\SubmissionOverview;
 use App\Services\Operations\SubmissionReviewService;
+use App\Services\Printing\AllocationFlow;
+use App\Services\Printing\PreviewMatchService;
 use App\Support\Operations\ReviewChecklist;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -37,7 +40,8 @@ class SubmissionReview extends Component
 {
     use WithFileUploads;
 
-    public const TABS = ['overview', 'history', 'rework'];
+    /** Overview, Review (a pane of the Overview tab, switched in the browser), Progress and History. 'rework' is an old link: History now holds the Rework Details. */
+    public const TABS = ['overview', 'progress', 'history', 'rework'];
 
     #[Locked]
     public int $taskId;
@@ -88,16 +92,32 @@ class SubmissionReview extends Component
     /** A new voice recording for this stage (Livewire temporary upload), stored as soon as it arrives. */
     public $stageVoice = null;
 
+    /** item key => written remark of each item marked ✕ (saved as typed; required to complete the stage). */
+    public array $itemRemarks = [];
+
+    /** item key => a new voice note for that failed item (Livewire temporary upload), stored at once. */
+    public array $itemVoices = [];
+
     /** Return to Correction popup: by when the Designer must resubmit ("2026-12-25T18:00"). */
     public string $reworkDeadline = '';
 
     // Final approval popup (In-house): the Flex Ready Deadline, entered or edited.
     public string $confirmAt = '';
 
+    /** Optional: why the Printing File Deadline is after the Campaign Date (shown with the warning). */
+    public string $campaignRemark = '';
+
     public string $holdReason = '';
 
     #[Url(as: 'filter', except: 'all')]
     public string $historyFilter = 'all';
+
+    /** History tab: how many Pipeline History / Edit History cards are shown (Load more adds HISTORY_PAGE). */
+    public const HISTORY_PAGE = 25;
+
+    public int $pipelineShown = self::HISTORY_PAGE;
+
+    public int $editsShown = self::HISTORY_PAGE;
 
     public function mount(int $taskId): void
     {
@@ -106,8 +126,8 @@ class SubmissionReview extends Component
         $review = app(SubmissionReviewService::class);
 
         $this->tab = in_array($this->tab, self::TABS, true) ? $this->tab : 'overview';
-        if ($this->tab === 'rework' && ! OperationsCorrectionRemark::query()->where('design_task_id', $task->id)->exists()) {
-            $this->tab = 'overview';
+        if ($this->tab === 'rework') { // the Rework Details are on the History tab now
+            $this->tab = OperationsCorrectionRemark::query()->where('design_task_id', $task->id)->exists() ? 'history' : 'overview';
         }
         $this->stage = ReviewChecklist::hasStage($this->stage) ? $this->stage : ReviewChecklist::FIRST_STAGE;
         $this->historyFilter = array_key_exists($this->historyFilter, OperationsActivityLog::FILTERS) ? $this->historyFilter : 'all';
@@ -131,12 +151,12 @@ class SubmissionReview extends Component
         $task = $this->task();
         $cycle = $review->currentCycle($task);
         if (! $this->reachable($stage, $review->stages($cycle))) {
-            throw ValidationException::withMessages(['stage' => 'Complete the current stage first.']);
+            throw ValidationException::withMessages(['stage' => 'Complete the current stage before opening the next one.']);
         }
 
         // The remark typed on the stage being left is kept (marks are saved as they are clicked).
         if ($cycle?->isOpen() && app(IncomingSubmissionService::class)->canReview(Auth::user(), $task)
-            && $task->operationsStage() !== 'hold' && $this->remark !== $review->stageForm($cycle, $this->stage)['remark']) {
+            && $task->operationsStage() !== 'hold' && $this->remark !== $review->stageForm($cycle, $this->stage)['stage_remark']) {
             $review->saveRemark($task, Auth::user(), $this->stage, $this->remark);
         }
 
@@ -192,7 +212,7 @@ class SubmissionReview extends Component
         if ($action === 'approve') {
             $check = $review->approvalCheck($cycle);
             if (! $check['ok']) {
-                throw ValidationException::withMessages(['verification' => ['Approve is not available: every checklist item in all six stages must be marked ✓.', ...$review->approvalMessages($check)]]);
+                throw ValidationException::withMessages(['verification' => ['The job cannot be approved yet. Every checklist item in all six stages must be marked ✓.', ...$review->approvalMessages($check)]]);
             }
             $this->fillSavedDetails($task);
             $this->dispatch('ops-open-modal', modal: 'approve');
@@ -201,7 +221,7 @@ class SubmissionReview extends Component
         }
 
         if (! $review->stages($cycle)->contains(fn ($s) => $s->result === 'correction_required' && ReviewChecklist::hasStage($s->stage_key))) {
-            throw ValidationException::withMessages(['correction' => 'Mark as Correction needs at least one item marked ✗.']);
+            throw ValidationException::withMessages(['correction' => 'To send the job for rework, mark at least one checklist item with ✗.']);
         }
         $this->dispatch('ops-open-modal', modal: 'return');
     }
@@ -209,7 +229,8 @@ class SubmissionReview extends Component
     private function completeCurrentStage(SubmissionReviewService $review, bool $advance): void
     {
         $this->resetErrorBag();
-        $saved = $review->completeStage($this->task(), Auth::user(), $this->stage, $this->results, $this->reasons, $this->remark);
+        // Web Review tab: each item marked ✕ carries its own remark (the API keeps the stage remark).
+        $saved = $review->completeStage($this->task(), Auth::user(), $this->stage, $this->results, $this->reasons, $this->remark, true);
         $label = ReviewChecklist::stageLabel($this->stage);
 
         $keys = ReviewChecklist::stageKeys();
@@ -237,7 +258,43 @@ class SubmissionReview extends Component
         $form = $review->stageForm($review->currentCycle($this->task()), $this->stage);
         $this->results = $form['results'];
         $this->reasons = $form['reasons'];
+        $this->itemRemarks = $form['item_remarks'];
         $this->savedQuietly($hadErrors);
+    }
+
+    /** The written remark of one item marked ✕, saved as it is typed (debounced in the page). */
+    public function saveItemRemark(string $stage, string $item, string $remark, SubmissionReviewService $review): void
+    {
+        abort_unless(ReviewChecklist::hasStage($stage), 404);
+        // The stage is sent by the page: a remark typed just before switching stages still reaches its item.
+        $hadErrors = $this->getErrorBag()->isNotEmpty();
+        $this->resetErrorBag('itemRemarks.'.$item);
+        $saved = $review->saveItemRemark($this->task(), Auth::user(), $stage, $item, $remark);
+        if ($stage === $this->stage) {
+            $this->itemRemarks[$item] = (string) $saved->instruction;
+        }
+        $this->savedQuietly($hadErrors);
+    }
+
+    /** A finished recording for one failed item is stored against that item at once. */
+    public function updatedItemVoices($value, $key): void
+    {
+        $review = app(SubmissionReviewService::class);
+        $item = (string) $key;
+        $this->resetErrorBag('itemVoice.'.$item);
+        try {
+            $review->saveItemVoice($this->task(), Auth::user(), $this->stage, $item, $value);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['itemVoice.'.$item => $e->validator->errors()->first()]);
+        } finally {
+            $this->itemVoices = [];
+        }
+    }
+
+    public function deleteItemVoice(string $item, SubmissionReviewService $review): void
+    {
+        $review->deleteItemVoice($this->task(), Auth::user(), $this->stage, $item);
+        $this->skipRender();
     }
 
     /**
@@ -306,9 +363,9 @@ class SubmissionReview extends Component
         $remarks = $review->sendCorrectionRequest($task, Auth::user(), null, null, preg_replace('/^(.*T\d{2}:\d{2}):\d{2}$/', '$1', trim($this->reworkDeadline)));
 
         session()->flash('popup', [
-            'title' => 'Job marked for correction',
-            'message' => 'Rework '.$reworkNo.': '.$remarks->count().' '.($remarks->count() === 1 ? 'correction was' : 'corrections were').' sent to the Designer together in one notification.',
-            'detail' => 'The job is now on the Rework page. You will review it again when the Designer resubmits.',
+            'title' => 'Job sent for rework',
+            'message' => 'Rework '.$reworkNo.': '.$remarks->count().' '.($remarks->count() === 1 ? 'correction' : 'corrections').' sent to the Designer in one notification.',
+            'detail' => 'The job is now under Rework and will be reviewed again after resubmission.',
             'tone' => 'success',
         ]);
 
@@ -328,11 +385,11 @@ class SubmissionReview extends Component
         $review->completeVerification($task, Auth::user(),
             $this->deadline($this->confirmAt), // Flex Ready Deadline: In-house and Outsource
             $outsource ? $this->outsourceData() : [], $outsource ? $this->outsourceFiles() : [],
-            $task->printing_method === null ? $method : null);
+            $task->printing_method === null ? $method : null, $this->campaignRemark);
 
         session()->flash('popup', [
             'title' => 'Job approved',
-            'message' => 'The job is approved and listed under Approved Jobs > '.($outsource ? 'Outsource Printing' : 'In-house Printing').'.',
+            'message' => 'The job is approved and listed under '.($outsource ? 'Outsource Printing' : 'In-house Printing').' in Submission Jobs.',
             'tone' => 'success',
         ]);
 
@@ -345,7 +402,7 @@ class SubmissionReview extends Component
         $task = $this->task();
         $review->hold($task, Auth::user(), $this->holdReason);
 
-        session()->flash('popup', ['title' => 'Job put on Hold', 'message' => 'The review is paused. Click Resume to continue it.', 'tone' => 'success']);
+        session()->flash('popup', ['title' => 'Job put on Hold', 'message' => 'The review is paused. Click Resume to continue the review.', 'tone' => 'success']);
         $this->redirect(route('operations.submissions.show', ['printJobId' => $task->task_id, 'tab' => $this->tab]));
     }
 
@@ -355,8 +412,18 @@ class SubmissionReview extends Component
         $task = $this->task();
         $review->resume($task, Auth::user());
 
-        session()->flash('popup', ['title' => 'Job resumed', 'message' => 'The job is back to '.$task->fresh()->operationsStageBadge()['label'].'.', 'tone' => 'success']);
+        session()->flash('popup', ['title' => 'Job resumed', 'message' => 'The job is back in '.$task->fresh()->operationsStageBadge()['label'].'.', 'tone' => 'success']);
         $this->redirect(route('operations.submissions.show', ['printJobId' => $task->task_id, 'tab' => $this->tab]));
+    }
+
+    /** History tab -> Load more (only reads; nothing is recorded by showing more cards). */
+    public function loadMoreHistory(string $list = 'pipeline'): void
+    {
+        if ($list === 'edits') {
+            $this->editsShown = min($this->editsShown + self::HISTORY_PAGE, 5000);
+        } else {
+            $this->pipelineShown = min($this->pipelineShown + self::HISTORY_PAGE, 5000);
+        }
     }
 
     public function setHistoryFilter(string $filter): void
@@ -408,7 +475,7 @@ class SubmissionReview extends Component
     private function deadline(string $value): string
     {
         if (trim($value) === '') {
-            throw ValidationException::withMessages(['flexDeadline' => 'Select the Flex Ready Deadline date and time.']);
+            throw ValidationException::withMessages(['flexDeadline' => 'Select the Printing File Deadline date and time.']);
         }
 
         return preg_replace('/^(.*T\d{2}:\d{2}):\d{2}$/', '$1', trim($value));
@@ -420,7 +487,8 @@ class SubmissionReview extends Component
             'outsource_reason' => $this->outReason, 'media_type' => $this->outMediaType, 'square_feet' => $this->outSqFt,
             'zoho_url' => $this->outZohoUrl, 'vendor_name' => $this->outVendorName,
             'vendor_contact' => $this->outVendorPhone, 'vendor_address' => $this->outVendorAddress,
-            'outsource_deadline' => $this->outDeadline,
+            // No separate Outsource Deadline is asked in this popup: the Printing File Deadline is the vendor's deadline too.
+            'outsource_deadline' => preg_replace('/^(.*T\d{2}:\d{2}):\d{2}$/', '$1', trim($this->confirmAt)),
         ];
     }
 
@@ -444,6 +512,10 @@ class SubmissionReview extends Component
             $this->outVendorPhone = (string) $job->vendor_contact;
             $this->outVendorAddress = (string) $job->vendor_address;
             $this->outDeadline = (string) $job->outsource_deadline_at?->format('Y-m-d\TH:i');
+        }
+        // Media Type is taken from the job's Overview whenever it names one or more (DesignTask::jobMediaTypes()).
+        if (($mediaType = $task->outsourceMediaValue()) !== null) {
+            $this->outMediaType = $mediaType;
         }
         // Sq/Ft is taken from the job's Overview whenever it has one.
         if ($overviewSqFt = SubmissionOverview::squareFeet($task)) {
@@ -477,8 +549,116 @@ class SubmissionReview extends Component
 
         $this->results = $form['results'];
         $this->reasons = $form['reasons'];
-        $this->remark = $form['remark'];
+        $this->remark = $form['stage_remark'];
         $this->stageVoice = null;
+        $this->itemRemarks = $form['item_remarks'];
+        $this->itemVoices = [];
+    }
+
+    /**
+     * Print file comparison (Overview): the extracted Print Details rows grouped by the printing file
+     * they were read from, each with the artwork picture cut from that file (or why there is none).
+     *
+     * A file sent without extracted rows (e.g. a corrected file with a new name after a rework) is listed
+     * with the picture of the whole file. Pictures are always cut from the newest copy of a file.
+     *
+     * @return array<string, array{rows: list<array<string, ?string>>, picture: ?string, why: ?string}>
+     */
+    private function printComparison(DesignTask $task): array
+    {
+        [$artworks, $whole] = $this->artworks($task);
+        $size = fn ($v) => is_numeric($v) ? rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.') : '—';
+        $groups = [];
+
+        foreach (array_values((array) ($task->print_detail_rows ?? [])) as $i => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $source = trim((string) ($row['source'] ?? ''));
+            $art = $artworks[$i] ?? null;
+            $groups[in_array($source, ['', 'manual'], true) ? 'Added manually' : $source]['rows'][] = [
+                'sno' => trim((string) ($row['sno'] ?? '')) ?: (string) ($i + 1),
+                'file_name' => trim((string) ($row['file_name'] ?? '')) ?: '—',
+                'print_type' => trim((string) ($row['print_type'] ?? '')) ?: '—',
+                'width' => $size($row['width'] ?? null),
+                'height' => $size($row['height'] ?? null),
+                'sq_ft' => is_numeric($row['sq_ft'] ?? null) ? number_format((float) $row['sq_ft'], 2) : '—',
+                'note' => trim((string) ($row['note'] ?? '')),
+                'artwork' => $art && $art['why'] === null ? route('tasks.preview-check.artwork', [$task, $art['key']]) : null,
+                'why' => $art['why'] ?? 'There is no picture for this row.',
+            ];
+        }
+
+        $groups = array_map(fn (array $g) => $g + ['picture' => null, 'why' => null], $groups);
+        foreach ($whole as $name => $art) {
+            if (! isset($groups[$name])) {
+                $groups[$name] = ['rows' => [], 'picture' => $art['why'] === null ? route('tasks.preview-check.artwork', [$task, $art['key']]) : null, 'why' => $art['why']];
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Row index => the key of its artwork picture (or why there is none), as the Designer's preview check
+     * computes it, so the picture is served by the existing preview-check artwork route. Read-only: the
+     * service is used as it is (not changed for Operations); without it the rows show no picture.
+     *
+     * @return array{0: array<int, array{key: string, why: ?string}>, 1: array<string, array{key: string, why: ?string}>} rows by index, whole files by name
+     */
+    private function artworks(DesignTask $task): array
+    {
+        try {
+            $items = collect(\Closure::bind(fn (DesignTask $t) => $this->items($t), app(PreviewMatchService::class), PreviewMatchService::class)($task))->filter(fn ($i) => is_array($i));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [[], []];
+        }
+
+        return [
+            $items->filter(fn (array $i) => ($i['row'] ?? null) !== null)->mapWithKeys(fn (array $i) => [$i['row'] => ['key' => (string) $i['key'], 'why' => $i['why'] ?? null]])->all(),
+            $items->filter(fn (array $i) => ($i['row'] ?? null) === null)->mapWithKeys(fn (array $i) => [(string) $i['file_name'] => ['key' => (string) $i['key'], 'why' => $i['why'] ?? null]])->all(),
+        ];
+    }
+
+    /**
+     * Preview check (Review tab, read-only): the Designer's saved comparison of every artwork in the
+     * printing files with the Progress Update previews, as the Designer module shows it. Nothing is
+     * compared or decided here; the artwork picture uses the existing preview-check route.
+     */
+    private function previewCheck(DesignTask $task): array
+    {
+        try {
+            $report = app(PreviewMatchService::class)->report($task);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['items' => [], 'counts' => ['total' => 0, 'matched' => 0, 'mismatch' => 0, 'missing' => 0, 'review' => 0, 'pending' => 0, 'open' => 0, 'confirmed' => 0, 'acknowledged' => 0]];
+        }
+        foreach ($report['items'] as $i => $item) {
+            $report['items'][$i]['picture'] = $item['why'] === null ? route('tasks.preview-check.artwork', [$task, $item['key']]) : null;
+        }
+
+        return $report;
+    }
+
+    /**
+     * Printing files by version, newest first: the latest version can be previewed (PDF / image) and
+     * downloaded; earlier versions are listed for reference only.
+     *
+     * @return array{latest: int, versions: array<int, array<int, array>>}
+     */
+    private function printingVersions(array $creative): array
+    {
+        $latest = (int) collect($creative)->max('version');
+        $versions = collect($creative)->map(fn (array $f) => $f + [
+            'is_latest' => (int) $f['version'] === $latest,
+            'view_kind' => (int) $f['version'] === $latest && empty($f['error']) ? AllocationFlow::previewKind((string) $f['name']) : null,
+            'view_url' => route('operations.submissions.files.creative', [$this->task()->task_id, $f['index'], 'view']),
+        ])->groupBy('version')->sortKeysDesc()->map->values()->all();
+
+        return ['latest' => $latest, 'versions' => $versions];
     }
 
     public function render()
@@ -518,6 +698,8 @@ class SubmissionReview extends Component
         $corrections = OperationsCorrectionRemark::query()->with(['cycle:id,cycle_no,rework_no,correction_requested_at,rework_deadline_at', 'creator:id,name'])
             ->where('design_task_id', $task->id)->orderBy('sequence')->get()
             ->groupBy('review_cycle_id')->sortKeys();
+        $resubmission = $overview->resubmission($task);
+        $voices = $this->correctionVoices($corrections->flatten(1));
 
         return view('livewire.operations.submission-review', [
             'task' => $task,
@@ -528,10 +710,18 @@ class SubmissionReview extends Component
             'heldBy' => $onHold && $task->operations_held_by ? User::query()->find($task->operations_held_by, ['id', 'name']) : null,
             'job' => $overview->jobInformation($task),
             'design' => $overview->designDetails($task, $cycle),
+            'specItems' => $overview->specificationItems($task),
             'delivery' => $overview->campaignDelivery($task),
             'files' => $overview->downloadFiles($task),
+            'printing' => $this->printingVersions($overview->creativeFiles($task)),
+            'links' => $overview->externalLinks($task),
+            'designerRecord' => app(DesignerSubmissionRecord::class)->for($task),
+            'printComparison' => $this->printComparison($task),
+            'previewCheck' => $this->previewCheck($task),
             'bdGroups' => $overview->referenceGroups($task),
-            'resubmission' => $overview->resubmission($task),
+            'resubmission' => $resubmission,
+            // Progress tab -> Rework Progress (read-only counts and rounds from the kept records).
+            'reworkProgress' => app(\App\Services\Operations\ReworkProgressService::class)->build($task, $voices, $resubmission),
             'voiceMessages' => $overview->voiceMessages($task),
             'cycle' => $cycle,
             'stages' => $stages,
@@ -556,17 +746,20 @@ class SubmissionReview extends Component
             'carried' => $review->carriedItems($cycle),
             // Rework Details: every correction record, oldest round first (read-only, never overwritten).
             'previousCorrections' => $corrections,
-            'correctionVoices' => $this->correctionVoices($corrections->flatten(1)),
+            'correctionVoices' => $voices,
             'deadlineHistory' => OperationsDeadlineHistory::query()->with('changer:id,name')->where('design_task_id', $task->id)->orderBy('id')->get(),
             'methodSetBy' => $task->printing_method_set_by ? User::query()->find($task->printing_method_set_by, ['id', 'name']) : null,
             'outsourceJob' => $outsourceJob,
             'outsourceReasons' => OperationsOutsourceJob::REASONS,
             'overviewSqFt' => SubmissionOverview::squareFeet($task),
+            'overviewMediaType' => $task->jobMediaTypeText(),
             'mediaTypes' => collect(DesignTask::MEDIA_TYPES)->map(fn ($t) => $t['label'])->all(),
             // Built only while the History tab is open (opening it asks the server), so the review
-            // steps never rebuild the whole timeline.
-            'history' => $this->tab === 'history' ? $review->history($task, $this->historyFilter) : [],
+            // steps never rebuild the whole timeline. The tab reads JobHistoryService (below).
+            'history' => [],
             'historyLoaded' => $this->tab === 'history',
+            'pipelineEvents' => $this->tab === 'history' ? app(\App\Services\Operations\JobHistoryService::class)->pipeline($task) : collect(),
+            'editEvents' => $this->tab === 'history' ? app(\App\Services\Operations\JobHistoryService::class)->edits($task) : collect(),
             'historyFilters' => OperationsActivityLog::FILTERS,
             'printingMethods' => DesignTask::PRINTING_METHODS,
             'cycleStatus' => $cycle?->status,

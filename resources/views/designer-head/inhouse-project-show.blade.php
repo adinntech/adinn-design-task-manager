@@ -94,8 +94,8 @@
 
             <section class="ihv-card" data-testid="ihv-timeline">
                 <h2>History</h2>
-                {{-- Grouped by phase: Request & Approval, Design Work, Print File. --}}
-                @include('partials.inhouse-history', ['history' => $history, 'rounds' => $rounds])
+                {{-- One short card per step, latest first (the BD task page's Pipeline History look). --}}
+                @include('partials.inhouse-history', ['history' => $history, 'rounds' => $rounds, 'style' => 'cards'])
             </section>
         </div>
 

@@ -70,10 +70,10 @@ class PreparePrintingFileWorkflowTest extends TestCase
     {
         $task = DesignTask::create([
             'task_id' => 'DT-TEST-'.uniqid(), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id,
-            'task_name' => 'Printing task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
+            'zoho_project_number' => 'ZP-TEST-001', 'task_name' => 'Printing task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
             'party_type' => 'client', 'party_name' => 'Acme', 'contact_person' => 'Jo', 'mobile_number' => '9898989898',
             'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->designer->id,
-            'total_creatives' => 5, 'status' => $status, 'requirements' => ['sample_files' => ['uploads/sample/a.pdf']],
+            'total_creatives' => 5, 'status' => $status, 'requirements' => ['sample_files' => ['uploads/sample/a.pdf'], 'creative_width' => '10', 'creative_height' => '4'],
         ]);
         $this->completeHandoverChecklist($task, $this->designer->id);
 
@@ -740,7 +740,7 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->tab($digital->fresh())->assertSet('operationsTeam', 'fixtures');
     }
 
-    public function test_handover_shows_a_success_popup_and_notifies_the_verticals_operations_users(): void
+    public function test_handover_shows_one_success_message_and_notifies_the_verticals_operations_users(): void
     {
         $roadshowOps = User::create(['name' => 'Roadshow Ops', 'email' => 'ppfops.rs.'.uniqid().'@example.test', 'password' => 'Password@123', 'role' => 'operations', 'is_active' => true, 'operation_verticals' => ['roadshow']]);
         $signageOps = User::create(['name' => 'Signage Ops', 'email' => 'ppfops.sg.'.uniqid().'@example.test', 'password' => 'Password@123', 'role' => 'operations', 'is_active' => true, 'operation_verticals' => ['signage']]);
@@ -750,12 +750,12 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->tab($task)->call('moveToOperations')->assertHasNoErrors()
             ->assertRedirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
 
-        $popup = session('popup');
-        $this->assertSame('Project successfully handed over to the Operations Team.', $popup['title']);
-        $this->assertStringContainsString($task->task_id, $popup['message']);
-        $this->assertStringContainsString('Roadshow team', $popup['message']);
-        $this->assertStringContainsString('Roadshow Ops', $popup['detail']);
-        $this->assertStringNotContainsString('Signage Ops', $popup['detail']);
+        // One success message, no extra popup.
+        $this->assertNull(session('popup'));
+        $message = session('success');
+        $this->assertStringContainsString($task->task_id.' moved to Operations', $message);
+        $this->assertStringContainsString('Roadshow Ops', $message);
+        $this->assertStringNotContainsString('Signage Ops', $message);
 
         Notification::assertSentTo($roadshowOps, TaskStatusChangedNotification::class, function ($n) use ($roadshowOps, $task) {
             $data = $n->toArray($roadshowOps);
@@ -766,12 +766,12 @@ class PreparePrintingFileWorkflowTest extends TestCase
         Notification::assertNotSentTo($signageOps, TaskStatusChangedNotification::class);
         Notification::assertNotSentTo($inactiveOps, TaskStatusChangedNotification::class);
 
-        // The popup renders once on the next page, then is gone.
-        session()->flash('popup', $popup);
+        // The message shows once on the next page, then is gone.
+        session()->flash('success', $message);
         session()->ageFlashData(); // as at the end of the Move to Operations request
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))
-            ->assertOk()->assertSee('data-testid="app-popup"', false)->assertSee('Project successfully handed over to the Operations Team.');
-        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertDontSee('data-testid="app-popup"', false);
+            ->assertOk()->assertSee($task->task_id.' moved to Operations')->assertDontSee('data-testid="app-popup"', false);
+        $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertDontSee($task->task_id.' moved to Operations');
 
         // The Operations user's bell link opens the submission, which they can see.
         $this->actingAs($roadshowOps)->get(route('operations.submissions.show', ['printJobId' => $task->id]))->assertOk()->assertSee($task->task_id);
@@ -785,8 +785,95 @@ class PreparePrintingFileWorkflowTest extends TestCase
 
         $this->tab($task->fresh())->set('operationsTeam', 'outdoor')->call('moveToOperations')->assertHasNoErrors();
 
-        $this->assertSame('warning', session('popup')['tone']);
-        $this->assertStringContainsString('No Operations user is assigned to this vertical yet', session('popup')['detail']);
+        $this->assertStringContainsString('No Operations user is assigned to this vertical yet', session('success'));
+    }
+
+    public function test_the_jobs_own_width_and_height_are_shown_read_only(): void
+    {
+        $task = $this->prepared(); // creative 10 x 4 ft from BD
+        $this->tab($task)->assertSeeHtml('data-testid="ppf-size"')->assertSee('Board Details')->assertSeeHtml('value="10 ft"')->assertSeeHtml('value="4 ft"')
+            ->assertDontSeeHtml('data-testid="ppf-size-width-input"')->assertSee('From the task details.')
+            ->set('sizeRows', [['name' => 'X', 'width' => '99', 'height' => '99']])->call('saveSize')->assertHasNoErrors();
+        $req = $task->fresh()->requirements;
+        $this->assertSame(['10', '4'], [$req['creative_width'], $req['creative_height']]); // never changed here
+        $this->assertArrayNotHasKey('board_details', $req);
+
+        // BD's Board Details rows are shown row by row, read only.
+        $task->update(['requirements' => ['board_details' => [['name' => 'Main Board', 'width' => 20.0, 'height' => 10.0, 'unit' => 'feet', 'area' => 200.0]]]]);
+        $this->tab($task->fresh())->assertSeeHtml('value="Main Board"')->assertSeeHtml('value="20 ft"')->assertSeeHtml('value="10 ft"')->assertSeeHtml('value="200 sq. ft."');
+    }
+
+    public function test_a_job_without_a_size_needs_board_details_before_moving_to_operations(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+        $task->update(['requirements' => ['sample_files' => ['uploads/sample/a.pdf']]]);
+
+        $tab = $this->tab($task->fresh())->assertSeeHtml('data-testid="ppf-size-width-input"')->assertSee('Width (ft)')->assertSee('Height (ft)')->assertSee('This job has no Board Details.');
+        $tab->call('moveToOperations')->assertHasErrors(['sizeRows']);
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        // A half-filled or wrong row is refused; nothing is saved.
+        $tab->set('sizeRows', [['name' => 'Main', 'width' => 'abc', 'height' => '']])->call('saveSize')->assertHasErrors(['sizeRows']);
+        $this->assertArrayNotHasKey('board_details', $task->fresh()->requirements);
+
+        // Two rows (an empty third row is skipped), saved in BD's format, shown read only; the Operations Overview reads them.
+        $tab->call('addSizeRow')->call('addSizeRow')
+            ->set('sizeRows', [['name' => 'Main Board', 'width' => '12.50', 'height' => '6'], ['name' => '', 'width' => '3', 'height' => '2'], ['name' => '', 'width' => '', 'height' => '']])
+            ->call('saveSize')->assertHasNoErrors()->assertSeeHtml('value="Main Board"')->assertSeeHtml('value="12.5 ft"')->assertSeeHtml('value="75 sq. ft."');
+        $req = $task->fresh()->requirements;
+        $this->assertSame([['name' => 'Main Board', 'width' => 12.5, 'height' => 6, 'unit' => 'feet', 'area' => 75], ['name' => '', 'width' => 3, 'height' => 2, 'unit' => 'feet', 'area' => 6]], $req['board_details']);
+        $this->assertSame(['uploads/sample/a.pdf'], $req['sample_files']);
+        $this->assertTrue(\App\Models\DesignTaskStatusHistory::query()->where('design_task_id', $task->id)->where('change_source', 'job_size_added')->exists());
+        $this->assertStringContainsString('Main Board: 12.5 x 6 feet (75 sq. ft.)', (string) app(\App\Services\Operations\SubmissionOverview::class)->printingDimensions($task->fresh()));
+
+        $tab->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame('received', $task->fresh()->operations_status);
+    }
+
+    public function test_typed_board_details_are_saved_with_move_to_operations(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+        $task->update(['requirements' => []]);
+        $this->tab($task->fresh())->set('sizeRows', [['name' => '', 'width' => '20', 'height' => '10']])->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame([200, 'received'], [$task->fresh()->requirements['board_details'][0]['area'], $task->fresh()->operations_status]);
+    }
+
+    public function test_move_to_operations_submits_at_once_when_all_six_stages_are_verified(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared()); // all six stages verified (makeTask)
+
+        // One click: no stepper, no confirmation popup; the job goes to the Operational Team.
+        $this->tab($task)->call('startVerification')->assertHasNoErrors()->assertSet('verifying', false)
+            ->assertRedirect(route('designer.tasks.show', ['task' => $task, 'tab' => 'operations']));
+        $task->refresh();
+        $this->assertSame('completed', $task->status);
+        $this->assertSame('received', $task->operations_status);
+        $this->assertNull(session('popup'));
+        $this->assertSame(1, \App\Models\DesignTaskStatusHistory::query()->where('design_task_id', $task->id)->where('change_source', 'moved_to_operations')->count());
+
+        // A second submission is refused under the row lock (see test_12_duplicate_and_out_of_order_handovers_are_rejected).
+        try {
+            app(\App\Services\OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'roadshow');
+            $this->fail('A second handover must be refused.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('handover', $e->errors());
+        }
+        $this->assertSame(1, \App\Models\DesignTaskStatusHistory::query()->where('design_task_id', $task->id)->where('change_source', 'moved_to_operations')->count());
+    }
+
+    public function test_an_incomplete_stage_blocks_the_handover_and_is_named(): void
+    {
+        $task = $this->addHandoverFiles($this->prepared());
+        \App\Models\DesignerHandoverStage::query()->where('design_task_id', $task->id)->where('stage_key', 'media_material')->update(['status' => \App\Models\DesignerHandoverStage::OPEN]);
+
+        // Move to Operations opens the stepper at that stage; nothing is handed over.
+        $this->tab($task->fresh())->call('startVerification')->assertHasNoErrors()->assertSet('verifying', true)->assertSet('stage', 'media_material');
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        // Submitting anyway names the stage.
+        $tab = $this->tab($task->fresh())->call('moveToOperations')->assertHasErrors('handover');
+        $this->assertStringContainsString('Stage 3 (Media & Material Verification) is not verified yet.', $tab->errors()->first('handover'));
+        $this->assertNull($task->fresh()->operations_status);
     }
 
     public function test_a_wetransfer_link_and_a_printing_file_are_required_to_move_to_operations(): void
@@ -823,11 +910,47 @@ class PreparePrintingFileWorkflowTest extends TestCase
         $this->assertSame(['completed', 'received'], [$task->fresh()->status, $task->fresh()->operations_status]);
     }
 
+    public function test_a_ticket_without_a_project_number_cannot_move_to_operations_until_the_designer_fills_it(): void
+    {
+        $task = $this->prepared();
+        $this->addHandoverFiles($task->fresh());
+        $task->update(['zoho_project_number' => null]);
+
+        // The Operations tab asks for it (required); BD's number would be shown read-only instead.
+        $this->tab($task->fresh())->assertSeeHtml('data-testid="ppf-project-input"')->assertDontSeeHtml('data-testid="ppf-project-number"');
+
+        // Missing: reported before the verification opens, and Move to Operations is refused.
+        $this->tab($task->fresh())->set('operationsTeam', 'roadshow')->call('startVerification')->assertHasErrors(['projectNumber'])->assertSet('verifying', false);
+        $this->tab($task->fresh())->set('operationsTeam', 'roadshow')->call('moveToOperations')->assertHasErrors(['projectNumber']);
+        $this->assertSame('prepare_printing_file', $task->fresh()->status);
+
+        // The service refuses as well, whatever calls it.
+        try {
+            app(OperationsHandoverService::class)->handover($task->fresh(), $this->designer, 'roadshow');
+            $this->fail('Handed over without a Project Number.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('projectNumber', $e->errors());
+        }
+
+        // Filled in by the Designer: saved on the ticket with a history row, then the handover goes through.
+        $this->tab($task->fresh())->set('operationsTeam', 'roadshow')->set('projectNumber', '  ZP-4521 ')->call('moveToOperations')->assertHasNoErrors();
+        $this->assertSame(['ZP-4521', 'completed', 'received'], [$task->fresh()->zoho_project_number, $task->fresh()->status, $task->fresh()->operations_status]);
+        $this->assertTrue(\App\Models\DesignTaskStatusHistory::where('design_task_id', $task->id)->where('change_source', 'project_number_added')->exists());
+    }
+
+    public function test_the_project_number_from_bd_is_shown_read_only_and_never_changed(): void
+    {
+        $task = $this->prepared();
+        $this->tab($task->fresh())->assertSeeHtml('data-testid="ppf-project-number"')->assertDontSeeHtml('data-testid="ppf-project-input"')
+            ->set('projectNumber', 'OTHER-1')->call('saveProjectNumber');
+        $this->assertSame('ZP-TEST-001', $task->fresh()->zoho_project_number);
+    }
+
     public function test_the_operations_tab_marks_link_and_attachments_as_required(): void
     {
         $html = $this->tab($this->prepared())->assertSee('At least one link is required.')->assertSee('At least one file is required.')->html();
-        // Required star on Printing Details, WeTransfer Link(s), Attachments and Operations Team.
-        $this->assertSame(4, substr_count($html, '<span style="color:#b4232f" aria-hidden="true">*</span>'));
+        // Required star on Project Number, Printing Details, WeTransfer Link(s), Attachments and Operations Team.
+        $this->assertSame(5, substr_count($html, '<span style="color:#b4232f" aria-hidden="true">*</span>'));
         foreach (['ppfLinksTitle', 'ppfFilesTitle'] as $id) {
             $title = \Illuminate\Support\Str::before(\Illuminate\Support\Str::after($html, 'id="'.$id.'"'), '</h3>');
             $this->assertStringContainsString('aria-hidden="true">*</span>', $title, $id);

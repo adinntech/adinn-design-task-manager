@@ -1,9 +1,9 @@
 @php
     $dash = html_entity_decode('&mdash;', ENT_QUOTES, 'UTF-8');
-    $activeFilters = collect([$status, $zoho, $vertical, $mediaType, $designer])->filter(fn ($v) => $v !== '')->count();
+    $activeFilters = collect([$status, $zoho, $vertical, $mediaType, $designer, $group])->filter(fn ($v) => $v !== '')->count();
     // Status pill per Operations status (Submission Job reference colours).
     $statusClass = [
-        'received' => 'sj-st-new', 'submitted' => 'sj-st-new', 'under_review' => 'sj-st-review', 'resubmitted' => 'sj-st-resub',
+        'received' => 'sj-st-review', 'submitted' => 'sj-st-review', 'under_review' => 'sj-st-review', 'resubmitted' => 'sj-st-resub',
         'correction_required' => 'sj-st-rework', 'hold' => 'sj-st-hold', 'approved' => 'sj-st-ok',
         'outsource_details_pending' => 'sj-st-out', 'outsource_pending' => 'sj-st-ok',
     ];
@@ -11,7 +11,7 @@
 <div class="ops sj sjx" x-data="{ filtersOpen: false }">
     <header class="sj-head sjx-head">
         <div class="sj-title">
-            <h1>Submission Job</h1>
+            <h1>Submission Jobs</h1>
             <span class="sj-pill" data-testid="sj-incoming">{{ $incomingCount }} incoming</span>
         </div>
         <p>Manage and review incoming printing jobs submitted by the Designer Team.</p>
@@ -28,23 +28,54 @@
              'ico' => '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>'],
             ['key' => 'resubmitted', 'status' => 'resubmitted', 'label' => 'Resubmitted', 'tone' => 'is-violet', 'testid' => 'sj-card-resubmitted', 'title' => 'Show resubmitted jobs',
              'ico' => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/>'],
+            // Rework: jobs sent back to the Designer for correction (operations_status correction_required), until resubmitted.
+            ['key' => 'correction_required', 'status' => 'correction_required', 'label' => 'Rework', 'tone' => 'is-rework', 'testid' => 'sj-card-rework', 'title' => 'Show jobs sent for rework',
+             'ico' => '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'],
         ];
     @endphp
     <section class="sjx-stats" aria-label="Job counts">
         @foreach($statCards as $c)
             @php
                 $n = $cards[$c['key']];
-                $on = $c['status'] === null ? ($status ?? '') === '' : ($status ?? '') === $c['status'];
+                $on = $c['status'] === null ? ($status ?? '') === '' && $group === '' : ($status ?? '') === $c['status'];
                 $share = $cards['total'] > 0 ? (int) round($n / $cards['total'] * 100) : 0;
             @endphp
             <button type="button" class="sjx-stat {{ $c['tone'] }} {{ $on ? 'is-active' : '' }}" aria-pressed="{{ $on ? 'true' : 'false' }}" title="{{ $c['title'] }}"
-                    @if($c['status'] === null) wire:click="clearFilters" @else wire:click="$set('status', '{{ $c['status'] }}')" @endif>
+                    @if($c['status'] === null) wire:click="clearFilters" @else wire:click="showStatus('{{ $c['status'] }}')" @endif>
                 <span class="sjx-stat-ico"><svg viewBox="0 0 24 24" aria-hidden="true">{!! $c['ico'] !!}</svg></span>
                 <span class="sjx-stat-body">
                     <b data-count="{{ $n }}" data-testid="{{ $c['testid'] }}">{{ $n }}</b><small>{{ $c['label'] }}</small>
                     @if($c['status'] !== null)
                         <span class="sjx-stat-bar" aria-hidden="true"><i style="--x-share: {{ $share }}%"></i></span>
                     @endif
+                </span>
+            </button>
+        @endforeach
+    </section>
+
+    {{-- Printing and collection cards (approved jobs): each lists its jobs in the table below. --}}
+    @php
+        $groupCards = [
+            'in_house' => ['tone' => 'is-blue', 'testid' => 'sj-card-in-house',
+                'ico' => '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
+            'outsource' => ['tone' => 'is-cyan', 'testid' => 'sj-card-outsource',
+                'ico' => '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>'],
+            'yet_to_collect' => ['tone' => 'is-grey', 'testid' => 'sj-card-yet-to-collect',
+                'ico' => '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/>'],
+            'partial' => ['tone' => 'is-orange', 'testid' => 'sj-card-partial',
+                'ico' => '<path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/><path d="M16 17h6"/>'],
+            'full' => ['tone' => 'is-green', 'testid' => 'sj-card-full',
+                'ico' => '<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/>'],
+        ];
+    @endphp
+    <section class="sjx-stats sjx-stats-print" aria-label="Printing and collection" data-testid="sj-group-cards">
+        @foreach($groupCards as $key => $c)
+            @php $on = $group === $key; @endphp
+            <button type="button" class="sjx-stat {{ $c['tone'] }} {{ $on ? 'is-active' : '' }}" aria-pressed="{{ $on ? 'true' : 'false' }}" title="Show {{ strtolower($groups[$key]) }} jobs"
+                    wire:click="showGroup('{{ $key }}')">
+                <span class="sjx-stat-ico"><svg viewBox="0 0 24 24" aria-hidden="true">{!! $c['ico'] !!}</svg></span>
+                <span class="sjx-stat-body">
+                    <b data-count="{{ $cards[$key] }}" data-testid="{{ $c['testid'] }}">{{ $cards[$key] }}</b><small>{{ $groups[$key] }}</small>
                 </span>
             </button>
         @endforeach
@@ -77,7 +108,7 @@
                 <label for="sjZoho">Zoho Project Number</label>
                 <div class="sj-input">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    <input id="sjZoho" type="search" wire:model.live.debounce.350ms="zoho" placeholder="Search Project No" maxlength="100" autocomplete="off">
+                    <input id="sjZoho" type="search" wire:model.live.debounce.350ms="zoho" placeholder="Search Zoho Project Number" maxlength="100" autocomplete="off">
                 </div>
             </div>
 
@@ -121,7 +152,7 @@
 
     <section class="sj-card sj-jobs sjx-panel" wire:loading.class="is-loading" wire:target="status,zoho,vertical,mediaType,designer,search,setSearch,clearFilters,perPage,gotoPage,nextPage,previousPage">
         <div class="sjx-bar">
-            <h2>Incoming Jobs</h2>
+            <h2>{{ $group !== '' ? $groups[$group] : 'Incoming Jobs' }}</h2>
             <div class="sj-input sj-search">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="search" wire:model.live.debounce.400ms="search" placeholder="Search Task ID, Print ID or client" aria-label="Search by Task ID, Print ID, Zoho Project Number or client" maxlength="100" autocomplete="off">
@@ -155,8 +186,8 @@
                             <td data-label="Designer Name">{{ $row['designer']['name'] ?? $dash }}</td>
                             <td data-label="Media Type">{{ $row['media_type_label'] ?? $dash }}</td>
                             <td data-label="Campaign Date">@if($row['requested_delivery_at'])<span class="sj-date"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>{{ \Illuminate\Support\Carbon::parse($row['requested_delivery_at'])->format('d M Y') }}</span>@else{{ $dash }}@endif</td>
-                            <td data-label="Action"><a class="sj-view" href="{{ route('operations.submissions.show', $row['print_job_id']) }}" aria-label="View {{ $row['print_job_id'] }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>View</a></td>
-                            <td data-label="Current Status"><span class="sj-status {{ $statusClass[$row['status']] ?? 'sj-st-new' }}">{{ $row['status_label'] }}</span></td>
+                            <td data-label="Action">@if($row['inhouse_project'] ?? false)<span class="sj-proj" title="In-house Project: BD sends it straight to Printing, so there is no Operations review" data-testid="sj-inhouse-project">In-house Project</span>@else<a class="sj-view" href="{{ route('operations.submissions.show', $row['print_job_id']) }}" aria-label="View {{ $row['print_job_id'] }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>View</a>@endif</td>
+                            <td data-label="Current Status"><span class="sj-status {{ $statusClass[($row['rereview'] ?? false) ? 'resubmitted' : $row['status']] ?? 'sj-st-new' }}">{{ $row['status_label'] }}</span></td>
                         </tr>
                     @empty
                         <tr class="sj-empty-row">

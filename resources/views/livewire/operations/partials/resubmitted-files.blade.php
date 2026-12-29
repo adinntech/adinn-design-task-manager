@@ -19,8 +19,7 @@
                     <a class="rv-file-name rv-file-link" href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer" title="{{ $link['url'] }}">{{ $link['url'] }}</a>
                     <small>WeTransfer link @if($compare)&middot; {{ $link['new'] ? 'New in this resubmission' : 'Same link as before' }}@endif</small>
                 </span>
-                <span class="rv-file-type">LINK</span>
-                <a class="rv-file-act" href="{{ $link['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Open link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+                @include('livewire.operations.partials.link-actions', ['url' => $link['url']])
             </li>
         @endforeach
     </ul>

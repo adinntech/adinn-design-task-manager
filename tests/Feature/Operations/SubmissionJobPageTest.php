@@ -197,7 +197,7 @@ class SubmissionJobPageTest extends TestCase
         $job = $this->job('signage');
 
         $this->actingAs($user)->get(route('operations.submissions.show', $job->task_id))->assertOk()
-            ->assertSeeInOrder(['class="ops-crumbs"', '>Operations</a>', '>Submission Job</a>', '<span aria-current="page">Review</span>'], false)
+            ->assertSeeInOrder(['class="ops-crumbs"', '>Operations</a>', '>Submission Jobs</a>', '<span aria-current="page">Review</span>'], false)
             ->assertDontSee('class="opsr-crumbs"', false);
 
         $this->actingAs($user)->get(route('operations.outsource.index'))->assertOk()

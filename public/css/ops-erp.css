@@ -1,0 +1,172 @@
+/* Operational Team (role "operations") only: the BD / Admin design language for the whole module.
+   Loaded last, after every other Operations style, from layouts/app.blade.php. The values are the BD / Admin
+   pages' own (adinn-premium.css: sidebar, topbar, page-head, metric-card, panel, premium-input, btn, premium-table,
+   badge). UI only: no markup of the pages, no content and no behaviour changes. The Operations Head, Printing
+   Manager and Printer keep their shell (they have no .ops-team class). */
+
+html body .workspace-shell.ops-team{
+    --e-ink:#101828;--e-ink-2:#15171C;--e-muted:#667085;--e-label:#697386;--e-faint:#98A2B3;
+    --e-line:#E4E7EC;--e-line-2:#E7E9EF;--e-head-line:#EAECF0;--e-row:#EFF1F4;--e-ctl:#DFE2E8;--e-ctl-2:#D0D5DD;--e-head:#FAFBFC;
+    --e-red:#E30613;--e-red-d:#C20510;--e-red-soft:#FFF0F1;--e-red-line:#FFD6D9;
+    font-family:Poppins,Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+html body .workspace-shell.ops-team :is(button,input,select,textarea){font-family:inherit}
+
+/* ================= Shell: sidebar (BD .workspace-sidebar) ================= */
+html body .workspace-shell.ops-team .workspace-sidebar{background:#15171C;background-image:none;border-right:1px solid #242731;box-shadow:none;font-family:inherit}
+html body .workspace-shell.ops-team .sidebar-brand{height:auto;padding:14px 18px;gap:7px;border-bottom:1px solid #292C35}
+html body .workspace-shell.ops-team .sidebar-logo-card{border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.14)}
+html body .workspace-shell.ops-team .brand-system{font-size:10px;font-weight:400;letter-spacing:.08em;color:#9DA4B1}
+html body .workspace-shell.ops-team .ops-nav-label{display:none}
+html body .workspace-shell.ops-team .sidebar-nav{padding:7px 12px;gap:5px}
+html body .workspace-shell.ops-team .sidebar-nav a{height:auto;min-height:42px;padding:11px 12px;gap:11px;border:0;border-radius:11px;background:transparent;background-image:none;box-shadow:none;
+    color:#C9CED7;font-size:13px;font-weight:700;letter-spacing:0;transform:none}
+html body .workspace-shell.ops-team .sidebar-nav a::before,html body .workspace-shell.ops-team .sidebar-nav a::after{display:none}
+html body .workspace-shell.ops-team .sidebar-nav a>span:first-child{display:inline-grid;place-items:center;width:22px;color:#8F96A3}
+html body .workspace-shell.ops-team .sidebar-nav a svg{width:16px;height:16px;color:inherit;stroke:currentColor}
+html body .workspace-shell.ops-team .sidebar-nav a:hover{background:#20232B;color:#fff}
+html body .workspace-shell.ops-team .sidebar-nav a:hover>span:first-child{color:#fff}
+html body .workspace-shell.ops-team .sidebar-nav a.active,html body .workspace-shell.ops-team .sidebar-nav a.is-going{background:var(--e-red);background-image:none;color:#fff;box-shadow:0 8px 18px rgba(227,6,19,.2)}
+html body .workspace-shell.ops-team .sidebar-nav a.active>span:first-child,html body .workspace-shell.ops-team .sidebar-nav a.is-going>span:first-child{color:#fff}
+/* the "N new" count on Submission Job */
+html body .workspace-shell.ops-team .sidebar-nav a .sidebar-count{background:#fff;color:var(--e-red)}
+html body .workspace-shell.ops-team .sidebar-nav a:not(.active) .sidebar-count{background:var(--e-red);color:#fff}
+html body .workspace-shell.ops-team .sidebar-footer{padding:15px;border-top:1px solid #292C35}
+/* one line per link, also while the sidebar slides open or closed */
+html body .workspace-shell.ops-team .sidebar-nav a{white-space:nowrap;overflow:hidden}
+html body .workspace-shell.ops-team .sidebar-nav a .sidebar-count{flex:none;margin-left:auto}
+html body .workspace-shell.ops-team :is(.sidebar-workspace,.sidebar-user-copy){white-space:nowrap;overflow:hidden}
+
+/* ================= Shell: collapsed sidebar (the ☰ button), the BD 72px icon rail ================= */
+@media (min-width:901px){
+    html.sb-collapsed body .workspace-shell.ops-team .workspace-sidebar{width:72px;overflow-x:hidden}
+    html.sb-collapsed body .workspace-shell.ops-team .workspace-main{margin-left:72px}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-brand{height:auto;min-height:72px;padding:68px 8px 12px;align-items:center;justify-content:center}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-logo-card{width:56px;padding:5px 4px;border-radius:8px}
+    html.sb-collapsed body .workspace-shell.ops-team :is(.brand-system,.sidebar-workspace,.sidebar-user-copy){display:none}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav{padding:14px 12px;gap:5px}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav a{position:relative;width:auto;height:43px;min-height:43px;margin:0;padding:10px 0;gap:0;justify-content:center;border-radius:11px;font-size:0;overflow:visible}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav a>span:first-child{width:22px;height:22px;font-size:15px}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav a svg{width:17px;height:17px;stroke-width:1.9}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav a.active::before{display:none}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-nav a .sidebar-count{position:absolute;top:3px;right:2px;min-width:17px;height:17px;margin:0;padding:0 4px;font-size:9px;box-shadow:0 0 0 2px #15171C}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-footer{padding:12px}
+    html.sb-collapsed body .workspace-shell.ops-team .sidebar-user{justify-content:center;padding-left:0;padding-right:0}
+}
+
+/* ================= Shell: top bar (BD .workspace-topbar) ================= */
+html body .workspace-shell.ops-team .workspace-main{background:#F5F6F8;background-image:none}
+html body .workspace-shell.ops-team .workspace-topbar{height:82px;min-height:82px;padding:0 28px 0 40px;background:rgba(255,255,255,.96);border-bottom:1px solid var(--e-line-2);box-shadow:none}
+html body .workspace-shell.ops-team .workspace-topbar::after{display:none}
+html body .workspace-shell.ops-team .topbar-title{font-size:20px;font-weight:900;letter-spacing:-.015em;color:var(--e-ink)}
+html body .workspace-shell.ops-team .topbar-subtitle{margin-top:3px;font-size:11px;color:var(--e-label)}
+html body .workspace-shell.ops-team .topbar-right{gap:10px}
+html body .workspace-shell.ops-team .notif-bell-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--e-line-2);background:#fff;color:var(--e-ink);box-shadow:none}
+html body .workspace-shell.ops-team .notif-bell-btn:hover,html body .workspace-shell.ops-team .notif-bell-btn.is-open{background:#F8F9FB;border-color:var(--e-ctl-2)}
+html body .workspace-shell.ops-team .notif-bell-btn .notif-bell-ico{width:18px;height:18px}
+/* Profile menu: the BD round avatar opens it (name and role are in the sidebar footer) */
+html body .workspace-shell.ops-team .ops-user-chip{width:38px;height:38px;min-height:38px;padding:0;gap:0;border:0;border-radius:50%;background:none;box-shadow:none}
+html body .workspace-shell.ops-team .ops-user-chip :is(.ops-user-copy,.ops-user-caret){display:none}
+html body .workspace-shell.ops-team .ops-user-avatar{width:38px;height:38px;border-radius:50%;background-image:linear-gradient(145deg,#E30613,#FF5964);box-shadow:none;font-size:13px;font-weight:900;letter-spacing:0}
+html body .workspace-shell.ops-team .ops-user-avatar::after{display:none}
+html body .workspace-shell.ops-team .ops-user-chip:focus-visible{outline:2px solid var(--e-red);outline-offset:2px}
+html body .workspace-shell.ops-team .ops-profile-menu{font-family:inherit;border:1px solid var(--e-line);border-radius:14px;box-shadow:0 18px 44px rgba(16,24,40,.14)}
+html body .workspace-shell.ops-team .workspace-content{padding-top:22px}
+
+/* ================= Page heads (Admin .page-head) ================= */
+html body .workspace-shell.ops-shell.ops-team :is(.jr-head,.rv-head,.ops-page-head)>h1,html body .workspace-shell.ops-shell.ops-team :is(.jr-head,.rv-head) h1,html body .workspace-shell.ops-shell.ops-team .rv-title{padding-left:0;font-size:22px;font-weight:900;letter-spacing:-.025em;line-height:1.2;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team :is(.jr-head,.rv-head) h1::before,html body .workspace-shell.ops-shell.ops-team .rv-title::before{display:none}
+html body .workspace-shell.ops-shell.ops-team .jr-head{margin:0 0 18px}
+html body .workspace-shell.ops-shell.ops-team .jr-head :is(p,.opsr-muted),html body .workspace-shell.ops-shell.ops-team .rv-head .rv-sub{margin-top:5px;padding-left:0;font-size:11px;line-height:1.45;color:var(--e-muted)}
+
+/* ================= Count cards (Admin .metric-card) ================= */
+html body .workspace-shell.ops-shell.ops-team .jr-stats{gap:12px;margin:0 0 18px}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label ico" "value go";align-items:start;gap:0 10px;min-height:0;padding:15px;
+    border:1px solid var(--e-line-2);border-radius:14px;background:#fff;background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+    box-shadow:inset 3px 0 0 var(--x-c,#344054),0 6px 20px rgba(16,24,40,.04);color:var(--e-ink);text-decoration:none;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat::before,html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat::after{display:none}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat:hover{transform:translateY(-1px);border-color:#D9DCE3;box-shadow:inset 3px 0 0 var(--x-c,#344054),0 10px 24px rgba(16,24,40,.07)}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-stat-body{display:contents}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-ico{grid-area:ico;width:30px;height:30px;border-radius:9px;background:var(--x-t,#E9EAED);color:var(--x-c,#344054);box-shadow:none}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-ico svg{width:16px;height:16px}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-stat-body>span{grid-area:label;font-size:12px;font-weight:700;line-height:18px;color:var(--e-label)}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-stat-body>b{grid-area:value;margin-top:10px;font-size:27px;font-weight:900;letter-spacing:-.04em;line-height:1.35;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat .dbx-go{grid-area:go;align-self:end;width:16px;height:16px;margin-bottom:6px;color:var(--e-faint)}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-blue{--x-c:#1D4ED8;--x-t:#EAF0FD}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-amber{--x-c:#D97706;--x-t:#FEF3E2}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-red{--x-c:#E30613;--x-t:#FFF0F1}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-grey,html body .workspace-shell.ops-shell.ops-team .jr-stat-slate{--x-c:#475467;--x-t:#EEF0F3}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-purple,html body .workspace-shell.ops-shell.ops-team .jr-stat-violet{--x-c:#6941C6;--x-t:#F1ECFC}
+html body .workspace-shell.ops-shell.ops-team .jr-stat-green{--x-c:#12805C;--x-t:#E7F6EF}
+
+/* ================= Panels (Admin .panel / .panel-header) ================= */
+html body .workspace-shell.ops-shell.ops-team :is(.jr-card,.rv-card,.ops-card:not(.jr-stat)){border:1px solid var(--e-line);border-radius:16px;background:#fff;background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 1px 2px rgba(16,24,40,.02)}
+html body .workspace-shell.ops-shell.ops-team .jr-card>h2{display:flex;align-items:center;gap:12px;margin:0;padding:15px 17px;border-bottom:1px solid var(--e-head-line);font-size:14px;font-weight:900;letter-spacing:-.015em;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team .jr-card>h2::before{display:none}
+html body .workspace-shell.ops-shell.ops-team .jr-more{margin-left:auto;font-size:12px;font-weight:800;color:var(--e-red);text-decoration:none}
+html body .workspace-shell.ops-shell.ops-team .jr-more:hover{color:var(--e-red-d)}
+html body .workspace-shell.ops-shell.ops-team .rv-card-head{border-bottom:1px solid var(--e-head-line)}
+html body .workspace-shell.ops-shell.ops-team .rv-card-head :is(h2,h3){font-size:14px;font-weight:900;letter-spacing:-.015em;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team .rv-card-head :is(h2,h3)::before{display:none}
+
+/* ================= Tables (Admin .table-wrap / .premium-table) ================= */
+@media (min-width:761px){
+    html body .workspace-shell.ops-shell.ops-team .jr-card .jr-table-wrap{margin:17px;border:1px solid var(--e-line-2);border-radius:13px;background:#fff;overflow:auto}
+    html body .workspace-shell.ops-shell.ops-team .jr-table th{height:auto;padding:11px 13px;border-bottom:0;box-shadow:inset 0 -1px 0 var(--e-line-2);background:var(--e-head);
+        font-size:12px;font-weight:900;letter-spacing:.07em;line-height:18px;text-transform:uppercase;color:#767F90;white-space:nowrap}
+    html body .workspace-shell.ops-shell.ops-team .jr-table td{padding:12px 13px;border-bottom:0;border-top:1px solid var(--e-row);font-size:14px;font-weight:400;color:var(--e-ink)}
+    html body .workspace-shell.ops-shell.ops-team .jr-table tbody tr:first-child td{border-top:0}
+    html body .workspace-shell.ops-shell.ops-team .jr-table tbody tr:hover td{background:#FAFBFC}
+}
+/* A card with no header bar (Outsource Tasks): the Admin panel-body padding, the table box inside it */
+html body .workspace-shell.ops-shell.ops-team .jr-card:not(:has(>h2)){padding:17px}
+@media (min-width:761px){
+    html body .workspace-shell.ops-shell.ops-team .jr-card:not(:has(>h2)) .jr-table-wrap{margin:0}
+}
+/* Laptop: wide tables keep their columns in view */
+@media (min-width:761px) and (max-width:1440px){
+    html body .workspace-shell.ops-shell.ops-team .jr-table :is(th,td){padding-left:9px;padding-right:9px}
+    html body .workspace-shell.ops-shell.ops-team .jr-table th{white-space:normal;font-size:11px;letter-spacing:.04em}
+    html body .workspace-shell.ops-shell.ops-team .jr-table td{font-size:13px}
+    html body .workspace-shell.ops-shell.ops-team .jr-table .ops-badge{letter-spacing:0}
+}
+html body .workspace-shell.ops-shell.ops-team .jr-table td.ops-strong,html body .workspace-shell.ops-shell.ops-team .jr-table td .ops-strong{font-weight:700;color:var(--e-ink)}
+
+/* ================= Badges (Admin .badge) ================= */
+html body .workspace-shell.ops-shell.ops-team .ops-badge{height:auto;padding:5px 8px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:.025em;line-height:15px;text-transform:uppercase;white-space:nowrap}
+
+/* ================= Buttons (Admin .btn-secondary / .btn-primary) ================= */
+html body .workspace-shell.ops-shell.ops-team :is(.ops-view,.rv-btn,.rv-btn-ghost){display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;min-height:40px;padding:0 16px;border:1px solid var(--e-line-2);border-radius:10px;
+    background:#fff;background-image:none;box-shadow:none;color:var(--e-ink-2);font-size:14px;font-weight:800;letter-spacing:.005em;line-height:1;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-view,.rv-btn,.rv-btn-ghost):hover:not(:disabled){border-color:var(--e-ctl-2);background:#F9FAFB;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-view,.rv-btn) svg{width:16px;height:16px}
+html body .workspace-shell.ops-shell.ops-team .rv-btn.rv-btn-red{border-color:var(--e-red);background:var(--e-red);color:#fff;box-shadow:0 5px 12px rgba(227,6,19,.12)}
+html body .workspace-shell.ops-shell.ops-team .rv-btn.rv-btn-red:hover:not(:disabled){border-color:var(--e-red-d);background:var(--e-red-d);color:#fff}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-view,.rv-btn):disabled{opacity:.55;cursor:not-allowed}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-view,.rv-btn):focus-visible{outline:2px solid var(--e-red);outline-offset:2px}
+
+/* ================= Inputs (Admin .premium-input / .premium-select) ================= */
+html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control):is(input,select,textarea),html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control) :is(input,select,textarea){min-height:44px;border:1px solid var(--e-ctl);border-radius:10px;background-color:#fff;box-shadow:none;font-size:14px;font-weight:400;color:var(--e-ink-2)}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control):is(textarea),html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control) textarea{min-height:88px}
+html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control):is(input,select,textarea):focus,html body .workspace-shell.ops-shell.ops-team :is(.ops-control,.rv-control) :is(input,select,textarea):focus{outline:0;border-color:var(--e-red);box-shadow:0 0 0 3px rgba(227,6,19,.1)}
+html body .workspace-shell.ops-shell.ops-team .jr-field>label,html body .workspace-shell.ops-shell.ops-team .rv-field>label,html body .workspace-shell.ops-shell.ops-team .rv-field-title{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--e-muted)}
+
+/* ================= Tabs (Admin tab strip: red underline on the open tab) ================= */
+html body .workspace-shell.ops-shell.ops-team .rv-tabs{gap:4px;border-bottom:1px solid var(--e-head-line)}
+html body .workspace-shell.ops-shell.ops-team .rv-tabs>button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;color:var(--e-muted);font-size:13px;font-weight:800}
+html body .workspace-shell.ops-shell.ops-team .rv-tabs>button:hover{color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team .rv-tabs>button.is-active{border-bottom-color:var(--e-red);background:none;color:var(--e-ink)}
+
+/* ================= Modals ================= */
+html body .workspace-shell.ops-shell.ops-team .rv-modal{font-family:inherit;border:1px solid var(--e-line);border-radius:16px;box-shadow:0 24px 60px rgba(16,24,40,.18)}
+html body .workspace-shell.ops-shell.ops-team .rv-modal-head{border-bottom:1px solid var(--e-head-line)}
+html body .workspace-shell.ops-shell.ops-team .rv-modal-head :is(h2,h3){font-size:16px;font-weight:900;letter-spacing:-.015em;color:var(--e-ink)}
+html body .workspace-shell.ops-shell.ops-team .rv-modal-foot{border-top:1px solid var(--e-head-line)}
+
+/* ================= Phone ================= */
+@media (max-width:760px){
+    html body .workspace-shell.ops-team .workspace-topbar{height:64px;min-height:64px;padding:0 14px}
+    html body .workspace-shell.ops-team .topbar-subtitle{display:none}
+    html body .workspace-shell.ops-team .topbar-title{font-size:16px}
+    html body .workspace-shell.ops-team .topbar-role-pill{display:none}
+}
+@media (prefers-reduced-motion:reduce){html body .workspace-shell.ops-shell.ops-team .jr-stat.dbx-stat:hover{transform:none}}

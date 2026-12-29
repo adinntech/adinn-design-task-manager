@@ -32,7 +32,7 @@ class PrintingEvent extends Model
 
     protected $fillable = [
         'design_task_id', 'print_id', 'task_ref', 'action', 'machine', 'user_id', 'user_name', 'user_role',
-        'previous_value', 'new_value', 'reason', 'created_at',
+        'previous_value', 'new_value', 'reason', 'voice_path', 'voice_mime', 'voice_size', 'created_at',
     ];
 
     protected function casts(): array

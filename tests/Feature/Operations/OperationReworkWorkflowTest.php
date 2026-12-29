@@ -74,10 +74,10 @@ class OperationReworkWorkflowTest extends TestCase
     private function submitted(): DesignTask
     {
         $task = DesignTask::create([
-            'task_id' => 'DT-OR-'.Str::random(8), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id, 'task_name' => 'Rework board',
+            'task_id' => 'DT-OR-'.Str::random(8), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id, 'zoho_project_number' => 'ZP-TEST-001', 'task_name' => 'Rework board',
             'vertical' => 'signage', 'task_nature' => 'creative_adaptation_requirements', 'party_type' => 'client', 'party_name' => 'Acme',
             'contact_person' => 'Jo', 'mobile_number' => '9898989898', 'priority' => 'medium', 'due_at' => now()->addDays(3),
-            'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE, 'requirements' => ['location' => 'Chennai'],
+            'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE, 'requirements' => ['location' => 'Chennai', 'board_details' => [['name' => 'Main Board', 'width' => 8, 'height' => 5, 'unit' => 'feet', 'area' => 40]]],
         ]);
         $this->addHandoverFiles($task);
         $this->completeHandoverChecklist($task, $this->designer->id);
@@ -148,9 +148,9 @@ class OperationReworkWorkflowTest extends TestCase
         // Designer: its own column, the complete checklist, the failed item with the Operations remark.
         $this->assertSame('operational_rework', $this->column($this->designer, DesignerKanban::class, $task));
         $this->assertSame('operational_rework', $this->column($this->bd, BdKanban::class, $task));
-        $html = $this->form($task)->assertSee('Operations Checklist')->assertSee('1 of 23 failed')->assertSee('Fix the content_verification.')->html();
+        $html = $this->form($task)->assertSee('Operations Checklist')->assertSee('1 of 20 failed')->assertSee('Fix the content_verification.')->html();
         $this->assertSame(1, substr_count($html, 'data-status="failed"'));
-        $this->assertSame(22, substr_count($html, 'data-status="passed"'));
+        $this->assertSame(19, substr_count($html, 'data-status="passed"'));
         $this->actingAs($this->designer)->get(route('designer.tasks.show', $task))->assertOk()->assertSee('operation-rework-label')->assertSee('Workflow Type')->assertSee('operation-rework-form')->assertDontSee('ppfUploadInput');
         $this->assertStringContainsString('tab=eod', TaskNotificationUrlResolver::forNotificationData($this->designer, ['category' => 'status', 'to_status' => 'operations_correction_requested', 'task_id' => $task->id]));
 
@@ -219,7 +219,7 @@ class OperationReworkWorkflowTest extends TestCase
         // Kept as they were: the Operations checklist, and the handover before the rework.
         $this->assertSame($original, OperationsReviewItem::query()->whereHas('stage.cycle', fn ($q) => $q->where('design_task_id', $task->id)->where('cycle_no', 1))->orderBy('id')->get()->toArray());
         $kept = OperationsReworkSubmission::where('design_task_id', $task->id)->sole();
-        $this->assertSame([6, 23], [count($kept->previous_handover['stages']), $kept->previous_handover['ticked']]);
+        $this->assertSame([6, 20], [count($kept->previous_handover['stages']), $kept->previous_handover['ticked']]);
         $this->assertSame([$this->designer->id, $this->bd->id], [$kept->submitted_by, $kept->verified_by]);
         $this->assertSame(['operations_correction_requested', 'operation_rework_submitted', 'operation_rework_verified', 'operations_rework_resubmitted'],
             DesignTaskStatusHistory::where('design_task_id', $task->id)->whereColumn('from_status', '!=', 'to_status')->where('change_source', '!=', 'moved_to_operations')->orderBy('id')->pluck('change_source')->all());
@@ -234,7 +234,7 @@ class OperationReworkWorkflowTest extends TestCase
         $ids = OperationsCorrectionRemark::where('design_task_id', $task->id)->orderBy('sequence')->pluck('id');
         $this->assertCount(3, $ids);
 
-        $tab = $this->form($task)->set('uploadIds', $this->newCreatives($task))->set('creatives', 1)->assertSee('3 of 23 failed')->assertSee('Fix the content_verification.')->assertSee('Fix the artwork_quality_check.');
+        $tab = $this->form($task)->set('uploadIds', $this->newCreatives($task))->set('creatives', 1)->assertSee('3 of 20 failed')->assertSee('Fix the content_verification.')->assertSee('Fix the artwork_quality_check.');
         $this->assertSame(3, substr_count($tab->html(), 'data-testid="orw-corrected"'));
         $tab->set("rework.{$ids[0]}.corrected", true)->set("rework.{$ids[1]}.corrected", true)->call('submit')
             ->assertHasErrors('rework.'.$ids[2])->assertHasNoErrors('rework.'.$ids[0]);

@@ -23,11 +23,11 @@ class OperationsOutsourceJob extends Model
 
     /** Outsource Printing Details > Reason (wording as specified). Never rename a stored key. */
     public const REASONS = [
-        'flex_size_huge' => 'The flex size is huge',
-        'material_not_available' => 'Certain type of material is not available',
-        'location_too_far' => 'The location is too far',
-        'colour_code_not_match' => 'The colour code was not match',
-        'deadline_was_short' => 'The deadline was short',
+        'flex_size_huge' => 'The flex size is too large',
+        'material_not_available' => 'Required material is unavailable',
+        'location_too_far' => 'The location is too far away',
+        'colour_code_not_match' => 'The colour code does not match',
+        'deadline_was_short' => 'The deadline is too tight',
     ];
 
     /** Reasons of the earlier Outsource Details form: read-only labels for saved records. */

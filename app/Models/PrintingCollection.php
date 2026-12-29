@@ -17,7 +17,7 @@ class PrintingCollection extends Model
 
     protected $fillable = [
         'design_task_id', 'vertical', 'employee_name', 'employee_id', 'status', 'recorded_by', 'recorded_by_name',
-        'edit_count', 'confirmed_at', 'collected_at', 'collected_items',
+        'edit_count', 'confirmed_at', 'collected_at', 'collected_items', 'remarks', 'voice_path', 'voice_mime', 'voice_size',
     ];
 
     protected function casts(): array

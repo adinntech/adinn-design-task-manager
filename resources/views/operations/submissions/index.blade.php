@@ -1,12 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Submission Job')
-@section('workspace-title', 'Submission Job')
+@section('title', 'Submission Jobs')
+@section('workspace-title', 'Submission Jobs')
 @section('workspace-subtitle', 'Manage and review incoming printing jobs submitted by the Designer Team.')
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/operations.css') }}?v={{ @filemtime(public_path('css/operations.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/operations-submission-job.css') }}?v={{ @filemtime(public_path('css/operations-submission-job.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/operations-submission-page.css') }}?v={{ @filemtime(public_path('css/operations-submission-page.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/operations-submission-bd.css') }}?v={{ @filemtime(public_path('css/operations-submission-bd.css')) }}">
 @endpush
 
 @section('content')

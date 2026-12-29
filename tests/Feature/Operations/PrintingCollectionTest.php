@@ -55,6 +55,7 @@ class PrintingCollectionTest extends TestCase
         $this->manager = $this->user('printing_manager');
         $this->one = $this->user('printer');
         $this->two = $this->user('printer');
+        $this->employees(['EMP-101' => 'Ravi Kumar', 'E/0103' => 'Anitha S', '0103' => 'Anitha S', 'E1' => 'X']);
     }
 
     protected function tearDown(): void
@@ -67,6 +68,18 @@ class PrintingCollectionTest extends TestCase
     {
         Carbon::setTestNow($time);
         CarbonImmutable::setTestNow($time);
+    }
+
+    /**
+     * Admin employee records (users.employee_code + name) for the Handover form, which only accepts an existing
+     * employee. A scratch user already holding one of these codes gives it up for the test (rolled back).
+     */
+    private function employees(array $people): void
+    {
+        foreach ($people as $code => $name) {
+            User::query()->where('employee_code', (string) $code)->update(['employee_code' => null]);
+            $this->user('designer', ['name' => $name])->forceFill(['employee_code' => (string) $code])->save();
+        }
     }
 
     private function user(string $role, array $attributes = []): User
@@ -380,48 +393,43 @@ class PrintingCollectionTest extends TestCase
         $task = $this->job();
         $flow = app(PrintingWorkflowService::class);
 
-        $check = function (string $status, array $timeline) use ($task) {
+        // $pm: the Printing Manager's own status (PM_STATUSES: Allocated once a machine is allocated, Collected from the first collection).
+        // $op: the Printing Operator's (OP_STATUSES: Allocated, Printed, Partially Collected, Fully Collected).
+        $check = function (string $status, array $timeline, ?string $pm = null, ?string $op = null) use ($task) {
             foreach ([[$this->ops, 'operations.calendar'], [$this->manager, 'printing.calendar'], [$this->one, 'printing.calendar']] as [$user, $route]) {
                 $page = $this->actingAs($user)->get(route($route, ['date' => '2031-03-05']))->assertOk();
-                if ($status === 'machine_not_assigned' && $user->is($this->one)) {
-                    $page->assertDontSee($task->task_id); // a Printing Operator only gets jobs that have a machine
-
-                    continue;
-                }
                 $html = $page->getContent();
+                $key = match (true) { $user->is($this->manager) => $pm ?? $status, $user->is($this->one) => $op ?? $status, default => $status };
                 // The job shows in its status colour (the legend has no lists).
-                $tone = OperationsCalendarService::PRINT_STATUSES[$status]['tone'];
-                $this->assertMatchesRegularExpression('/class="gcal-row gcal-t-'.$tone.'"[^>]*data-task="'.preg_quote($task->task_id, '/').'"/', $html, "{$route}: {$status}");
+                $tone = (match (true) { $user->is($this->manager) => OperationsCalendarService::PM_STATUSES, $user->is($this->one) => OperationsCalendarService::OP_STATUSES, default => OperationsCalendarService::PRINT_STATUSES })[$key]['tone'];
+                $this->assertMatchesRegularExpression('/class="gcal-row gcal-t-'.$tone.'"[^>]*data-task="'.preg_quote($task->task_id, '/').'"/', $html, "{$route}: {$key}");
                 $event = $page->viewData('events')['2031-03-05']->firstWhere('task_id', $task->task_id);
-                $this->assertSame([$status, $timeline], [$event['key'], array_column($event['timeline'], 'label')]);
+                $this->assertSame([$key, $timeline], [$event['key'], array_column($event['timeline'], 'label')]);
             }
 
             return $event;
         };
         $steps = ['Operations Verified', 'Awaiting Printing'];
-        $check('machine_not_assigned', $steps);
+        $check('machine_not_assigned', $steps, 'yet_to_print', 'machine_not_allocated'); // no machine yet: Machine Not Allocated for the Printing Manager and (read only) the Printing Operator
         $flow->allocate($task, $this->manager, 'grando_solvent');
-        $check('yet_to_print', $steps);
+        $check('yet_to_print', $steps, 'allocated', 'allocated');
         $this->at('2031-03-04 10:00:00');
         $flow->start($task, $this->one);
-        $this->assertSame('Printing', $check('in_progress', [...$steps, 'Printing Started'])['progress']);
+        $this->assertSame('Printing', $check('in_progress', [...$steps, 'Printing Started'], 'allocated', 'allocated')['progress']);
         $this->at('2031-03-04 12:00:00');
         $flow->complete($task, $this->one, ['printed_quantity' => 1]);
         $check('printed', [...$steps, 'Printing Started', 'Printing Completed']);
         $this->at('2031-03-07 11:00:00');
         $this->collect($task, 'partial');
-        $event = $check('printed', [...$steps, 'Printing Started', 'Printing Completed', 'Partially Collected']);
+        $event = $check('printed', [...$steps, 'Printing Started', 'Printing Completed', 'Partially Collected'], 'collected', 'partially_collected');
         $this->assertSame('Partially Collected', $event['progress']);
         $this->at('2031-03-08 15:30:00');
         $this->collect($task, 'full', $this->two, ['employee_name' => 'Anitha S', 'employee_id' => '0103']);
-        $event = $check('collected', [...$steps, 'Printing Started', 'Printing Completed', 'Partially Collected', 'Collection Confirmed']);
+        $event = $check('collected', [...$steps, 'Printing Started', 'Printing Completed', 'Partially Collected', 'Collection Confirmed'], null, 'fully_collected');
         $this->assertSame(['04 Mar 2031, 12:00 PM', '08 Mar 2031, 03:30 PM', 'Anitha S (0103)'], [$event['timeline'][3]['at'], $event['timeline'][5]['at'], $event['timeline'][5]['note'] ?? null]);
         $this->assertSame('green', $event['tone']);
         $this->assertSame('2031-03-05 17:00:00', $task->fresh()->flex_ready_deadline_at->toDateTimeString());
-
-        // Printing Jobs of the manager follows the same statuses.
-        $listed = fn (string $status) => str_contains($this->actingAs($this->manager)->get(route('printing.jobs.index', ['status' => $status, 'search' => $task->task_id]))->assertOk()->getContent(), 'data-row="'.$task->task_id.'"');
-        $this->assertSame([false, true], [$listed('completed'), $listed('collected')]);
+        // (The Printing Jobs page is gone: the Printing Team works from the calendar.)
     }
 
     // ------------------------------------------------------------------ performance

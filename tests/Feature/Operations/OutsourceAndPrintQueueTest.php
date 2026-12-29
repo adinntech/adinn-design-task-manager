@@ -117,7 +117,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $this->assertSame('outsource_details_pending', $task->operations_status);
 
         $this->actingAs($this->ops)->get(route('operations.outsource.edit', $task->task_id))->assertOk()
-            ->assertSee('Outsource Details')->assertSee('The flex size is huge')->assertSee('The deadline was short')
+            ->assertSee('Outsource Details')->assertSee('The flex size is too large')->assertSee('The deadline is too tight')
             ->assertSee('Backlit')->assertSee('Vinyl')->assertSee('board-v1.pdf')->assertSee('Confirm Outsource Details');
 
         // Media type and square feet are prefilled from the job; the only approved file is preselected.
@@ -168,7 +168,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $this->actingAs($this->ops)->get(route('operations.outsource.files', [$task->task_id, 'vendor', 5]))->assertNotFound();
 
         $this->actingAs($this->ops)->get(route('operations.outsource.edit', $task->task_id))->assertOk()
-            ->assertSee('Outsource Task')->assertSee('The deadline was short')->assertDontSee('Confirm Outsource Details');
+            ->assertSee('Outsource Task')->assertSee('The deadline is too tight')->assertDontSee('Confirm Outsource Details');
 
         try {
             app(OutsourceDetailsService::class)->confirm($task, $this->ops, [

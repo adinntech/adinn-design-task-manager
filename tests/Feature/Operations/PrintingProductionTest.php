@@ -130,9 +130,9 @@ class PrintingProductionTest extends TestCase
         $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'nope'])->assertSessionHasErrors('machine');
         $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
 
-        // The number of passes is required with the machine: 3 or 4 only.
+        // The number of passes is required with the machine: 1 to 10 (PrintingAllocation::PASSES).
         $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent'])->assertSessionHasErrors('passes');
-        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '5'])->assertSessionHasErrors('passes');
+        $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '11'])->assertSessionHasErrors('passes');
         $this->assertSame(0, PrintingAllocation::where('design_task_id', $task->id)->count());
 
         $this->post(route('printing.job.allocate', $task->task_id), ['machine' => 'grando_solvent', 'passes' => '4'])->assertRedirect(route('printing.jobs.index'));

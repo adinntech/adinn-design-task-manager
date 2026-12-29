@@ -68,9 +68,6 @@ class DesignerBoardService
             if ($inhouseBoard) {
                 // In-house: after Prepare Printing File the files go to BD (Send to BD), never to Operations.
                 $columns = [DesignTask::STATUS_PREPARE_PRINTING_FILE => $columns[DesignTask::STATUS_PREPARE_PRINTING_FILE], DesignTask::STATUS_INHOUSE_PRINT_REVIEW => 'Sent to BD (Review)'];
-            } elseif (! isset($filters['inhouse'])) {
-                // Main Kanban with In-house jobs: their Sent to BD (Review) stage follows Prepare Printing File.
-                $columns = array_slice($columns, 0, 1, true) + [DesignTask::STATUS_INHOUSE_PRINT_REVIEW => 'Sent to BD (Review)'] + array_slice($columns, 1, null, true);
             }
             unset($columns[DesignTask::STATUS_OPERATION_REWORK_REVIEW]); // placed next to Operation Rework below
             if (! $handover->contains('status', DesignTask::STATUS_OPERATIONS)) {

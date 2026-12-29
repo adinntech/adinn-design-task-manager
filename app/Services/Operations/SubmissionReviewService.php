@@ -219,17 +219,21 @@ class SubmissionReviewService
         $value = trim((string) $value);
 
         if ($value === '') {
-            throw ValidationException::withMessages(['flexDeadline' => 'Select the Flex Ready Deadline date and time.']);
+            throw ValidationException::withMessages(['flexDeadline' => 'Select the Printing File Deadline date and time.']);
         }
 
         $deadline = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value) ? Carbon::createFromFormat('Y-m-d\TH:i', $value) : false;
 
         if (! $deadline) {
-            throw ValidationException::withMessages(['flexDeadline' => 'Enter a valid Flex Ready Deadline date and time.']);
+            throw ValidationException::withMessages(['flexDeadline' => 'Enter a valid Printing File Deadline date and time.']);
         }
 
+        // Today may be chosen (a time still ahead); a past date never, even when typed in by hand.
+        if ($deadline->lt(now()->startOfDay())) {
+            throw ValidationException::withMessages(['flexDeadline' => 'The Printing File Deadline cannot be a past date. Select today or a later date.']);
+        }
         if ($deadline->lte(now())) {
-            throw ValidationException::withMessages(['flexDeadline' => 'The Flex Ready Deadline must be in the future.']);
+            throw ValidationException::withMessages(['flexDeadline' => 'The Printing File Deadline must be in the future.']);
         }
 
         return $deadline->seconds(0);
@@ -481,6 +485,106 @@ class SubmissionReviewService
     }
 
     /**
+     * Saves the written remark of one item marked ✗ (a draft, saved as typed; web Review tab). The remark
+     * is stored on the item (its instruction), which the correction request already sends to the Designer
+     * for that item. Clearing the remark of a completed stage re-opens the stage, so it is validated again.
+     */
+    public function saveItemRemark(DesignTask $task, User $user, string $stage, string $item, ?string $remark): OperationsReviewItem
+    {
+        $this->authorize($user, $task);
+        $this->assertItem($stage, $item);
+        $remark = $this->text($remark);
+        $this->assertRemarkLength($remark);
+
+        return DB::transaction(function () use ($task, $user, $stage, $item, $remark) {
+            $locked = $this->lockTask($task, $user);
+            $row = $this->stageRow($this->openCycle($locked), $stage);
+            $current = $this->failedItem($row, $stage, $item);
+
+            if ((string) $current->instruction !== $remark) {
+                $current->update(['instruction' => $remark === '' ? null : $remark]);
+                if ($remark === '' && $row->isComplete()) {
+                    $row->update(['result' => OperationsReviewStage::RESULT_INCOMPLETE]);
+                }
+            }
+
+            return $current->fresh();
+        });
+    }
+
+    /** Stores the optional voice note of one item marked ✗, replacing an earlier one. The file goes to the private disk. */
+    public function saveItemVoice(DesignTask $task, User $user, string $stage, string $item, mixed $voice): OperationsReviewItem
+    {
+        $this->authorize($user, $task);
+        $this->assertItem($stage, $item);
+
+        if (! $voice instanceof UploadedFile || validator(['voice' => $voice], ['voice' => ['required', 'file', 'max:'.self::VOICE_MAX_KB, 'mimes:'.self::VOICE_MIMES]])->fails()) {
+            throw ValidationException::withMessages(['voice' => 'The voice recording must be an audio file (webm, ogg, mp3, m4a or wav) of up to 10 MB.']);
+        }
+
+        $ext = strtolower($voice->guessExtension() ?: $voice->getClientOriginalExtension() ?: 'webm');
+        $path = $voice->storeAs('operations/voice-remarks/'.$task->task_id, $stage.'-'.$item.'-'.Str::uuid().'.'.$ext, self::VOICE_DISK);
+        $old = null;
+
+        try {
+            $saved = DB::transaction(function () use ($task, $user, $stage, $item, $voice, $path, &$old) {
+                $locked = $this->lockTask($task, $user);
+                $row = $this->stageRow($this->openCycle($locked), $stage);
+                $current = $this->failedItem($row, $stage, $item);
+                $old = $current->voice_path;
+                $current->update(['voice_path' => $path, 'voice_mime' => Str::limit((string) $voice->getMimeType(), 100, ''), 'voice_size' => (int) $voice->getSize()]);
+                $this->activity->log($locked, 'review', 'voice_recorded', ReviewChecklist::stageLabel($stage).' - '.rtrim(ReviewChecklist::itemLabel($stage, $item), '.').': voice note '.($old ? 're-recorded' : 'recorded').'.', $user, $row->cycle, ['stage_key' => $stage]);
+
+                return $current->fresh();
+            });
+        } catch (\Throwable $e) {
+            Storage::disk(self::VOICE_DISK)->delete($path);
+
+            throw $e;
+        }
+
+        $this->deleteVoiceFile($old);
+
+        return $saved;
+    }
+
+    public function deleteItemVoice(DesignTask $task, User $user, string $stage, string $item): OperationsReviewItem
+    {
+        $this->authorize($user, $task);
+        $this->assertItem($stage, $item);
+        $old = null;
+
+        $saved = DB::transaction(function () use ($task, $user, $stage, $item, &$old) {
+            $locked = $this->lockTask($task, $user);
+            $row = $this->stageRow($this->openCycle($locked), $stage);
+            $current = $row->items()->where('item_key', $item)->first();
+            abort_if($current === null, 404);
+            $old = $current->voice_path;
+            $current->update(['voice_path' => null, 'voice_mime' => null, 'voice_size' => null]);
+            if ($old) {
+                $this->activity->log($locked, 'review', 'voice_deleted', ReviewChecklist::stageLabel($stage).' - '.rtrim(ReviewChecklist::itemLabel($stage, $item), '.').': voice note deleted.', $user, $row->cycle, ['stage_key' => $stage]);
+            }
+
+            return $current->fresh();
+        });
+
+        $this->deleteVoiceFile($old);
+
+        return $saved;
+    }
+
+    /** The saved item of this stage, which must be marked ✗ (a remark or voice note belongs only to a failed item). */
+    private function failedItem(OperationsReviewStage $row, string $stage, string $item): OperationsReviewItem
+    {
+        $current = $row->items()->where('item_key', $item)->first();
+        if ($current?->result !== OperationsReviewItem::FAILED) {
+            throw ValidationException::withMessages(['itemRemarks.'.$item => 'Mark '.rtrim(ReviewChecklist::itemLabel($stage, $item), '.').' with ✕ before adding a remark.']);
+        }
+
+        return $current;
+    }
+
+    /**
      * Completes one stage of the open cycle, validated on the server:
      *  - $results: item key => passed (tick) | failed (cross), for every item of the stage; none may be unmarked;
      *  - $reasons: the reasons of the crossed items, plus optional extra reasons of this stage (no
@@ -488,8 +592,11 @@ class SubmissionReviewService
      *  - $remark: required (not only spaces) when any item is crossed, optional otherwise.
      * The stage becomes verified (all ticked) or correction_required. Crossed items do not stop the
      * reviewer from completing the next stages; they block only the final approval.
+     * $perItemRemarks (web Review tab): instead of the stage remark, every item marked ✗ needs its own
+     * written remark (saved with saveItemRemark), and those remarks are kept. Without it (the API) the
+     * stage remark rule applies exactly as before.
      */
-    public function completeStage(DesignTask $task, User $user, string $stage, array $results, array $reasons, ?string $remark): OperationsReviewStage
+    public function completeStage(DesignTask $task, User $user, string $stage, array $results, array $reasons, ?string $remark, bool $perItemRemarks = false): OperationsReviewStage
     {
         $this->authorize($user, $task);
         $this->assertStage($stage);
@@ -526,7 +633,14 @@ class SubmissionReviewService
             $errors['reasons'] = 'Reasons can be selected only when an item is marked ✗.';
         }
 
-        if ($failed !== [] && $remark === '') {
+        if ($perItemRemarks && $failed !== []) {
+            $written = $this->currentItemRemarks($task, $stage);
+            foreach ($failed as $key) {
+                if (($written[$key] ?? '') === '') {
+                    $errors['itemRemarks.'.$key] = 'Add a remark for this failed item.';
+                }
+            }
+        } elseif ($failed !== [] && $remark === '') {
             $errors['remark'] = 'A remark is required because '.count($failed).' '.Str::plural('item', count($failed)).' '.(count($failed) === 1 ? 'is' : 'are').' marked ✗.';
         }
         $this->assertRemarkLength($remark, $errors);
@@ -538,13 +652,19 @@ class SubmissionReviewService
         $result = $failed === [] ? OperationsReviewStage::RESULT_VERIFIED : OperationsReviewStage::RESULT_CORRECTION;
         $selected = ReviewChecklist::orderReasons($stage, $given);
 
-        return DB::transaction(function () use ($task, $user, $stage, $items, $statuses, $failed, $remark, $result, $selected) {
+        return DB::transaction(function () use ($task, $user, $stage, $items, $statuses, $failed, $remark, $result, $selected, $perItemRemarks) {
             $locked = $this->lockTask($task, $user);
             $cycle = $this->openCycle($locked);
             $this->assertNotCarried($cycle, $stage, $statuses);
             $row = $this->stageRow($cycle, $stage);
             $existing = $row->items()->get()->keyBy('item_key');
             $obsolete = [];
+            if ($perItemRemarks) {
+                $missing = array_filter($failed, fn ($k) => trim((string) $existing->get($k)?->instruction) === '');
+                if ($missing !== []) {
+                    throw ValidationException::withMessages(collect($missing)->mapWithKeys(fn ($k) => ['itemRemarks.'.$k => 'Add a remark for this failed item.'])->all());
+                }
+            }
 
             foreach ($statuses as $key => $status) {
                 $reason = $status === 'failed' ? ReviewChecklist::reasonFor($stage, $key) : null;
@@ -559,7 +679,8 @@ class SubmissionReviewService
                     'result' => OperationsReviewItem::STATUS_TO_RESULT[$status],
                     'reason_key' => $reason,
                     'issue' => $reason ? ReviewChecklist::reasonLabel($stage, $reason) : null,
-                    'instruction' => null,
+                    // Per-item remarks (web) stay with the failed items; the stage-remark flow clears them as before.
+                    ...($perItemRemarks && $status === 'failed' ? [] : ['instruction' => null]),
                     ...($status === 'passed' ? ['voice_path' => null, 'voice_mime' => null, 'voice_size' => null] : []),
                     ...($changed || ! $old ? ['reviewed_by' => $user->id, 'reviewed_at' => now()] : []),
                 ]);
@@ -887,8 +1008,22 @@ class SubmissionReviewService
             'remark' => (string) ($saved?->remarks ?? implode("\n", $legacyRemarks)),
             'voice' => $saved && filled($saved->voice_path) ? (int) $saved->id : null,
             'legacy_voices' => $legacyVoices,
+            // Web Review tab: the stage remark as saved (no per-item fallback), and the written remark of
+            // each item marked ✗ (its voice note is in legacy_voices).
+            'stage_remark' => (string) $saved?->remarks,
+            'item_remarks' => $items->filter(fn ($i) => $i->result === OperationsReviewItem::FAILED && array_key_exists($i->item_key, ReviewChecklist::items($stage)))
+                ->mapWithKeys(fn ($i) => [$i->item_key => (string) $i->instruction])->all(),
             'status' => $saved?->result,
         ];
+    }
+
+    /** item key => written remark of the open cycle's stage (failed items with a remark only). */
+    private function currentItemRemarks(DesignTask $task, string $stage): array
+    {
+        $row = $this->stages($this->currentCycle($task))->get($stage);
+
+        return $row ? $row->items->where('result', OperationsReviewItem::FAILED)
+            ->mapWithKeys(fn ($i) => [$i->item_key => trim((string) $i->instruction)])->all() : [];
     }
 
     /** True when all six stages of the cycle are saved with an explicit result for every item. */
@@ -1119,9 +1254,14 @@ class SubmissionReviewService
      * @param  array<string, mixed>  $outsource  outsource_reason, media_type, square_feet, zoho_url, vendor_name
      * @param  array<string, mixed>  $outsourceFiles  zoho_po_document, vendor_attachments, printing_file (each optional when saved)
      */
-    public function completeVerification(DesignTask $task, User $user, ?string $deadline = null, array $outsource = [], array $outsourceFiles = [], ?string $method = null): OperationsReviewCycle
+    public function completeVerification(DesignTask $task, User $user, ?string $deadline = null, array $outsource = [], array $outsourceFiles = [], ?string $method = null, ?string $campaignRemark = null): OperationsReviewCycle
     {
         $this->authorize($user, $task);
+        // Optional: why the Printing File Deadline is after the Campaign Date (approval is not blocked by it).
+        $campaignRemark = trim(preg_replace('/[ \t]+/', ' ', (string) $campaignRemark));
+        if (mb_strlen($campaignRemark) > 1000) {
+            throw ValidationException::withMessages(['campaignRemark' => 'The remarks may be at most 1000 characters.']);
+        }
         // A job whose Production Method was not chosen yet gets it here, with its deadline or outsource details.
         $saved = DesignTask::query()->whereKey($task->id)->value('printing_method'); // the caller's model may predate it
         $chosen = $saved === null ? $this->validateSetup($method, $deadline)['method'] : null;
@@ -1137,7 +1277,7 @@ class SubmissionReviewService
         }
 
         try {
-            return $this->approve($task, $user, $confirmed, $deadline, $details, $stored['files'], $chosen);
+            return $this->approve($task, $user, $confirmed, $deadline, $details, $stored['files'], $chosen, $campaignRemark !== '' ? $campaignRemark : null);
         } catch (\Throwable $e) {
             $this->outsource->discard($stored['paths']);
 
@@ -1145,16 +1285,16 @@ class SubmissionReviewService
         }
     }
 
-    private function approve(DesignTask $task, User $user, ?Carbon $confirmed, ?string $deadline, ?array $details, array $files, ?string $chosen = null): OperationsReviewCycle
+    private function approve(DesignTask $task, User $user, ?Carbon $confirmed, ?string $deadline, ?array $details, array $files, ?string $chosen = null, ?string $campaignRemark = null): OperationsReviewCycle
     {
-        [$locked, $cycle] = DB::transaction(function () use ($task, $user, $confirmed, $deadline, $details, $files, $chosen) {
+        [$locked, $cycle] = DB::transaction(function () use ($task, $user, $confirmed, $deadline, $details, $files, $chosen, $campaignRemark) {
             $locked = $this->lockTask($task, $user);
             $cycle = $this->openCycle($locked);
             // Checked again from the database under the row lock: never from the page's state.
             $check = $this->approvalCheck($cycle);
 
             if (! $check['ok']) {
-                throw ValidationException::withMessages(['verification' => ['Approve is not available: every checklist item in all six stages must be marked ✓.', ...$this->approvalMessages($check)]]);
+                throw ValidationException::withMessages(['verification' => ['The job cannot be approved yet. Every checklist item in all six stages must be marked ✓.', ...$this->approvalMessages($check)]]);
             }
 
             if ($chosen !== null) {
@@ -1183,6 +1323,10 @@ class SubmissionReviewService
             if (in_array($locked->printing_method, ['in_house', 'outsource'], true)) {
                 $confirmed ??= $this->futureDeadline($deadline); // the caller's model may predate the method being set
                 $previous = $locked->flex_ready_deadline_at;
+                // After the Campaign Date (requested_delivery_at, never changed here): allowed, recorded with the optional remarks.
+                $campaign = $locked->requested_delivery_at;
+                $afterCampaign = $campaign !== null && $confirmed->gt($campaign);
+                $campaignNote = $afterCampaign ? ' The deadline is after the Campaign Date ('.$campaign->format('d-M-Y g:i A').').'.($campaignRemark ? ' Remarks: '.$campaignRemark : '') : '';
 
                 if (! $previous?->equalTo($confirmed)) {
                     OperationsDeadlineHistory::query()->create([
@@ -1191,7 +1335,7 @@ class SubmissionReviewService
                         'kind' => $previous ? 'revision' : 'initial',
                         'previous_deadline_at' => $previous,
                         'deadline_at' => $confirmed,
-                        'reason' => 'Confirmed at final approval.',
+                        'reason' => 'Confirmed at final approval.'.$campaignNote,
                         'changed_by' => $user->id,
                     ]);
                 }
@@ -1200,6 +1344,9 @@ class SubmissionReviewService
                 $this->activity->log($locked, 'approval', $previous && ! $previous->equalTo($confirmed) ? 'deadline_modified' : 'deadline_confirmed', ($previous && ! $previous->equalTo($confirmed)
                     ? 'Flex Ready Deadline modified at final approval: '.$previous->format('d-M-Y g:i A').' to '.$confirmed->format('d-M-Y g:i A')
                     : 'Flex Ready Deadline confirmed: '.$confirmed->format('d-M-Y g:i A')).'.', $user, $cycle);
+                if ($afterCampaign) {
+                    $this->activity->log($locked, 'approval', 'deadline_after_campaign', 'Printing File Deadline '.$confirmed->format('d-M-Y g:i A').' is after the Campaign Date '.$campaign->format('d-M-Y g:i A').'.'.($campaignRemark ? ' Remarks: '.$campaignRemark : ' No remarks given.'), $user, $cycle, ['remarks' => $campaignRemark]);
+                }
             }
 
             if ($locked->printing_method === 'outsource') {
@@ -1302,7 +1449,7 @@ class SubmissionReviewService
         'submission_opened' => 'Job opened',
         'status_yet_to_review' => 'Status changed to Yet to Review',
         'printing_method_selected' => 'Production method selected',
-        'initial_deadline_recorded' => 'Flex Ready Deadline set',
+        'initial_deadline_recorded' => 'Printing File Deadline set',
         'outsource_details_entered' => 'Outsource printing details saved',
         'review_started' => 'Review started',
         'stage_started' => 'Stage started',
@@ -1316,11 +1463,12 @@ class SubmissionReviewService
         'all_stages_verified' => 'All stages passed',
         'deadline_confirmed' => 'Final production details confirmed',
         'deadline_modified' => 'Final production details confirmed',
-        'deadline_revised' => 'Flex Ready Deadline revised',
+        'deadline_revised' => 'Printing File Deadline revised',
+        'deadline_after_campaign' => 'Printing File Deadline after the Campaign Date',
         'outsource_details_submitted' => 'Final production details confirmed',
         'review_verified' => 'Operational approval completed',
-        'moved_to_print_queue' => 'Moved to Approved Job · In-house',
-        'moved_to_outsource' => 'Moved to Approved Job · Outsource',
+        'moved_to_print_queue' => 'Moved to In-house Printing',
+        'moved_to_outsource' => 'Moved to Outsource Printing',
         'remark_created' => 'Correction record created',
         'correction_requested' => 'Sent for rework',
         'designer_notified' => 'Designer notified',

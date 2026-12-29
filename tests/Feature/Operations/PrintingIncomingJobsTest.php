@@ -161,7 +161,7 @@ class PrintingIncomingJobsTest extends TestCase
 
         $this->get(route('printing.job.show', $task->task_id))->assertOk()
             ->assertSee('Outsource Jobs')->assertSee('Confirm Outsource Route')->assertDontSee('Confirm In-house and Allocate')
-            ->assertSee('Vendor '.$this->tag)->assertSee('The flex size is huge')->assertSee('print.pdf')->assertDontSee('po.pdf')->assertDontSee('vendor.pdf');
+            ->assertSee('Vendor '.$this->tag)->assertSee('The flex size is too large')->assertSee('print.pdf')->assertDontSee('po.pdf')->assertDontSee('vendor.pdf');
         $this->get(route('printing.job.file', [$task->task_id, 'design', 0]))->assertOk();
         foreach (['po', 'vendor'] as $kind) {
             $this->get("/printing/job/{$task->task_id}/files/{$kind}/0")->assertNotFound();

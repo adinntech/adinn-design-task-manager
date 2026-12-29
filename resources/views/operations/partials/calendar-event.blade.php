@@ -6,8 +6,8 @@
 @php $label = ($isAtelier ?? false) ? (preg_replace('/^(\[[^\]]{1,20}\]\s*)(?=\S)/u', '<i class="at-tag">$1</i>', e($ev['task_name'])) ?? e($ev['task_name'])) : e($ev['task_name']); @endphp
 {{-- Atelier look: the job stands on a thin line in the colour of its status, drawn as far as the job is (machine, printing, printed, collected). $fold: a finished job of the month, counted there instead of named. --}}
 @php
-    $isPrinting = ($ev['progress'] ?? '') === 'Printing' && ($ev['key'] ?? '') === 'in_progress';
-    $done = ['collected' => 4, 'printed' => 3][$ev['key'] ?? ''] ?? (collect($ev['timeline'] ?? [])->contains('label', 'Printing Started') ? 2 : (($ev['machine'] ?? null) ? 1 : 0));
+    $isPrinting = ($ev['progress'] ?? '') === 'Printing' && in_array($ev['key'] ?? '', ['in_progress', 'yet_to_print', 'allocated'], true); // allocated: Printing Manager / Operator calendars
+    $done = (($ev['collect'] ?? null) === 'partial' ? 3.5 : null) ?? ['collected' => 4, 'fully_collected' => 4, 'printed' => 3][$ev['key'] ?? ''] ?? (collect($ev['timeline'] ?? [])->contains('label', 'Printing Started') ? 2 : (($ev['machine'] ?? null) ? 1 : 0));
     $fill = ($isAtelier ?? false) ? ' style="--done:'.(25 * $done).'%" data-key="'.e($ev['key'] ?? '').'"'.(($fold ?? false) ? ' data-fold' : '').($isPrinting ? ' data-run' : '') : '';
 @endphp
 @if($row ?? false)

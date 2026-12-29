@@ -10,8 +10,15 @@
 @else
     @include('operations.partials.head')
 @endif
+{{-- Printing Manager only: a job click opens the centered job popup (printing.partials.pm-calendar-popup) in place of the small popup. --}}
+@php $pmPopup = in_array(auth()->user()->role, ['printing_manager', 'printer', 'designer_head'], true) && $routeName === 'printing.calendar'; // the Designer Head: the Printing Manager's popup
+    // The Operational Team calls the date the Printing File Deadline (as in Job Review); the Printing Team and the Head keep their word.
+    $deadlineWord = $routeName === 'operations.calendar' ? 'Printing File Deadline' : 'Flex Ready Deadline'; @endphp
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/operations-calendar.css') }}?v={{ @filemtime(public_path('css/operations-calendar.css')) }}">
+    @if($pmPopup)
+        @foreach(['bd-attachments', 'printing-job-modal'] as $css)<link rel="stylesheet" href="{{ asset("css/{$css}.css") }}?v={{ @filemtime(public_path("css/{$css}.css")) }}">@endforeach
+    @endif
 @endpush
 
 @section('content')
@@ -74,6 +81,9 @@
         'yet_to_print' => '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
         'printed' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>',
         'collected' => '<path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
+        'allocated' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10"/><path d="M12 16v4"/><path d="m9 10 2 2 4-4"/>', // Printing Manager and Printing Operator
+        'partially_collected' => '<path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>', // Printing Operator only
+        'fully_collected' => '<path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>', // Printing Operator only
         'on_hold' => '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
         'aborted' => '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
     ];
@@ -81,7 +91,7 @@
     // Atelier: a longer period does not squeeze its weeks, the month scrolls.
     $isLong = $isAtelier && $weekCount > 6;
     // Atelier month: the jobs that still need work are named, the finished ones of a day are one quiet count (unless the page shows only a finished status).
-    $folds = fn ($ev) => $isAtelier && in_array($ev['key'] ?? '', ['printed', 'collected', 'aborted'], true) && ! in_array($filters['status'] ?? '', ['printed', 'collected', 'aborted'], true);
+    $folds = fn ($ev) => $isAtelier && in_array($ev['key'] ?? '', ['printed', 'collected', 'fully_collected', 'aborted'], true) && ! in_array($filters['status'] ?? '', ['printed', 'collected', 'fully_collected', 'aborted'], true);
     $weekRows = collect($days)->chunk(7)->map(function ($w) use ($events, $isAtelier, $isLong, $folds) {
         $n = $w->max(function ($d) use ($events, $isAtelier, $folds) {
             [$fold, $open] = $events->get($d->format('Y-m-d'), collect())->partition($folds);
@@ -328,7 +338,7 @@
             @endif
             @foreach($headBar['cards'] as $key => $card)
                 <button type="button" style="--n:{{ $card['count'] }}" class="gcal-card gcal-t-{{ $card['tone'] }} {{ $card['active'] ? 'is-on' : '' }} {{ $card['count'] ? '' : 'is-zero' }}" data-testid="cal-status-{{ $key }}" @click="openList('{{ $key }}')" aria-haspopup="dialog" title="View {{ $card['label'] }} jobs">
-                    <span class="gcal-card-top"><i class="gcal-dot" aria-hidden="true"></i>{{ $card['label'] }}</span>
+                    <span class="gcal-card-top"><i class="gcal-dot" aria-hidden="true"></i>{{ $card['label'] }}@isset($card['detail'])<em class="pjm-card-split" data-testid="cal-collected-split">{{ $card['detail'] }}</em>@endisset</span>
                     <strong data-testid="cal-count-{{ $key }}">{{ $card['count'] }}</strong>
                     <span class="gcal-ring" style="--share:{{ round(100 * $card['count'] / max(1, array_sum(array_column($headBar['cards'], 'count')))) }}" aria-hidden="true"><svg viewBox="0 0 24 24">{!! $statusIcons[$key] ?? '' !!}</svg></span>
                 </button>
@@ -346,7 +356,7 @@
                 <li class="gcal-t-{{ $status['tone'] }}" data-testid="cal-status-{{ $key }}"><i class="gcal-dot" aria-hidden="true"></i>{{ $status['label'] }}</li>
             @endforeach
         </ul>
-        <p class="gcal-help">Each job is on its planned date (Flex Ready Deadline) and stays there when its status changes.</p>
+        <p class="gcal-help">Each job is on its planned date ({{ $deadlineWord }}) and stays there when its status changes.</p>
     </div>
     @endif
     @if($view === 'week')
@@ -404,7 +414,7 @@
                                 @endforeach
                             </div>
                             @if($isAtelier && $list->isNotEmpty())
-                                <button type="button" class="gcal-more" data-open="{{ $open->count() }}" @if($open->count() <= 3 && $folded->isEmpty()) hidden @endif data-testid="cal-more"><span class="at-over" @if($open->count() <= 3) hidden @endif>+{{ $open->count() - 3 }} more</span>@foreach($folded->groupBy('key') as $key => $jobs)<span class="at-fin gcal-t-{{ $jobs->first()['tone'] }}">{{ $jobs->count() }} {{ $key }}</span>@endforeach</button>
+                                <button type="button" class="gcal-more" data-open="{{ $open->count() }}" @if($open->count() <= 3 && $folded->isEmpty()) hidden @endif data-testid="cal-more"><span class="at-over" @if($open->count() <= 3) hidden @endif>+{{ $open->count() - 3 }} more</span>@foreach($folded->groupBy('key') as $key => $jobs)<span class="at-fin gcal-t-{{ $jobs->first()['tone'] }}">{{ $jobs->count() }} {{ $key === 'fully_collected' ? 'handed over' : $key }}</span>@endforeach</button>
                             @elseif($list->count() > 3)
                                 <button type="button" class="gcal-more" aria-label="{{ $list->count() - 3 }} more jobs" data-testid="cal-more">+{{ $list->count() - 3 }} more</button>
                             @endif
@@ -459,7 +469,7 @@
         </aside>
     @endif
     @if($all->isEmpty() && auth()->user()->role === 'printer')
-        <p class="gcal-help" data-testid="cal-empty">Jobs appear here once the Printing Manager allocates a machine to them.</p>
+        <p class="gcal-help" data-testid="cal-empty">No printing jobs in this period.</p>
     @endif
 
     @if($headView ?? false)
@@ -495,9 +505,14 @@
     </div>
     @endif
 
+    @if($pmPopup)
+    @include('printing.partials.pm-calendar-popup')
+    @else
     {{-- Job overview. --}}
     <div class="gcal-pop-back" x-show="ev && !list" x-cloak @click="close()"></div>
-    <div class="gcal-pop" :class="{ 'is-stacked': list, 'is-out': out }" x-show="ev" x-cloak :data-open="!! ev" role="dialog" aria-modal="true" aria-labelledby="gcalPopTitle" data-testid="cal-popup">
+    <div class="gcal-pop" :class="{ 'is-stacked': list, 'is-out': out, 'has-chat': chatDock }" x-show="ev" x-cloak :data-open="!! ev" role="dialog" aria-modal="true" aria-labelledby="gcalPopTitle" data-testid="cal-popup"
+         x-data="{ chatDock: false, chatJob: null }" @job-chat-docked.window="if ($event.detail.dock === 'gcal') { chatDock = $event.detail.open; chatJob = $event.detail.open ? $event.detail.job : null; }"
+         x-effect="const id = ev ? ev.task_id : null; if (chatDock && id !== chatJob) $dispatch('job-chat-close')">
         <template x-if="ev">
             <div>
                 @if($isAtelier)<aside class="at-pop" :style="{ '--light': new Date(ev.date + 'T00:00').getDay() * 16 + '%' }" aria-hidden="true"
@@ -508,6 +523,10 @@
                 <header class="gcal-pop-head">
                     <button type="button" class="gcal-pop-x gcal-pop-bk" x-show="list" @click="back()" aria-label="Back to table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
                     <div style="flex:1"><h2 id="gcalPopTitle" x-text="plain(ev.task_name)" :title="ev.task_name"></h2><p x-text="ev.task_id"></p></div>
+                    @if(in_array($routeName, ['ops-head.calendar', 'operations.calendar'], true)){{-- Job Chat of this job, opened on the right of this popup (partials.job-group-chat). --}}
+                    <button type="button" class="jgc-open-btn gcal-pop-chat" x-data="{ n: 0 }" :class="{ 'is-on': chatDock }" :aria-pressed="chatDock ? 'true' : 'false'" x-effect="window.jobChatUnread && window.jobChatUnread(ev.task_id).then((v) => n = v)" @job-chat-read.window="if ($event.detail.job === ev.task_id) n = 0"
+                            @click="chatDock ? $dispatch('job-chat-close') : $dispatch('job-chat-open', { job: ev.task_id, title: plain(ev.task_name), dock: 'gcal' })" title="Job Chat" data-testid="cal-popup-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span x-text="chatDock ? 'Close Chat' : 'Chat'">Chat</span> <span class="jgc-count" x-show="n > 0" x-text="n > 99 ? '99+' : n" x-cloak></span></button>
+                    @endif
                     <button type="button" class="gcal-pop-x" @click="close()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
                 </header>
                 <p class="gcal-pop-status"><span class="gcal-status" :class="'gcal-t-' + ev.tone" x-text="ev.status"></span><span class="gcal-late" x-show="ev.overdue">Overdue</span></p>
@@ -568,7 +587,9 @@
                 @endif
             </div>
         </template>
+        <aside class="jgc-dock" data-jgc-dock="gcal" aria-label="Job Chat" data-testid="cal-chat-dock"></aside>
     </div>
+    @endif
 </div>
 
 @if($isAtelier)<script src="{{ asset('js/calendar-slide.js') }}?v={{ @filemtime(public_path('js/calendar-slide.js')) }}"></script>
@@ -706,7 +727,7 @@
                 return week.map((n) => ({ ...n, share: size(n) / most }));
             },
             lateJobs() { return this.actions.filter((j) => j.late).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id); }, // the longest late first
-            stageOf(j) { return { collected: 4, printed: 3 }[j.key] ?? (j.timeline.some((s) => s.label === 'Printing Started') ? 2 : j.machine ? 1 : 0); }, // steps done: machine, printing, printed, collected
+            stageOf(j) { return (j.collect === 'partial' ? 3.5 : null) ?? { collected: 4, fully_collected: 4, printed: 3 }[j.key] ?? (j.timeline.some((s) => s.label === 'Printing Started') ? 2 : j.machine ? 1 : 0); }, // steps done: machine, printing, printed, collected
             strip() { // the panel's status line: a piece per job of the day, or per status of the late jobs
                 const size = (j) => Math.max(1, Number(j.sq_ft) || 0), by = {};
                 if (this.tab !== 'late') return this.dayJobs().map((j) => ({ key: j.id, tone: j.tone, size: size(j) }));
@@ -836,7 +857,7 @@
                     if (seen[key]) { step.label += ' (' + ++seen[key].n + ')'; Object.assign(seen[key].step, step); return; } // several partial collections are one step
                     seen[key] = { n: 1, step }; out.push(step);
                 });
-                if (e.aborted || e.key === 'collected') return out;
+                if (e.aborted || e.key === 'collected' || e.key === 'fully_collected') return out;
                 const last = out[out.length - 1], now = { machine: 'Waiting for a machine', start: 'Ready to print', end: e.progress === 'Paused' ? 'Paused' : 'Printing now', collect: seen['Partially Collected'] ? 'Rest to be collected' : 'Ready to collect' };
                 [['machine', 'Machine Allocation', 'Printing Manager'], ['start', 'Printing Start', 'Printing Operator'], ['end', 'Printing Completion', 'Printing Operator'], ['collect', 'Collection', 'Collection person']]
                     .filter(([key]) => ! seen[key]).forEach(([key, label, by], i) => out.push(i === 0 && ! seen.hold ? { key, label, state: 'next', now: now[key], note: this.since(last?.when), by } : { key, label, state: 'todo', by }));
@@ -849,10 +870,10 @@
             },
             details() {
                 const e = this.ev, done = (label) => e.timeline.find((s) => s.label === label)?.at;
-                if (atelier) return [['Client Name', e.client], ['Zoho Project Number', e.project_number], ['Flex Ready Deadline', e.when], ['Media Type', e.media], ['Material', e.material], ['Planned Sq. Ft.', e.sq_ft],
+                if (atelier) return [['Client Name', e.client], ['Zoho Project Number', e.project_number], [@js($deadlineWord), e.when], ['Media Type', e.media], ['Material', e.material], ['Planned Sq. Ft.', e.sq_ft],
                     ['Assigned Machine', e.machine], ['Printing Operator', e.operator], ['Production Progress', e.progress]]; // the times are in the timeline
                 return [['Zoho Project Number', e.project_number], ['Client Name', e.client], ['Media Type', e.media], ['Material', e.material], ['Planned Sq. Ft.', e.sq_ft],
-                    ['Flex Ready Deadline', e.when], ['Assigned Machine', e.machine], ['Production Progress', e.progress],
+                    [@js($deadlineWord), e.when], ['Assigned Machine', e.machine], ['Production Progress', e.progress],
                     ...[['Printing Started', done('Printing Started')], ['Printing Completed', done('Printing Completed')], ['Collected', done('Collection Confirmed')]].filter((r) => r[1])];
             },
             dayJobs() { return this.jobsOn(this.day); },
@@ -1049,4 +1070,8 @@
         };
     }
 </script>
+{{-- Job Chat of the job in the popup (partials.job-group-chat): opened by the popup's Job Chat button (Head, Printing Team). --}}
+@if(in_array($routeName, ['ops-head.calendar', 'operations.calendar'], true) || $pmPopup)
+@include('partials.job-group-chat')
+@endif
 @endsection

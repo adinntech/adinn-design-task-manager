@@ -233,9 +233,12 @@
                 this.chatError = '';
                 this.sending = true;
                 try {
+                    const body = new FormData(form);
+                    const box0 = form.querySelector('textarea');
+                    ((box0 && box0.__mentions) ? box0.__mentions.tokens() : []).forEach((t) => body.append('mentions[]', t)); // @tags
                     const res = await fetch(form.action, {
                         method: 'POST',
-                        body: new FormData(form),
+                        body: body,
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                         credentials: 'same-origin',
                     });
@@ -260,6 +263,7 @@
                     const box = form.querySelector('textarea');
                     box.value = '';
                     box.style.height = '';
+                    if (box.__mentions) box.__mentions.clear();
                     const ids = form.querySelector('[name=upload_ids]');
                     if (ids) ids.value = '';
                     window.dispatchEvent(new Event('bd-chat-sent'));
@@ -302,10 +306,10 @@
         @if($statusChangeRequests->isNotEmpty())<button class="bd-detail-tab" :class="{active:tab==='status-change-request'}" @click="tab='status-change-request'">Status Change Request</button>@endif
         <button class="bd-detail-tab" :class="{active:tab==='history'}" @click="tab='history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="bd-detail-tab" @click="tab='overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
-        @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
+        @if($task->isPastBdReview() || in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
             <button class="bd-detail-tab" :class="{active:tab==='eod'}" @click="tab='eod'">Progress Updates</button>
         @endif
-        @if($task->status === 'completed')
+        @if($task->isPastBdReview() || $task->status === 'completed')
             <button class="bd-detail-tab" :class="{active:tab==='ratings'}" @click="tab='ratings'">Ratings</button>
         @endif
         @if($reworkRounds)
@@ -527,9 +531,9 @@
                     <div class="cb-msg {{ $isMe ? 'is-me' : 'is-them' }}">
                         <div class="cb-who">
                             <span>{{ $chatName }}</span>
-                            @unless($isMe)<span class="role-pill role-{{ $chatRole }}">{{ ucwords(str_replace('_', ' ', $chatRole)) }}</span>@endunless
+                            @unless($isMe)<span class="role-pill role-{{ $chatRole }}">{{ in_array($chatRole, \App\Services\Operations\JobGroupChatService::ROLES, true) ? \App\Services\Operations\JobGroupChatService::roleLabel($chatRole) : ucwords(str_replace('_', ' ', $chatRole)) }}</span>@endunless
                         </div>
-                        <div class="cb-bubble">{{ $comment->comment }}</div>
+                        <div class="cb-bubble">{!! \App\Support\Chat\ChatMentions::to($comment) !!}{!! \App\Support\Chat\ChatMentions::html($comment) !!}</div>
                         @if($comment->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($comment->attachments as $attachment)
@@ -568,8 +572,10 @@
                         name="comment"
                         rows="1"
                         maxlength="10000"
-                        placeholder="Type a message..."
+                        placeholder="Type a message. Use @ to tag someone"
                         required
+                        x-init="window.AdinnChatMentions && AdinnChatMentions.attach($el, @js($chatMentionables ?? []))"
+                        data-testid="bd-chat-input"
                         x-on:input="$el.style.height = 'auto'; $el.style.height = Math.min($el.scrollHeight, 110) + 'px'"
                         x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); if (!uploadBusy) $el.form.requestSubmit(); }"
                     ></textarea>
@@ -755,7 +761,7 @@
         </div>
     </section>
 
-    @if(in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
+    @if($task->isPastBdReview() || in_array($task->status, ['in_progress','waiting_confirmation','rework','operation_rework_review','completed'], true))
     <section class="bd-tab-panel" x-show="tab==='eod'" x-cloak>
         <div class="panel">
             <div class="panel-header">
@@ -1022,7 +1028,7 @@
     </section>
     @endif
 
-    @if($task->status === 'completed')
+    @if($task->isPastBdReview() || $task->status === 'completed')
     <section class="bd-tab-panel" x-show="tab==='ratings'" x-cloak>
         <div class="panel">
             <div class="panel-header">

@@ -21,10 +21,14 @@ class PrintQueueController extends Controller
 
     public function dashboard(Request $request): View
     {
+        // No "New" card: the jobs not opened yet are counted under Yet to Review.
+        $counts = $this->queue->counts($request->user());
+        $counts['under_review'] = ($counts['under_review'] ?? 0) + ($counts['received'] ?? 0);
+
         return view('operations.dashboard', [
-            'counts' => $this->queue->counts($request->user()),
+            'counts' => $counts,
             'recent' => $this->queue->recent($request->user()),
-            'workflow' => DesignTask::OPERATIONS_WORKFLOW,
+            'workflow' => \Illuminate\Support\Arr::except(DesignTask::OPERATIONS_WORKFLOW, ['received']),
         ]);
     }
 

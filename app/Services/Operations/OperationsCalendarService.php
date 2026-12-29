@@ -37,8 +37,36 @@ class OperationsCalendarService
         'aborted' => ['label' => 'Aborted', 'tone' => 'maroon'],
     ];
 
-    /** Still to be printed: what can be late or overdue. */
-    private const NOT_PRINTED = ['machine_not_assigned', 'yet_to_print', 'in_progress'];
+    /** Still to be printed: what can be late or overdue (Allocated: the Printing Manager's and Operator's calendars). */
+    private const NOT_PRINTED = ['machine_not_assigned', 'yet_to_print', 'in_progress', 'allocated', 'machine_not_allocated'];
+
+    /**
+     * Printing Manager calendar only: a job with a machine allocated (waiting, printing or paused) is Allocated
+     * instead of Yet to Print, and Collected covers Partially and Fully Collected. Other roles keep PRINT_STATUSES.
+     */
+    public const PM_STATUSES = [
+        'yet_to_print' => ['label' => 'Machine Not Allocated', 'tone' => 'orange'], // key kept: no live allocation
+        'allocated' => ['label' => 'Allocated', 'tone' => 'purple'],
+        'printed' => ['label' => 'Printed', 'tone' => 'blue'],
+        'collected' => ['label' => 'Collected', 'tone' => 'green'],
+    ];
+
+    /**
+     * Printing Operator calendar only: the jobs with a machine allocated (an operator sees no other job), as
+     * Allocated (waiting, printing or paused), Printed, Partially Handed Over and Fully Handed Over (collected by
+     * the Operational Team's person: the operator's word is "handed over").
+     */
+    public const OP_STATUSES = [
+        // Read only: the approved In-house jobs still waiting for the Printing Manager to allocate a machine.
+        'machine_not_allocated' => ['label' => 'Machine Not Allocated', 'tone' => 'grey'], // orange is Partially Handed Over here
+        'allocated' => ['label' => 'Allocated', 'tone' => 'purple'],
+        'printed' => ['label' => 'Printed', 'tone' => 'blue'],
+        'partially_collected' => ['label' => 'Partially Handed Over', 'tone' => 'orange'],
+        'fully_collected' => ['label' => 'Fully Handed Over', 'tone' => 'green'],
+    ];
+
+    /** Every status key any calendar can show, for labels and tones. */
+    private const LABELS = self::HEAD_STATUSES + self::PM_STATUSES + self::OP_STATUSES;
 
     /** Order of the jobs within one day: the task's own priority, most important first. */
     private const PRIORITY_ORDER = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
@@ -77,6 +105,8 @@ class OperationsCalendarService
         // cards count what is left, and a chosen status then narrows the calendar itself.
         $events = $this->events($user, $range ? $range[0] : $from, $range ? $range[1]->endOfDay() : $to, $printingTeam, $head, $filters, $rich);
         $counts = $rich ? $events->countBy('key')->all() : [];
+        // Printing Manager: Collected split into Partially and Fully Collected (the same events as the cards).
+        $collected = $rich ? $events->where('key', 'collected')->countBy('collect')->all() : [];
         if ($rich && ($filters['status'] ?? '') !== '') {
             $events = $events->where('key', $filters['status'])->values();
         }
@@ -89,6 +119,7 @@ class OperationsCalendarService
             'days' => $days,
             'events' => $events->groupBy(fn (array $e) => $e['date']),
             'counts' => $counts,
+            'collected' => $collected,
             'title' => $range ? $range[0]->format($range[0]->isSameYear($range[1]) ? 'j M' : 'j M Y').' – '.$range[1]->format('j M Y') : ($month ? $day->format('F Y') : $from->format($from->isSameYear($to) ? ($from->isSameMonth($to) ? 'j' : 'j M') : 'j M Y').' – '.$to->format('j M Y')),
             'prev' => ($month ? $day->startOfMonth()->subMonth() : $day->subWeek())->format('Y-m-d'),
             'next' => ($month ? $day->startOfMonth()->addMonth() : $day->addWeek())->format('Y-m-d'),
@@ -120,8 +151,8 @@ class OperationsCalendarService
     {
         return match (true) {
             $status === 'on_hold' => ['hold', $holdReason ? 'On hold: '.$holdReason : 'On hold'],
-            ! in_array($status, self::NOT_PRINTED, true) => ['done', self::HEAD_STATUSES[$status]['label']],
-            $status === 'machine_not_assigned' => ['machine', self::PRINT_STATUSES[$status]['label']],
+            ! in_array($status, self::NOT_PRINTED, true) => ['done', self::LABELS[$status]['label']],
+            $status === 'machine_not_assigned' || $status === 'machine_not_allocated' || $allocation === null => ['machine', self::PRINT_STATUSES['machine_not_assigned']['label']],
             default => ['print', $allocation->statusLabel().' on '.$allocation->machineName()],
         };
     }
@@ -129,7 +160,9 @@ class OperationsCalendarService
     /** @return Collection<int, array> events ordered by day, then priority (Urgent, High first), then time */
     public function events(User $user, CarbonImmutable $from, CarbonImmutable $to, bool $printingTeam, bool $head = false, array $filters = [], bool $rich = false): Collection
     {
-        $tasks = $this->submissions->scopeFor($user)
+        $op = $printingTeam && ! $head && $user->role === 'printer';
+        // Printing Operator's calendar: also the jobs with no machine yet (Machine Not Allocated, read only).
+        $tasks = $this->submissions->scopeFor($user, $op)
             // Approved In-house jobs only: before the final approval the deadline is not fixed.
             ->where('operations_status', 'approved')->where('printing_method', 'in_house')
             // Aborted by the Operations Head: only the Head's own calendar still shows it (as Aborted).
@@ -144,11 +177,17 @@ class OperationsCalendarService
         $names = $head ? User::query()->whereIn('id', $tasks->pluck('operations_handed_over_by')->merge($tasks->pluck('head_control_by'))->merge($allocations->pluck('allocated_by'))->merge($allocations->pluck('started_by'))->merge($allocations->pluck('completed_by'))->filter()->unique()->values())->pluck('name', 'id') : null;
 
         $operators = $rich ? $this->operators($allocations) : [];
+        $pm = $printingTeam && ! $head && $user->actsAsPrintingManager();
 
-        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $names, $rich, $operators) {
+        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $names, $rich, $operators, $pm, $op) {
             $allocation = $allocations->get($task->id);
             $at = $task->flex_ready_deadline_at;
-            $status = $this->status($allocation);
+            $status = $pm || $op ? $this->managerStatus($allocation) : $this->status($allocation);
+            // Printing Manager and Operator: which collection (Partially / Fully Collected); null before any collection.
+            $collect = ($pm || $op) && $status === 'collected' ? ($allocation->stage() === 'collected' ? 'full' : 'partial') : null;
+            if ($op) { // Printing Operator: OP_STATUSES (no live allocation = Machine Not Allocated; once allocated it moves on by itself)
+                $status = $allocation === null ? 'machine_not_allocated' : ($collect ? ($collect === 'full' ? 'fully_collected' : 'partially_collected') : ($status === 'printed' ? 'printed' : 'allocated'));
+            }
             if ($head) {
                 $status = match (true) {
                     $task->isRejectedByHead() => 'aborted',
@@ -170,8 +209,10 @@ class OperationsCalendarService
                 'material' => $task->print_material,
                 'sq_ft' => $task->print_sq_ft !== null ? (string) (float) $task->print_sq_ft : null,
                 'key' => $status,
-                'status' => self::HEAD_STATUSES[$status]['label'],
-                'tone' => self::HEAD_STATUSES[$status]['tone'],
+                // The Printing Manager's own words first (Machine Not Allocated), then the shared labels.
+                'status' => $collect && ! $op ? ($collect === 'full' ? 'Fully Collected' : 'Partially Collected') : ($pm ? (self::PM_STATUSES[$status] ?? self::LABELS[$status]) : self::LABELS[$status])['label'],
+                'tone' => self::LABELS[$status]['tone'],
+                'collect' => $collect,
                 'hold_reason' => $head && $task->isHeldByHead() ? $task->head_control_reason : null,
                 'abort_reason' => $head && $task->isRejectedByHead() ? $task->head_control_reason : null,
                 'progress' => $allocation?->stage() === 'completed' && PrintingSetup::collections() && $allocation->collections->isNotEmpty() ? 'Partially Collected' : ($allocation?->statusLabel() ?? 'Awaiting Machine'),
@@ -182,7 +223,8 @@ class OperationsCalendarService
                 'overdue' => $at->isPast() && in_array($status, self::NOT_PRINTED, true),
                 // Operations opens Job Review; the Printing Team the job page.
                 // The Operations Head has no job page (Calendar only): no link.
-                'url' => $head ? null : route($printingTeam ? 'printing.job.show' : 'operations.submissions.show', $task->task_id),
+                // A Printing Operator has no job page before a machine is allocated (the popup shows that it is waiting).
+                'url' => $head || ($op && $allocation === null) ? null : route($printingTeam ? 'printing.job.show' : 'operations.submissions.show', $task->task_id),
             ] + ($rich ? [
                 // Operations Head filters.
                 'vertical' => (string) $task->vertical,
@@ -344,6 +386,22 @@ class OperationsCalendarService
             'completed' => 'printed',
             'printing', 'stopped' => 'in_progress',
             default => blank($allocation->machine) ? 'machine_not_assigned' : 'yet_to_print',
+        };
+    }
+
+    /**
+     * Key of PM_STATUSES, from what was recorded: no live allocation = Yet to Print; allocated and not finished
+     * (ready, printing, paused) = Allocated; printed = Printed; any collection entry = Collected (partial or full).
+     */
+    private function managerStatus(?PrintingAllocation $allocation): string
+    {
+        return match (true) {
+            $allocation === null => 'yet_to_print',
+            in_array($allocation->status, PrintingAllocation::OPEN, true) => 'allocated',
+            $allocation->stage() === 'collected' => 'collected',
+            PrintingSetup::collections() && $allocation->collections->isNotEmpty() => 'collected',
+            $allocation->stage() === 'completed' => 'printed',
+            default => 'yet_to_print',
         };
     }
 

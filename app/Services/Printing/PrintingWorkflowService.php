@@ -214,8 +214,10 @@ class PrintingWorkflowService
         $this->role($user, 'printer');
         $key = is_string($data['reason_key'] ?? null) ? $data['reason_key'] : null;
         $details = $this->text(is_string($data['reason'] ?? null) ? $data['reason'] : null);
+        // Optional voice note of the pause (already stored by the caller), kept on the 'stopped' event.
+        $voice = is_array($data['voice'] ?? null) ? array_intersect_key($data['voice'], array_flip(['voice_path', 'voice_mime', 'voice_size'])) : [];
         if ($key === null) {
-            return $this->stop($task, $user, $details);
+            return $this->stop($task, $user, $details, null, $voice);
         }
         if (! array_key_exists($key, self::PAUSE_REASONS)) {
             $this->fail('reason_key', 'Select the reason for pausing.');
@@ -233,11 +235,11 @@ class PrintingWorkflowService
         }
         $reason = $key === 'other' ? $details : self::PAUSE_REASONS[$key].($details ? ': '.$details : '');
 
-        return $this->stop($task, $user, $reason, $handOver);
+        return $this->stop($task, $user, $reason, $handOver, $voice);
     }
 
-    /** Pause. $handOverTo: the printer who continues the job (its queue lists it first). */
-    public function stop(DesignTask $task, User $user, ?string $reason, ?int $handOverTo = null): PrintingAllocation
+    /** Pause. $handOverTo: the printer who continues the job (its queue lists it first). $voice: optional voice note of the pause. */
+    public function stop(DesignTask $task, User $user, ?string $reason, ?int $handOverTo = null, array $voice = []): PrintingAllocation
     {
         $this->role($user, 'printer');
         $reason = $this->text($reason) ?? $this->fail('reason', 'Enter the reason for pausing.');
@@ -249,7 +251,7 @@ class PrintingWorkflowService
             }
         }
 
-        $allocation = $this->transition($task, $user, 'stopped', 'printing', fn () => ['status' => 'stopped'], 'This job is not printing now.', $reason, $next ? (string) $next->id : null);
+        $allocation = $this->transition($task, $user, 'stopped', 'printing', fn () => ['status' => 'stopped'], 'This job is not printing now.', $reason, $next ? (string) $next->id : null, $voice);
         if ($next) {
             $this->notifier->handedOver($allocation->fresh('task'), $user, $next, $reason);
         }
@@ -378,10 +380,10 @@ class PrintingWorkflowService
         ];
     }
 
-    private function transition(DesignTask $task, User $user, string $action, string $from, Closure $changes, string $refused, ?string $reason = null, ?string $value = null): PrintingAllocation
+    private function transition(DesignTask $task, User $user, string $action, string $from, Closure $changes, string $refused, ?string $reason = null, ?string $value = null, array $extra = []): PrintingAllocation
     {
         $this->role($user, 'printer');
-        $allocation = DB::transaction(function () use ($task, $user, $action, $from, $changes, $refused, $reason, $value) {
+        $allocation = DB::transaction(function () use ($task, $user, $action, $from, $changes, $refused, $reason, $value, $extra) {
             $locked = $this->lock($task, 'in_house', $action !== 'stopped'); // a held job may still be paused
             $allocation = $this->allocation($locked);
             if ($allocation->status !== $from) {
@@ -389,7 +391,7 @@ class PrintingWorkflowService
             }
             $before = $allocation->statusLabel();
             $allocation->update($changes());
-            $this->event($locked, $user, $action, ['machine' => $allocation->machine, 'previous_value' => $before, 'new_value' => $value ?? $allocation->statusLabel(), 'reason' => $reason]);
+            $this->event($locked, $user, $action, $extra + ['machine' => $allocation->machine, 'previous_value' => $before, 'new_value' => $value ?? $allocation->statusLabel(), 'reason' => $reason]);
 
             return $allocation;
         });
@@ -407,7 +409,9 @@ class PrintingWorkflowService
 
     private function role(User $user, string $role): void
     {
-        if ($user->role !== $role || ! $user->is_active) {
+        // The Printing Manager's actions are also the Designer Head's (User::actsAsPrintingManager).
+        $allowed = $role === 'printing_manager' ? $user->actsAsPrintingManager() : ($user->role === $role && $user->is_active);
+        if (! $allowed) {
             throw new AuthorizationException('You are not allowed to do this.');
         }
     }
@@ -438,7 +442,7 @@ class PrintingWorkflowService
     {
         $passes = filter_var($value, FILTER_VALIDATE_INT);
 
-        return in_array($passes, PrintingAllocation::PASSES, true) ? $passes : $this->fail('passes', 'Select 3 Pass or 4 Pass.');
+        return in_array($passes, PrintingAllocation::PASSES, true) ? $passes : $this->fail('passes', 'Select 1 to '.max(PrintingAllocation::PASSES).' passes.');
     }
 
     private function machine(DesignTask $task, ?string $key, ?string $note): array

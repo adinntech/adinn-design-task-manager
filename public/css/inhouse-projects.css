@@ -4,13 +4,15 @@
 .ihp-flash{margin:0 0 14px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600}
 .ihp-flash.is-ok{background:#EEF7EF;color:#2E7D32;border:1px solid #D3EAD5}
 .ihp-flash.is-bad{background:#FDECEC;color:#B42318;border:1px solid #F5C9C7}
-.ihp-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.ihp-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 16px}
 .ihp-card{display:flex;gap:12px;align-items:center;padding:15px 16px;background:#fff;border:1px solid var(--line);border-radius:14px;color:inherit;text-decoration:none;transition:border-color .18s,box-shadow .18s,transform .18s;animation:ihp-in .35s ease both}
 .ihp-card:nth-child(2){animation-delay:.04s}.ihp-card:nth-child(3){animation-delay:.08s}.ihp-card:nth-child(4){animation-delay:.12s}.ihp-card:nth-child(5){animation-delay:.16s}
 .ihp-card:hover{border-color:#D4D4D4;box-shadow:0 6px 18px rgba(23,23,23,.06);transform:translateY(-1px)}
 .ihp-card.is-active{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
 .ihp-card-ico{flex:0 0 40px;height:40px;border-radius:11px;display:grid;place-items:center;background:#F5F5F5;color:var(--ink)}
 .ihp-card-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ihp-card.is-pending .ihp-card-ico{background:#FEF3E2;color:#B45309}
+.ihp-filters:not(:has(.ihp-tabs)){justify-content:flex-end}
 .ihp-card.is-approved .ihp-card-ico{background:#E8F3E9;color:#2E7D32}
 .ihp-card.is-rejected .ihp-card-ico{background:#FDECEC;color:var(--red)}
 .ihp-card.is-completed .ihp-card-ico{background:#E8F0FE;color:#1A56DB}

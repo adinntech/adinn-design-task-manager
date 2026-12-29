@@ -20,16 +20,16 @@ Route::middleware(['auth', 'role:operations'])
     ->group(function () {
         Route::get('/', fn () => redirect()->route('operations.dashboard'))->name('home');
         Route::get('/dashboard', [PrintQueueController::class, 'dashboard'])->name('dashboard');
-        // Rework: every correction round sent to the Designers (one row per job and round).
-        Route::get('/rework', [PrintQueueController::class, 'rework'])->name('rework.index');
-        // Approved Jobs: In-house Printing and Outsource Printing (two tabs).
-        Route::get('/print-queue', [PrintQueueController::class, 'queue'])->name('queue');
+        // Rework and Approved Jobs were folded into Submission Job (its cards list those jobs). The old
+        // addresses stay, so links and bookmarks open Submission Job with the matching status or card.
+        Route::get('/rework', fn () => redirect()->route('operations.submissions.index', ['status' => 'correction_required']))->name('rework.index');
+        Route::get('/print-queue', fn (\Illuminate\Http\Request $request) => redirect()->route('operations.submissions.index', ['group' => $request->query('tab') === 'outsource' ? 'outsource' : 'in_house']))->name('queue');
         // Calendar of Flex Ready Deadlines (the same page is shared with the Printing Team).
         Route::get('/calendar', CalendarController::class)->name('calendar');
         Route::get('/calendar/version', [CalendarController::class, 'version'])->name('calendar.version'); // live updates of the calendar page
         // Collection entries confirmed by the Printing Operators (the Printing Manager sees the same page).
-        Route::get('/collection-monitoring', [CollectionController::class, 'index'])
-            ->middleware(EnsurePrintingReady::class.':collections')->name('collection.index');
+        // Collection Monitoring was folded into Submission Job (Yet to Collect / Partially / Fully Collected cards).
+        Route::get('/collection-monitoring', fn () => redirect()->route('operations.submissions.index', ['group' => 'yet_to_collect']))->name('collection.index');
         // Default collector (Employee ID and Name) of one of the user's verticals.
         Route::put('/collection-monitoring/collector/{vertical}', [CollectionController::class, 'saveCollector'])
             ->where('vertical', '[a-z_]+')
@@ -59,8 +59,9 @@ Route::middleware(['auth', 'role:operations'])
             ->name('submissions.show');
 
         // Screen 03 files: Designer creative files (all versions) and Original BD References.
+        // mode "view": the latest printing file version inline (PDF / image) on the Review tab.
         Route::get('/submissions/{printJobId}/files/creative/{index}/{mode}', [SubmissionFileController::class, 'creative'])
-            ->where(['printJobId' => '[A-Za-z0-9\-]+', 'index' => '[0-9]+', 'mode' => 'download|preview'])
+            ->where(['printJobId' => '[A-Za-z0-9\-]+', 'index' => '[0-9]+', 'mode' => 'download|preview|view|version'])
             ->middleware('throttle:120,1')
             ->name('submissions.files.creative');
         Route::get('/submissions/{printJobId}/files/reference/{index}/{mode}', [SubmissionFileController::class, 'reference'])

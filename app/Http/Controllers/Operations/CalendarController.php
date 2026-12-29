@@ -22,11 +22,18 @@ class CalendarController extends Controller
     public function __invoke(Request $request, OperationsCalendarService $calendar): View
     {
         $user = $request->user();
-        $printingTeam = $user->isPrintingTeam();
+        $printingTeam = $user->isPrintingTeam() || $user->actsAsPrintingManager(); // the Designer Head: the Printing Manager's calendar
         // The Operations Head's own calendar (read only): every vertical, with the jobs On Hold and Aborted.
         $head = $user->isOperationsHead() && $request->routeIs('ops-head.*');
         $routeName = $head ? 'ops-head.calendar' : ($printingTeam ? 'printing.calendar' : 'operations.calendar');
-        $statuses = $head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES;
+        // Printing Manager: Yet to Print, Allocated, Printed, Collected (OperationsCalendarService::PM_STATUSES).
+        // Printing Operator: Allocated, Printed, Partially Collected, Fully Collected (OP_STATUSES).
+        $statuses = match (true) {
+            $head => OperationsCalendarService::HEAD_STATUSES,
+            $printingTeam && $user->actsAsPrintingManager() => OperationsCalendarService::PM_STATUSES,
+            $printingTeam && $user->role === 'printer' => OperationsCalendarService::OP_STATUSES,
+            default => OperationsCalendarService::PRINT_STATUSES,
+        };
         $filters = $this->headFilters($request, $statuses); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
 
         $range = $this->headRange($request); // custom date range picked in the mini calendar
@@ -42,7 +49,7 @@ class CalendarController extends Controller
             'filters' => $filters,
             'range' => $range,
             'actionList' => fn () => $calendar->actionList($user, $printingTeam, $head, $filters), // read only by the design that shows it
-            'headBar' => $this->headBar($built, $filters, $range !== null, $user, $head, $routeName),
+            'headBar' => $this->headBar($built, $filters, $range !== null, $user, $statuses, $routeName),
         ]);
     }
 
@@ -97,7 +104,7 @@ class CalendarController extends Controller
     }
 
     /** Options and links of the Head's filter bar and status cards. */
-    private function headBar(array $built, array $filters, bool $ranged, User $user, bool $head, string $routeName): array
+    private function headBar(array $built, array $filters, bool $ranged, User $user, array $statuses, string $routeName): array
     {
         $route = fn (array $query) => route($routeName, $query + $filters);
         $today = now()->toImmutable()->startOfDay();
@@ -112,7 +119,7 @@ class CalendarController extends Controller
         ];
 
         $cards = [];
-        foreach ($head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES as $key => $status) {
+        foreach ($statuses as $key => $status) {
             $active = ($filters['status'] ?? '') === $key;
             $query = ['view' => $view, 'date' => $date->format('Y-m-d')] + array_diff_key($filters, ['status' => 1]);
             $cards[$key] = $status + [
@@ -121,6 +128,12 @@ class CalendarController extends Controller
                 // Click to show only this status; click again to clear.
                 'url' => route($routeName, $active ? $query : $query + ['status' => $key]),
             ];
+            // Printing Manager's Collected card: how many are Partially and Fully Collected.
+            if ($key === 'collected' && isset($statuses['allocated'])) {
+                $cards[$key]['detail'] = (int) ($built['collected']['partial'] ?? 0).' partial · '.(int) ($built['collected']['full'] ?? 0).' full';
+                $cards[$key]['partial'] = (int) ($built['collected']['partial'] ?? 0);
+                $cards[$key]['full'] = (int) ($built['collected']['full'] ?? 0);
+            }
         }
 
         return [

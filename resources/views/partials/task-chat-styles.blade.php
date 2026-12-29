@@ -1,4 +1,5 @@
-{{-- Shared by the Designer (Livewire) and BD task detail floating chat. --}}
+{{-- Shared by the Designer (Livewire) and BD task detail floating chat, and the Job Chat panel (partials.job-group-chat). --}}
+<script src="{{ asset('js/chat-mentions.js') }}?v={{ @filemtime(public_path('js/chat-mentions.js')) }}"></script>
 <style>
             [x-cloak]{display:none!important}
             .cb-root{position:fixed;right:24px;bottom:24px;z-index:900;font-family:inherit}
@@ -86,4 +87,58 @@
             .cb-root .mf-remove{position:absolute;top:3px;right:6px;border:none;background:none;color:#667085;font-size:17px;line-height:1;cursor:pointer}
             .cb-foot #cbUploadList{max-height:130px;overflow:auto}
             .cb-compose .cb-send:disabled{opacity:.55;cursor:not-allowed}
+            /* Job chat shared with Operations / Printing: their role pills, @mentions, unread divider, image previews. */
+            .cb-root .role-pill.role-operations{background:#ecfdf3;color:#2E7D32}.cb-root .role-pill.role-operations_head{background:#e6f6f4;color:#0f766e}.cb-root .role-pill.role-printing_manager{background:#fff7e6;color:#b45309}.cb-root .role-pill.role-printer{background:#f5f3ff;color:#6d28d9}
+            .cb-mention{font-weight:800;color:#c8101c;background:#fff1f2;border-radius:4px;padding:0 3px}
+            .cb-msg.is-me .cb-mention{color:#fff;background:rgba(255,255,255,.22)}
+            .cb-msg.is-mentioned .cb-bubble{box-shadow:0 0 0 2px rgba(227,6,19,.22)}
+            .cb-unread-divider{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:10.5px;font-weight:800;color:#2E7D32;text-transform:uppercase;letter-spacing:.04em}
+            .cb-unread-divider::before,.cb-unread-divider::after{content:"";flex:1;height:1px;background:#cfe8d3}
+            .cb-unread-divider span{padding:3px 10px;border-radius:999px;background:#ecfdf3}
+            .cb-img{display:block;max-width:220px;border-radius:12px;overflow:hidden;border:1px solid #eceff4}
+            .cb-img img{display:block;width:100%;height:auto;max-height:200px;object-fit:cover}
+            .cb-mention-menu{position:absolute;left:46px;right:46px;bottom:calc(100% + 6px);z-index:5;background:#fff;border:1px solid #E5E5E5;border-radius:12px;box-shadow:0 12px 28px rgba(16,24,40,.18);padding:4px;max-height:240px;overflow-y:auto}
+            .cb-mention-menu[hidden]{display:none}
+            .cb-mention-opt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:7px 9px;border-radius:8px;font:inherit;font-size:12px;color:#171717;text-align:left;cursor:pointer}
+            .cb-mention-opt b{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            .cb-mention-opt small{margin-left:auto;font-size:10.5px;color:#667085;white-space:nowrap}
+            .cb-mention-opt.is-active,.cb-mention-opt:hover{background:#F5F5F5}
+            .cb-mention-opt.is-group b::before{content:"@ "}
+            .cb-mention-opt .role-dot{width:8px;height:8px;border-radius:50%;flex:none;background:#98a2b3}
+            .role-dot.role-bd{background:#15803d}.role-dot.role-designer{background:#1d4ed8}.role-dot.role-operations{background:#2E7D32}.role-dot.role-operations_head{background:#0f766e}.role-dot.role-printing_manager{background:#F59E0B}.role-dot.role-printer{background:#6d28d9}
+            .cb-hint{margin-top:4px;font-size:9.5px;color:#98a2b3}
+            .cb-to{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 10px;margin:0 0 6px;border:1px solid #E5E5E5;border-radius:10px;background:#fff;font-size:12px;color:#333333}
+            .cb-to-label{font-weight:700;color:#667085;font-size:11.5px}
+            .cb-to-chips{display:contents}
+            .cb-to-chip{display:inline-flex;align-items:center;gap:3px;max-width:180px;padding:2px 3px 2px 8px;border-radius:999px;background:#F5F5F5;color:#171717;font-size:11px;line-height:18px;border:1px solid #E5E5E5}
+            .cb-to-chip b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            .cb-to-chip button{border:0;background:transparent;width:18px;height:18px;border-radius:50%;font-size:14px;line-height:16px;color:#667085;cursor:pointer;padding:0}
+            .cb-to-chip button:hover{background:rgba(16,24,40,.08);color:#171717}
+            .cb-to-chip.role-bd{background:#ecfdf3;border-color:#c6f0d6;color:#15803d}.cb-to-chip.role-designer{background:#eff6ff;border-color:#cfe0fd;color:#1d4ed8}.cb-to-chip.role-designer_head{background:#f5f3ff;border-color:#e4dcfd;color:#6d28d9}.cb-to-chip.role-operations{background:#ecfdf3;border-color:#c6f0d6;color:#2E7D32}.cb-to-chip.role-operations_head{background:#e6f6f4;border-color:#c3e8e3;color:#0f766e}.cb-to-chip.role-printing_manager{background:#fff7e6;border-color:#fde3b0;color:#b45309}.cb-to-chip.role-printer{background:#f5f3ff;border-color:#e4dcfd;color:#6d28d9}
+            .cb-to-add{border:1px dashed #d0d5dd;background:transparent;border-radius:999px;padding:2px 10px;font:inherit;font-size:11px;font-weight:600;color:#475467;cursor:pointer;line-height:18px}
+            .cb-to-add:hover,.cb-to-add[aria-expanded=true]{border-color:#E53935;color:#E53935}
+            .cb-to-menu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:6;background:#fff;border:1px solid #E5E5E5;border-radius:12px;box-shadow:0 12px 28px rgba(16,24,40,.18);padding:6px;max-height:280px;display:flex;flex-direction:column}
+            .cb-to-menu[hidden]{display:none}
+            .cb-to-search{width:100%;border:1px solid #E5E5E5;border-radius:8px;padding:6px 9px;font:inherit;font-size:12px;color:#171717;outline:none;margin-bottom:4px}
+            .cb-to-search:focus{border-color:#E53935;box-shadow:0 0 0 3px rgba(229,57,53,.12)}
+            .cb-to-list{overflow-y:auto;min-height:0}
+            .cb-to-sec{margin:6px 6px 2px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#98a2b3}
+            .cb-to-opt{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;padding:6px 7px;border-radius:8px;font:inherit;text-align:left;cursor:pointer;color:#171717}
+            .cb-to-opt:hover{background:#F5F5F5}
+            .cb-to-opt.is-on{background:#fff1f2}
+            .cb-to-opt:disabled{opacity:.5;cursor:not-allowed;background:transparent}
+            .cb-to-ava{flex:none;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;color:#fff;background:#98a2b3}
+            .cb-to-ava svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+            .cb-to-ava.role-bd{background:#15803d}.cb-to-ava.role-designer{background:#1d4ed8}.cb-to-ava.role-designer_head{background:#6d28d9}.cb-to-ava.role-operations{background:#2E7D32}.cb-to-ava.role-operations_head{background:#0f766e}.cb-to-ava.role-printing_manager{background:#F59E0B}.cb-to-ava.role-printer{background:#7c3aed}
+            .cb-to-txt{display:flex;flex-direction:column;min-width:0;flex:1}
+            .cb-to-txt b{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            .cb-to-txt small{font-size:10.5px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+            .cb-to-tick{flex:none;width:16px;height:16px;border-radius:4px;border:1.5px solid #d0d5dd;position:relative}
+            .cb-to-opt.is-on .cb-to-tick{background:#E53935;border-color:#E53935}
+            .cb-to-opt.is-on .cb-to-tick::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+            .cb-to-none{margin:8px;font-size:12px;color:#667085}
+            .cb-msg-to{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 4px;font-size:10.5px}
+            .cb-msg-to > span:first-child{font-weight:700;opacity:.75}
+            .cb-to-tag{display:inline-block;padding:0 6px;border-radius:999px;font-weight:700;background:#fff1f2;color:#c8101c;line-height:17px}
+            .cb-msg.is-me .cb-to-tag{background:rgba(255,255,255,.22);color:#fff}
         </style>

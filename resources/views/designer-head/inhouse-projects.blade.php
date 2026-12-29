@@ -13,6 +13,7 @@
     $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
     $cardList = [
         'total' => ['Total Sq. Ft.', 'Every In-house project', '<path d="M3 3h18v18H3z"/><path d="M3 9h18M9 21V9"/>'],
+        'pending' => ['Waiting for Approval', 'Waiting for your approval', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
         'approved' => ['Approved Sq. Ft.', 'Approved by you', '<path d="M20 6 9 17l-5-5"/>'],
         'rejected' => ['Rejected Sq. Ft.', 'Rejected before any work', '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>'],
         'completed' => ['Completed Sq. Ft.', 'Approved and printed', '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>'],
@@ -41,12 +42,7 @@
 
     <section class="ihp-panel">
         <form class="ihp-filters" method="GET" action="{{ route('designer-head.inhouse.index') }}" role="search">
-            <nav class="ihp-tabs" aria-label="Stage">
-                <a href="{{ route('designer-head.inhouse.index', array_filter(['search' => $search])) }}" class="{{ $stage === '' ? 'is-active' : '' }}">All</a>
-                @foreach($stages as $key => $label)
-                    <a href="{{ route('designer-head.inhouse.index', array_filter(['stage' => $key, 'search' => $search])) }}" class="{{ $stage === $key ? 'is-active' : '' }}" data-testid="ihp-tab-{{ $key }}">{{ $label }}@if($key === 'pending' && $cards['pending']['jobs'])<i>{{ $cards['pending']['jobs'] }}</i>@endif</a>
-                @endforeach
-            </nav>
+            {{-- The stage is picked with the cards above (no tab row); the search keeps it. --}}
             @if($stage !== '')<input type="hidden" name="stage" value="{{ $stage }}">@endif
             <input type="search" name="search" value="{{ $search }}" placeholder="Search Task ID or Task Name" aria-label="Search Task ID or Task Name" maxlength="100" autocomplete="off">
         </form>

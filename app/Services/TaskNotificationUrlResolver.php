@@ -92,6 +92,18 @@ class TaskNotificationUrlResolver
             return null;
         }
 
+        // Job Chat mention: the job's chat, opened (partials.job-group-chat reads ?chat=).
+        if (($data['category'] ?? null) === 'job_chat') {
+            $ref = (string) ($data['task_ref'] ?? DesignTask::query()->whereKey($taskId)->value('task_id'));
+
+            return match (true) {
+                $user->role === 'operations' && Route::has('operations.submissions.show') => route('operations.submissions.show', ['printJobId' => $ref, 'chat' => 1]),
+                $user->role === 'operations_head' && Route::has('ops-head.calendar') => route('ops-head.calendar', ['chat' => $ref]),
+                ($user->isPrintingTeam() || $user->role === 'designer_head') && Route::has('printing.calendar') => route('printing.calendar', ['chat' => $ref]),
+                default => self::forTask($user, $taskId, 'comments'),
+            };
+        }
+
         // In-house Projects: the Designer Head opens the project's Overview to approve, reject or abort it.
         if (($data['category'] ?? null) === 'inhouse_project' && $user->role === 'designer_head' && Route::has('designer-head.inhouse.show')) {
             return route('designer-head.inhouse.show', $taskId);

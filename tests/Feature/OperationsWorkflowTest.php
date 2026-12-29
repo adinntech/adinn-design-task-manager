@@ -56,7 +56,7 @@ class OperationsWorkflowTest extends TestCase
     {
         $task = DesignTask::create([
             'task_id' => 'DT-TEST-'.uniqid(), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id,
-            'task_name' => 'Ops task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
+            'zoho_project_number' => 'ZP-TEST-001', 'task_name' => 'Ops task', 'vertical' => 'roadshow', 'task_nature' => 'creative_adaptation_requirements',
             'party_type' => 'client', 'party_name' => 'Acme', 'contact_person' => 'Jo', 'mobile_number' => '9898989898',
             'priority' => 'medium', 'due_at' => now()->addDays(3), 'designer_id' => $this->designer->id,
             'total_creatives' => 5, 'status' => $status, 'requirements' => ['sample_files' => ['uploads/sample/a.pdf']],

@@ -194,6 +194,7 @@ class AssignedTaskController extends Controller
             'taskRating' => $taskRating,
             'audioFiles' => $audioFiles,
             'commentUnreadCount' => $commentUnreadCount,
+            'chatMentionables' => app(\App\Services\Operations\JobGroupChatService::class)->mentionables($task, $request->user()),
             'reworkRounds' => $task->isOperationRework() ? app(OperationsReworkRecord::class)->rounds($task) : [],
         ]);
     }
@@ -496,19 +497,23 @@ class AssignedTaskController extends Controller
             'attachments' => ['nullable', 'array', 'max:10'],
             'attachments.*' => ['file', 'max:102400'],
             'upload_ids' => ['nullable', 'string', 'max:200'],
+            'mentions' => ['nullable', 'array', 'max:50'], // @tags of the job chat (JobGroupChatService)
+            'mentions.*' => ['string', 'max:40'],
         ]);
 
         // Task-chat files arrive as finished direct-to-Spaces uploads (ids), not as form files.
         $chatUploads = app(CloudMultipartUploadService::class)->resolveCommentUploads($request->user(), $task, $data['upload_ids'] ?? null);
+        $jobChat = app(\App\Services\Operations\JobGroupChatService::class);
+        $recipients = $isClarificationReply ? null : $jobChat->resolveMentions($request->user(), $task, $data['mentions'] ?? []);
 
-        DB::transaction(function () use ($request, $task, $data, $isClarificationReply, $chatUploads) {
+        $newComment = DB::transaction(function () use ($request, $task, $data, $isClarificationReply, $chatUploads, $recipients) {
             $newComment = DesignTaskComment::create([
                 'design_task_id' => $task->id,
                 'user_id' => $request->user()->id,
                 'status_at_comment' => $isClarificationReply ? 'need_clarification' : $task->status,
                 'context' => $isClarificationReply ? 'clarification' : 'comment',
                 'comment' => trim($data['comment']),
-            ]);
+            ] + \App\Services\Operations\JobGroupChatService::recipientsColumn($recipients)); // only tagged messages write the column
 
             foreach ($request->file('attachments', []) as $index => $file) {
                 $originalBase = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME));
@@ -552,9 +557,12 @@ class AssignedTaskController extends Controller
             if ($chatUploads !== []) {
                 app(CloudMultipartUploadService::class)->attachToComment($newComment, $task, $chatUploads);
             }
+
+            return $newComment;
         });
 
         app(TaskNotificationService::class)->commentAdded($task->fresh(), $request->user(), trim($data['comment']), $isClarificationReply);
+        $jobChat->notifyMentions($newComment, $task, $request->user(), $recipients); // the selected recipients only
 
         $redirectTab = in_array($request->input('redirect_tab'), ['overview', 'comments'], true)
             ? $request->input('redirect_tab')

@@ -66,17 +66,17 @@ class PrintQueueService
     }
 
     /** One approved job the user may see (Design Task ID, or the row id from an alert), or null. */
-    public function approvedTask(User $user, string $taskId): ?DesignTask
+    public function approvedTask(User $user, string $taskId, bool $unallocated = false): ?DesignTask
     {
-        $task = $this->submissions->scopeFor($user)->with(['designer:id,name', 'assigner:id,name'])->where(ctype_digit($taskId) ? 'id' : 'task_id', $taskId)->first();
+        $task = $this->submissions->scopeFor($user, $unallocated)->with(['designer:id,name', 'assigner:id,name'])->where(ctype_digit($taskId) ? 'id' : 'task_id', $taskId)->first();
 
         return $task && self::destination($task) ? $task : null;
     }
 
     /** The Incoming Jobs row of one approved job. */
-    public function approvedRow(User $user, DesignTask $task): array
+    public function approvedRow(User $user, DesignTask $task, bool $unallocated = false): array
     {
-        return collect($this->collection($user, ['search' => $task->task_id, 'include_rejected' => true])['rows'])->firstOrFail('task_id', $task->task_id);
+        return collect($this->collection($user, ['search' => $task->task_id, 'include_rejected' => true] + ($unallocated ? ['unallocated' => true] : []))['rows'])->firstOrFail('task_id', $task->task_id);
     }
 
     /** @return array<int, array{index: int, name: string, version: int, url: string}> */

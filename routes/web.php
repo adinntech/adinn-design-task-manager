@@ -82,6 +82,7 @@ require __DIR__.'/designer-head.php';
 require __DIR__.'/operations.php';
 require __DIR__.'/operations-head.php';
 require __DIR__.'/printing.php';
+require __DIR__.'/job-chat.php';
 
 // WeTransfer artwork link for Operations handover (replaces the removed Printing File mail).
 Route::middleware(['auth', 'role:admin,operations,designer,bd'])->group(function () {

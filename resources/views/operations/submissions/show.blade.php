@@ -2,7 +2,7 @@
 @section('title', $task->task_id.' - Job Review')
 @section('workspace-title', 'Job Review')
 @section('ops-crumbs')
-    <a href="{{ route('operations.submissions.index') }}">Submission Job</a>
+    <a href="{{ route('operations.submissions.index') }}">Submission Jobs</a>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     <span aria-current="page">Review</span>
 @endsection
@@ -80,9 +80,74 @@
      * stage can be added or removed ($wire.setReasons); removing a reason never changes a result or the
      * remark requirement. The server validates the same rules when the stage is completed.
      */
-    window.opsStage = function (results, reasonMap, reasonLabels, selected, remark, editable, othersVerified, othersFailed) {
+    /*
+     * Printing File Preview zoom (Review tab, right panel only; the page and the checklist never zoom).
+     * Image: + / -, Ctrl + mouse wheel (plain wheel scrolls the page until the image is zoomed in), drag to move,
+     * Fit (whole image in the box), 100% (actual pixels), Reset, Full screen. The image never leaves its box.
+     * PDF: the same buttons set the zoom of the browser's PDF viewer (#zoom=), Fit uses its fit-to-width view.
+     */
+    window.opsZoom = function (kind, url) {
+        return {
+            kind: kind, url: url, scale: 1, x: 0, y: 0, drag: null, full: false, min: 1, max: 8,
+            init() {
+                document.addEventListener('fullscreenchange', () => { this.full = document.fullscreenElement === this.$root; this.$nextTick(() => this.clamp()); });
+                window.addEventListener('resize', () => this.clamp());
+            },
+            pct() { return Math.round(this.scale * 100) + '%'; },
+            pdfSrc() { return this.url + (this.scale === 1 ? '#view=FitH' : '#zoom=' + Math.round(this.scale * 100)); },
+            set(s) {
+                this.scale = Math.min(this.max, Math.max(this.min, Math.round(s * 100) / 100));
+                if (this.scale === 1) { this.x = 0; this.y = 0; }
+                this.clamp();
+                const f = this.$refs.pdf; // the PDF viewer only applies a new zoom when the file is loaded again
+                if (f) { f.src = 'about:blank'; requestAnimationFrame(() => { f.src = this.pdfSrc(); }); }
+            },
+            zoomIn() { this.set(this.scale * 1.25); },
+            zoomOut() { this.set(this.scale / 1.25); },
+            reset() { this.set(1); },
+            fit() { this.set(1); },
+            actual() { // 100%: one image pixel per screen pixel
+                const img = this.$refs.img; if (!img || !img.naturalWidth || !img.clientWidth) return;
+                this.set(Math.max(1, img.naturalWidth / img.clientWidth));
+            },
+            wheel(e) {
+                if (this.kind !== 'image') return;
+                if (!e.ctrlKey && !e.metaKey && this.scale === 1) return; // plain scroll at fit size: the page scrolls
+                e.preventDefault();
+                this.set(this.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+            },
+            start(e) {
+                if (this.kind !== 'image' || this.scale === 1) return;
+                this.drag = { px: e.clientX, py: e.clientY, x: this.x, y: this.y };
+                e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
+            },
+            move(e) {
+                if (!this.drag) return;
+                this.x = this.drag.x + (e.clientX - this.drag.px);
+                this.y = this.drag.y + (e.clientY - this.drag.py);
+                this.clamp();
+            },
+            stop() { this.drag = null; },
+            clamp() { // keep the zoomed image inside its box
+                const img = this.$refs.img, box = this.$refs.box; if (!img || !box) return;
+                const mx = Math.max(0, (img.clientWidth * this.scale - box.clientWidth) / 2);
+                const my = Math.max(0, (img.clientHeight * this.scale - box.clientHeight) / 2);
+                this.x = Math.min(mx, Math.max(-mx, this.x));
+                this.y = Math.min(my, Math.max(-my, this.y));
+            },
+            toggleFull() {
+                if (document.fullscreenElement) { document.exitFullscreen(); return; }
+                if (this.$root.requestFullscreen) this.$root.requestFullscreen();
+            },
+        };
+    };
+
+    window.opsStage = function (results, reasonMap, reasonLabels, selected, remark, editable, othersVerified, othersFailed, remarks) {
         return {
             results: results,
+            // item key => written remark of a failed item (required for every item marked as Fail).
+            remarks: Object.assign({}, remarks || {}),
+            remarkTimers: {},
             reasonMap: reasonMap,
             reasonLabels: reasonLabels,
             selected: selected || [],
@@ -108,8 +173,25 @@
                 this.selected = this.order(this.selected.includes(key) ? this.selected.filter((k) => k !== key) : [...this.selected, key]);
                 this.$wire.setReasons(this.selected).catch(() => { this.selected = before; });
             },
-            remarkMissing() { return this.failedCount() > 0 && this.remark.trim() === ''; },
-            canNext() { return this.checkedCount() === this.total() && !this.remarkMissing(); },
+            remarkMissing(item) {
+                const blank = (k) => this.results[k] === 'failed' && String(this.remarks[k] || '').trim() === '';
+                return item ? blank(item) : Object.keys(this.results).some(blank);
+            },
+            // Saved as typed (debounced); flush() sends every pending remark before the stage is completed.
+            saveRemark(item) {
+                clearTimeout(this.remarkTimers[item]);
+                this.dirty = true;
+                this.remarkTimers[item] = setTimeout(() => this.sendRemark(item), 600);
+            },
+            sendRemark(item) {
+                delete this.remarkTimers[item];
+                return this.$wire.saveItemRemark(this.$root.dataset.stageKey, item, this.remarks[item] || '').finally(() => { if (!Object.keys(this.remarkTimers).length) this.dirty = false; });
+            },
+            flush() {
+                const pending = Object.keys(this.remarkTimers);
+                pending.forEach((k) => clearTimeout(this.remarkTimers[k]));
+                return Promise.all(pending.map((k) => this.sendRemark(k)));
+            },            canNext() { return this.checkedCount() === this.total() && !this.remarkMissing(); },
             canApprove() { return this.checkedCount() === this.total() && this.failedCount() === 0 && this.othersVerified; },
             canCorrect() { return this.failedCount() > 0 || this.othersFailed; },
             set(item, status) {
@@ -132,8 +214,11 @@
      * stageVoice and stored against the stage at once; Delete removes it on the server. Browsers allow the
      * microphone only on HTTPS or localhost.
      */
-    window.opsVoice = function (savedUrl, editable) {
+    window.opsVoice = function (savedUrl, editable, item) {
         return {
+            // item: the failed checklist item this voice note belongs to; none = the stage recording.
+            item: item || null,
+            target() { return this.item ? 'itemVoices.' + this.item : 'stageVoice'; },
             src: savedUrl,
             editable: editable,
             recording: false,
@@ -193,7 +278,7 @@
                 const wire = this.wireId && window.Livewire ? window.Livewire.find(this.wireId) : null;
                 const failed = () => { this.uploading = false; this.src = null; this.error = 'The voice note could not be saved. Try again.'; };
                 if (!wire) { failed(); return; }
-                try { wire.upload('stageVoice', file, () => { this.uploading = false; }, failed); } catch (err) { failed(); }
+                try { wire.upload(this.target(), file, () => { this.uploading = false; }, failed); } catch (err) { failed(); }
             },
             async start() {
                 this.error = '';
@@ -224,7 +309,7 @@
                     const failed = () => { this.uploading = false; this.src = null; this.error = 'The voice note could not be saved. Record again.'; };
                     if (!wire) { failed(); return; }
                     try {
-                        wire.upload('stageVoice', new File([blob], 'stage-voice.' + ext, { type: mime }), () => { this.uploading = false; }, failed);
+                        wire.upload(this.target(), new File([blob], (this.item ? 'item-voice.' : 'stage-voice.') + ext, { type: mime }), () => { this.uploading = false; }, failed);
                     } catch (e) { failed(); }
                 };
                 this.rec.start();
@@ -242,12 +327,26 @@
                 this.playing = false;
                 this.src = null;
                 this.pos = this.dur = 0;
-                (this.wireId && window.Livewire ? window.Livewire.find(this.wireId) : this.$wire).deleteVoice();
+                const wire = this.wireId && window.Livewire ? window.Livewire.find(this.wireId) : this.$wire;
+                this.item ? wire.deleteItemVoice(this.item) : wire.deleteVoice();
             },
         };
+    };
+
+    /* Copy Link: the clipboard API where the page allows it, otherwise a hidden text field. */
+    window.opsCopy = function (text) {
+        if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+        return new Promise((resolve, reject) => {
+            const t = document.createElement('textarea');
+            t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+            document.body.appendChild(t); t.select();
+            try { document.execCommand('copy') ? resolve() : reject(); } catch (e) { reject(e); } finally { t.remove(); }
+        });
     };
 </script>
 <div class="ops opsr">
     <livewire:operations.submission-review :task-id="$task->id" />
 </div>
+{{-- Job Chat with the Operational Head, Printing Manager and Printers (partials.job-group-chat). --}}
+@include('partials.job-group-chat', ['job' => $task->task_id])
 @endsection

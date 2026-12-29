@@ -95,9 +95,10 @@ class PrintingTeamCalendarTest extends TestCase
 
     public function test_printing_manager_and_printer_sidebars(): void
     {
-        $this->actingAs($this->manager)->get(route('printing.dashboard'))->assertRedirect(route('printing.incoming.index'));
+        // Printing Manager: lands on the Printing calendar and has no sidebar pages (they stay reachable by URL).
+        $this->actingAs($this->manager)->get(route('printing.dashboard'))->assertRedirect(route('printing.calendar'));
         $page = $this->get(route('printing.incoming.index'))->assertOk();
-        $this->assertSame(['Incoming Jobs', 'Printing Jobs', 'Outsource Jobs', 'Shift Timings', 'Collection Monitoring', 'Printing Performance'], $this->sidebar($page->getContent()));
+        $this->assertSame([], $this->sidebar($page->getContent()));
         $page->assertDontSee('pt-nav-calendar', false)
             ->assertSee('Printing Team')->assertSee('data-testid="ops-sidebar-logout"', false)
             ->assertDontSee(route('operations.submissions.index'), false);

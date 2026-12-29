@@ -179,8 +179,7 @@ class TaskKanban extends Component
             'dateTo' => $this->dateTo,
             'overdue' => $isOverdue,
             'includeOperations' => true,
-            // Main Kanban: client and In-house jobs together (null = no filter); In-house Projects page: In-house only.
-            'inhouse' => $this->inhouse ? true : null,
+            'inhouse' => $this->inhouse,
         ];
     }
 

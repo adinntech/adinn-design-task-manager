@@ -144,7 +144,8 @@ class IncomingSubmissionsTest extends TestCase
         $notHanded = $this->submission('signage', ['status' => 'prepare_printing_file', 'operations_status' => null]);
 
         $this->actingAs($user)->get(route('operations.submissions.show', $mine->task_id))->assertOk()
-            ->assertSee($mine->task_id)->assertSee('SOLVENT - BACKLIT')->assertSee('Backlit Flex')->assertSee('20 Jan 2027, 11:00 AM');
+            ->assertSee($mine->task_id)->assertSee('Backlit Flex')->assertDontSee('SOLVENT - BACKLIT') // Overview: Media Type, not the Print Type
+           ->assertSee('20 Jan 2027, 11:00 AM');
 
         foreach ([$other->task_id, (string) $other->id, $notHanded->task_id, 'DT-NOPE-1'] as $id) {
             $this->actingAs($user)->get(route('operations.submissions.show', $id))->assertNotFound();
@@ -441,7 +442,7 @@ class IncomingSubmissionsTest extends TestCase
             ->assertSee('Media Type')->assertDontSee('Print Type')
             ->assertDontSee('Submission Date')->assertDontSee('Select Date Range')
             ->assertSeeInOrder(['Task ID', 'Print ID', 'Zoho Project Number', 'Client', 'Vertical', 'Designer Name', 'Media Type', 'Campaign Date', 'Action', 'Current Status'])
-            ->assertSeeInOrder(['All statuses', 'New', 'Yet to Review', 'Hold', 'Resubmitted'])
+            ->assertSeeInOrder(['All statuses', 'Yet to Review', 'Hold', 'Resubmitted'])->assertDontSeeHtml('<option value="received">') // no separate "New" status
             ->assertDontSeeHtml('<option value="approved">')->assertDontSeeHtml('<option value="correction_required">')
             // The two Outsource statuses are not offered in the Status dropdown.
             ->assertDontSee('Outsource Details Pending')->assertDontSee('Outsource Pending')

@@ -1,0 +1,40 @@
+/* Job Chat panel (partials/job-group-chat.blade.php): the task chat panel (partials/task-chat-styles) for the operations roles. */
+.jgc-root,.cb-root.jgc-root{z-index:1300}
+.has-cal-fab .jgc-root.has-launcher{bottom:92px}
+.jgc-root .cb-panel{height:min(620px,calc(100vh - 120px))}
+.has-cal-fab .jgc-root.has-launcher .cb-panel{height:min(620px,calc(100vh - 190px))}
+.jgc-root .cb-sub{max-width:250px}
+.jgc-loaderr{padding:10px 14px;background:#fff;border-top:1px solid #eceff4;margin:0}
+.jgc-uploads{max-height:130px;overflow:auto}
+
+/* Opens the Job Chat from a job popup; the count is the user's unread messages. */
+.jgc-open-btn{position:relative;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid #E5E5E5;background:#fff;color:#171717;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.jgc-open-btn:hover{border-color:#E53935;color:#E53935}
+.jgc-open-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.jgc-count{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#2E7D32;color:#fff;font-size:10px;font-weight:800;display:inline-grid;place-items:center;line-height:1}
+@media(max-width:520px){.has-cal-fab .jgc-root.has-launcher{bottom:84px}}
+
+/* Job Chat as an icon button in the Printing job popup header (beside Close). */
+.jgc-icon-btn{position:relative}
+.jgc-icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.jgc-icon-count{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#E53935;color:#fff;border:2px solid #fff;font-size:9.5px;font-weight:800;display:grid;place-items:center;line-height:1}
+/* Docked in a calendar job popup: the right side of the popup (PM / Designer Head / Printers: .pjm-dialog; Operational Team / Head: .gcal-pop). Messages scroll on their own; the input stays at the bottom. */
+.jgc-dock{display:none}
+.has-chat>.jgc-dock{display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff;border-left:1px solid #E5E5E5}
+.cb-root.jgc-root.is-docked{position:relative;inset:auto;right:auto;bottom:auto;z-index:auto;flex:1;min-height:0;display:flex;flex-direction:column}
+.jgc-root.is-docked .cb-panel{position:relative;inset:auto;right:auto;bottom:auto;width:100%;max-width:none;height:auto;flex:1;min-height:0;border:0;border-radius:0;box-shadow:none}
+.jgc-root.is-docked .cb-sub{max-width:none}
+html .pjm-dialog.has-chat{width:min(1500px,calc(100vw - 32px))!important;height:min(820px,calc(100vh - 40px));max-height:none;padding-right:min(410px,42vw)}
+.pjm-dialog.has-chat>.jgc-dock{position:absolute;top:0;right:0;bottom:0;width:min(410px,42vw);z-index:6}
+.gcal-pop.has-chat{display:flex;align-items:stretch;overflow:hidden!important;width:min(1240px,calc(100vw - 32px))!important;height:min(780px,calc(100vh - 40px));max-height:none!important}
+.gcal-pop.has-chat>div{flex:1;min-width:0;overflow:auto}
+.gcal-pop.has-chat>.jgc-dock{flex:0 0 min(410px,44vw)}
+.jgc-open-btn.is-on{border-color:#E53935;color:#E53935;background:#fff1f2}
+.jgc-open-btn .jgc-count{margin-left:2px}
+.cb-to-tag small{margin-left:4px;font-weight:600;opacity:.75;font-size:9.5px}
+@media(max-width:900px){
+    html .pjm-dialog.has-chat{padding-right:0}
+    .pjm-dialog.has-chat>.jgc-dock{width:100%;border-left:0}
+    .gcal-pop.has-chat>div{display:none}
+    .gcal-pop.has-chat>.jgc-dock{flex:1;border-left:0}
+}

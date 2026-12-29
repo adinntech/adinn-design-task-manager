@@ -425,6 +425,7 @@ class PrintingReportService
                 'at' => $event->created_at, 'by' => $event->user_name, 'reason' => $event->reason,
                 'handed_to' => $event->handedOverTo() ? ($names[$event->handedOverTo()] ?? 'Another Printing Operator') : null,
                 'resumed_at' => $end?->created_at, 'resumed_by' => $end?->user_name,
+                'event_id' => $event->id, 'voice' => filled($event->voice_path),
                 'duration' => Duration::format(($end?->created_at ?? now())->getTimestamp() - $event->created_at->getTimestamp()),
             ];
         }

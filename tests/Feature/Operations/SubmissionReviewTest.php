@@ -151,6 +151,34 @@ class SubmissionReviewTest extends TestCase
 
     // ---- A. Overview ---------------------------------------------------------------------------
 
+    public function test_job_page_has_four_tabs_and_a_new_job_is_yet_to_review(): void
+    {
+        $task = $this->submission(); // just handed over (received)
+        $this->assertSame('received', $task->operations_status);
+        $this->assertSame('Yet to Review', $task->operationsStageBadge()['label']);
+        $counts = app(\App\Services\Operations\IncomingSubmissionService::class)->statusCounts($this->ops);
+        $this->assertGreaterThanOrEqual(1, $counts['yet_to_review']);
+        // The web Yet to Review filter lists it (no "New" option of its own).
+        $this->assertContains($task->task_id, app(\App\Services\Operations\IncomingSubmissionService::class)->paginateWeb($this->ops, ['status' => 'under_review', 'search' => $task->task_id])->getCollection()->pluck('task_id')->all());
+        $this->assertArrayNotHasKey('received', \App\Services\Operations\IncomingSubmissionService::webFilterStatuses());
+
+        $html = $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk()
+            ->assertSeeInOrder(['data-testid="opsr-tab-overview"', 'data-testid="opsr-tab-review"', 'data-testid="opsr-tab-progress"', 'data-testid="opsr-tab-history"'], false)
+            ->assertDontSee('View submitted overview')->assertDontSeeHtml('data-testid="opsr-tab-rework"')
+            // Review tab before the review starts; Progress tab from the records.
+            ->assertSeeHtml('data-testid="opsr-review-wait"')->assertSeeHtml('data-testid="opsr-start-review-tab"')
+            ->assertSeeHtml('data-testid="opsr-progress-tab"')
+            ->assertSee('Rework Progress')->assertSeeHtml('data-testid="rp-no-rework"')->assertDontSee('Job progress')->assertDontSeeHtml('data-testid="opsr-journey"')
+            ->getContent();
+        $this->assertStringNotContainsString('>New<', $html);
+
+        // Once started, the Review tab is the checklist and Progress shows the review in progress.
+        $this->start($task);
+        $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk()
+            ->assertSeeHtml('data-testid="opsr-review"')->assertDontSeeHtml('data-testid="opsr-review-wait"')
+            ->assertDontSee('Operational review in progress');
+    }
+
     public function test_overview_shows_job_information_design_details_files_and_the_review_job_button(): void
     {
         $task = $this->submission();
@@ -166,9 +194,9 @@ class SubmissionReviewTest extends TestCase
             ->assertSee($task->zoho_project_number)->assertSee('Designer '.$this->tag)->assertSee('Client '.$this->tag)
             ->assertSee('9898989898')->assertSee('Signage')->assertSee('10 feet')->assertSee('40 sq. ft.')
             ->assertSee('Anna Nagar Store')->assertSee('20 Jan 2027, 11:00 AM')
-            ->assertSee('brand-ref.png')->assertSee('board-v1.pdf')->assertSee('board-v1.zip')
-            // BD Attachments grouped by field (as on the BD task page), then the Designer files.
-            ->assertSeeInOrder(['BD Attachments', 'data-testid="opsr-bd-attachments"', 'Reference Image', 'brand-ref.png', 'Designer files &amp; links', 'board-v1.pdf'], false)
+            ->assertSee('board-v1.pdf')->assertSee('board-v1.zip')->assertDontSee('BD Attachments')
+            // Attachments: the print file (no BD attachments on the Operations overview).
+            ->assertSeeInOrder(['A. Print File', 'board-v1.pdf'], false)
             ->assertSee('https://we.tl/t-abc123', false)
             ->assertSee('data-testid="opsr-start"', false)
             // In-house or Outsource is asked at final approval, not at Start Review.
@@ -206,6 +234,36 @@ class SubmissionReviewTest extends TestCase
         $this->actingAs($other)->get(route('operations.submissions.files.creative', [$task->task_id, 0, 'download']))->assertNotFound();
         $this->actingAs($other)->get(route('operations.submissions.files.reference', [$task->task_id, 0, 'download']))->assertNotFound();
         $this->actingAs($this->designer)->get(route('operations.submissions.files.creative', [$task->task_id, 0, 'download']))->assertForbidden();
+    }
+
+    public function test_the_review_tab_previews_only_the_latest_printing_file_version(): void
+    {
+        $task = $this->submission();
+        $task->update(['operations_rework_count' => 1, 'printing_attachments' => [
+            ['disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v1.pdf', 'name' => 'board-v1.pdf', 'size' => 1024, 'version' => 1],
+            ['disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.pdf', 'name' => 'board-v2.pdf', 'size' => 1024, 'version' => 2],
+            ['disk' => 'spaces', 'path' => 'design_task_manager/2026/signage/print/board-v2.zip', 'name' => 'board-v2.zip', 'size' => 1024, 'version' => 2],
+        ]]);
+        Storage::disk('spaces')->put('design_task_manager/2026/signage/print/board-v1.pdf', '%PDF-1.4 old');
+        Storage::disk('spaces')->put('design_task_manager/2026/signage/print/board-v2.pdf', '%PDF-1.4 new');
+        Storage::disk('spaces')->put('design_task_manager/2026/signage/print/board-v2.zip', 'PK zip');
+
+        $view = $this->actingAs($this->ops)->get(route('operations.submissions.files.creative', [$task->task_id, 1, 'view']))->assertOk();
+        $this->assertSame('application/pdf', $view->headers->get('Content-Type'));
+        $this->assertStringStartsWith('inline', (string) $view->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $view->headers->get('X-Content-Type-Options'));
+        // An earlier version is never shown on the page; a ZIP has no in-page preview.
+        $this->actingAs($this->ops)->get(route('operations.submissions.files.creative', [$task->task_id, 0, 'view']))->assertNotFound();
+        $this->actingAs($this->ops)->get(route('operations.submissions.files.creative', [$task->task_id, 2, 'view']))->assertStatus(415);
+        // Same access rules as the other file routes.
+        $this->actingAs($this->user('operations', ['operation_verticals' => ['outdoor']]))->get(route('operations.submissions.files.creative', [$task->task_id, 1, 'view']))->assertNotFound();
+        $this->actingAs($this->designer)->get(route('operations.submissions.files.creative', [$task->task_id, 1, 'view']))->assertForbidden();
+
+        $this->review->startReview($task->fresh(), $this->ops, null, null);
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
+            ->assertSeeHtml('data-testid="opsr-review-side"')->assertSee('V2 · Latest')
+            ->assertSeeHtml(e(route('operations.submissions.files.creative', [$task->task_id, 1, 'view'])))
+            ->assertDontSeeHtml(e(route('operations.submissions.files.creative', [$task->task_id, 0, 'view'])));
     }
 
     public function test_start_review_opens_the_review_without_asking_the_production_method(): void
@@ -258,7 +316,7 @@ class SubmissionReviewTest extends TestCase
 
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
             ->assertSeeHtml('data-testid="opsr-method-in_house"')->assertSeeHtml('data-testid="opsr-method-outsource"')
-            ->assertSee('When the print should be ready for collection by the Operational Team. This is not the campaign date.')
+            ->assertSee('The date by which the printed materials must be ready for collection by the Operational Team. This is separate from the Campaign Date.')
             ->call('finalAction', 'approve')->assertHasNoErrors()->assertDispatched('ops-open-modal', modal: 'approve')
             ->call('completeVerification')->assertHasErrors(['printingMethod'])
             ->set('printingMethod', 'vendor_x')->call('completeVerification')->assertHasErrors(['printingMethod'])
@@ -289,7 +347,7 @@ class SubmissionReviewTest extends TestCase
 
         // Sq/Ft is filled from the Overview (40) and shown read-only; the PO document is optional; vendor name, phone and address are required text.
         $page()->assertSet('outSqFt', '40')->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')
-            ->assertSeeHtml('data-testid="opsr-out-sqft"')->assertSee('from job Overview')->assertSee('Printing Vendor Details')
+            ->assertSeeHtml('data-testid="opsr-out-sqft"')->assertSee('From Job Overview')->assertSee('Printing Vendor Details')
             ->assertSeeHtml('data-testid="opsr-out-vphone"')->assertSeeHtml('data-testid="opsr-out-vaddr"')->assertDontSeeHtml('wire:model="outVendorFiles"')
             ->call('completeVerification')->assertHasErrors(['outsource_reason', 'media_type', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address'])
             ->assertHasNoErrors(['square_feet', 'zoho_po_document', 'vendor_attachments']);
@@ -384,7 +442,7 @@ class SubmissionReviewTest extends TestCase
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
             ->assertSeeHtml('data-testid="opsr-method-outsource"')
             ->call('completeVerification')->assertHasErrors(['printingMethod'])
-            ->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')
+            ->set('printingMethod', 'outsource')->set('confirmAt', now()->addDays(10)->format('Y-m-d').'T17:00') // also the outsource deadline (a timestamp column)
             ->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '60')->set('outZohoUrl', 'https://books.zoho.in/po/9')
             ->set('outPoDocument', UploadedFile::fake()->create('po.pdf', 10))
             ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '9876543210')->set('outVendorAddress', 'Anna Nagar, Chennai')
@@ -400,7 +458,8 @@ class SubmissionReviewTest extends TestCase
         $task = $this->submission();
         $this->review->startReview($task, $this->ops, null, null);
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
-            ->assertSeeHtml(':disabled="uploading || !failedCount()"')->assertDontSee('This browser cannot record audio')->assertSee('Add voice note (optional)')->assertSeeHtml('data-testid="opsr-voice-file"');
+            // Each failed item has its own optional voice note (shown with the item's remark once it is marked Fail).
+            ->assertDontSee('This browser cannot record audio')->assertSeeHtml('data-testid="opsr-item-voice"')->assertSeeHtml('data-testid="opsr-item-mic"')->assertDontSeeHtml('data-testid="opsr-mic"');
         $this->saveStage($task, 'content_verification', ['text_spelling'], 'Fix the spelling.'); // a crossed item needs only the written remark
         $this->assertSame('correction_required', OperationsReviewStage::where('stage_key', 'content_verification')->where('review_cycle_id', $this->review->currentCycle($task)->id)->value('result'));
 
@@ -418,7 +477,7 @@ class SubmissionReviewTest extends TestCase
     public function test_six_stages_with_their_checklists_and_stage_specific_reasons(): void
     {
         $this->assertSame(['content_verification', 'size_dimension_check', 'media_material_check', 'artwork_quality_check', 'reference_matching_check', 'final_file_check'], ReviewChecklist::stageKeys());
-        $this->assertSame([5, 4, 3, 5, 3, 3], array_map(fn ($s) => count($s['items']), array_values(ReviewChecklist::STAGES)));
+        $this->assertSame([5, 4, 1, 5, 2, 3], array_map(fn ($s) => count($s['items']), array_values(ReviewChecklist::STAGES)));
         $this->assertSame('No old client or dealer details remain in the artwork.', ReviewChecklist::itemLabel('content_verification', 'old_details_removed'));
         $this->assertContains('Low-resolution images', ReviewChecklist::reasons('artwork_quality_check'));
         $this->assertNotContains('Low-resolution images', ReviewChecklist::reasons('content_verification'));
@@ -461,7 +520,7 @@ class SubmissionReviewTest extends TestCase
         $this->saveStage($task, 'artwork_quality_check', ['colours'], 'Use the approved colour code.');
 
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
-            ->assertSee('Return to Correction &middot; Rework 1', false)->assertSee('Send for rework')
+            ->assertSee('Return to Correction &middot; Rework 1', false)->assertSee('Send for Rework')
             ->assertSee('Client Details &amp; Content Verification', false)->assertSee('Design &amp; Artwork Quality Verification', false)
             ->set('reworkDeadline', now()->addDay()->format('Y-m-d\TH:i'))->call('sendCorrectionRequest')->assertHasNoErrors()->assertRedirect();
 
@@ -489,7 +548,7 @@ class SubmissionReviewTest extends TestCase
         Notification::assertSentToTimes($this->designer, TaskStatusChangedNotification::class, 1);
 
         $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk()
-            ->assertSee('Marked for correction &middot; Rework 1', false)->assertSee('Rework Details');
+            ->assertSee('Sent for Rework &middot; Rework 1', false)->assertSee('Rework Details');
         $this->actingAs($this->ops)->get(route('operations.rework.index'))->assertOk()->assertSee($task->task_id)->assertSee('Rework 1');
     }
 
@@ -609,15 +668,15 @@ class SubmissionReviewTest extends TestCase
     {
         $task = $this->submission();
         $this->start($task);
-        $this->completeAllStages($task, ['media_material_check' => ['finishing']]);
+        $this->completeAllStages($task, ['media_material_check' => ['material_communicated']]);
 
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'stage' => 'final_file_check'])
             // Stage 6 lists what blocks approval.
             ->assertSeeHtml('data-blocker="media_material_check"')
-            ->assertSee('Stage 3 &middot; Media &amp; Material Verification', false)->assertSee('Vinyl, lamination and other finishing requirements are specified')->assertSee('Finishing requirements not specified')
+            ->assertSeeInOrder(['Corrections pending before approval', 'Stage 3', 'Failed Stage', 'Media &amp; Material Verification', 'Failed Checklist'], false)->assertSee('Material and media details are clearly communicated to the printing team')->assertSee('Material details unclear')
             ->set('confirmAt', now()->addDays(6)->format('Y-m-d').'T10:00')
             ->call('completeVerification')->assertHasErrors(['verification'])
-            ->assertSee('Approve is not available')
+            ->assertSee('The job cannot be approved yet.')
             ->call('finalAction', 'approve')->assertHasErrors(['verification'])->assertNotDispatched('ops-open-modal');
 
         $this->assertSame('under_review', $task->fresh()->operations_status);
@@ -694,6 +753,119 @@ class SubmissionReviewTest extends TestCase
         $log->update(['description' => 'changed']);
     }
 
+    public function test_overview_shows_due_date_and_each_design_specification_as_its_own_fields(): void
+    {
+        $task = $this->submission();
+        $task->forceFill(['requirements' => [...($task->requirements ?? []), 'other_details' => null, 'board_details' => [
+            ['name' => 'main board', 'width' => 8.5, 'height' => 8.5, 'unit' => 'feet', 'area' => 72.25],
+            ['name' => 'Side Panel', 'width' => 4, 'height' => 2.5, 'unit' => 'feet', 'area' => 10],
+        ]]])->save();
+
+        $items = app(\App\Services\Operations\SubmissionOverview::class)->specificationItems($task->fresh());
+        $this->assertSame([
+            ['Item Name' => 'Main Board', 'Width' => '8.5 feet', 'Height' => '8.5 feet', 'Total Area' => '72.25 sq. ft.'],
+            ['Item Name' => 'Side Panel', 'Width' => '4 feet', 'Height' => '2.5 feet', 'Total Area' => '10 sq. ft.'],
+        ], $items);
+        // The joined text for the other screens and the API is unchanged.
+        $this->assertStringContainsString('main board: 8.5 x 8.5 feet (72.25 sq. ft.)', app(\App\Services\Operations\SubmissionOverview::class)->designDetails($task->fresh())['Design Specifications']);
+
+        $page = Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])
+            ->assertSee('Due Date')->assertSee($task->due_at->format('d M Y, h:i A'))
+            ->assertSeeInOrder(['Design Specification 1', 'Item Name', 'Main Board', 'Width', '8.5 feet', 'Height', '8.5 feet', 'Total Area', '72.25 sq. ft.', 'Design Specification 2', 'Side Panel', '4 feet', '2.5 feet', '10 sq. ft.']);
+        $this->assertSame(2, substr_count($page->html(), 'data-testid="opsr-spec-item"'));
+        $this->assertStringNotContainsString('<dt>Design Deadline</dt>', $page->html());
+        $this->assertStringNotContainsString('<dt>Design Specifications</dt>', $page->html());
+        $this->assertStringContainsString('Deadline for the Designer to submit the corrected files. The Designer can view this deadline along with the required corrections.', file_get_contents(resource_path('views/livewire/operations/submission-review.blade.php')));
+    }
+
+    public function test_pipeline_history_groups_machine_allocation_printing_sessions_and_collections(): void
+    {
+        $task = $this->submission();
+        $pm = $this->user('printing_manager');
+        $printer = $this->user('printer');
+        $at = now()->subHours(5);
+        $row = fn (string $action, User $by, int $min, array $extra = []) => \App\Models\PrintingEvent::query()->create(['design_task_id' => $task->id, 'task_ref' => $task->task_id, 'action' => $action, 'user_id' => $by->id, 'user_name' => $by->name, 'user_role' => $by->role, 'created_at' => $at->copy()->addMinutes($min)] + $extra);
+        $row('route_confirmed', $pm, 1, ['previous_value' => 'In-house', 'new_value' => 'In-house']);
+        $row('machine_allocated', $pm, 2, ['machine' => 'grando_solvent', 'new_value' => 'Grando Solvent · 4 Pass']);
+        $row('started', $printer, 10, ['machine' => 'grando_solvent', 'previous_value' => 'Ready to Print', 'new_value' => 'Printing']);
+        $row('stopped', $printer, 20, ['machine' => 'grando_solvent', 'previous_value' => 'Printing', 'new_value' => 'Paused', 'reason' => 'Media jam']);
+        $row('resumed', $printer, 25, ['machine' => 'grando_solvent', 'previous_value' => 'Paused', 'new_value' => 'Printing']);
+        $row('stopped', $printer, 30, ['machine' => 'grando_solvent', 'previous_value' => 'Printing', 'new_value' => 'Paused', 'reason' => 'Ink refill']);
+        $row('resumed', $printer, 35, ['machine' => 'grando_solvent', 'previous_value' => 'Paused', 'new_value' => 'Printing']);
+        $row('completed', $printer, 50, ['machine' => 'grando_solvent', 'previous_value' => 'Printing', 'new_value' => 'Artworks 01, 02 (2 of 2), 67.5 sq. ft.']);
+        $row('collected', $printer, 60, ['machine' => 'grando_solvent', 'previous_value' => 'Printed', 'new_value' => 'Fully Collected by Priya (0012)']);
+
+        $cards = app(\App\Services\Operations\JobHistoryService::class)->pipeline($task->fresh());
+        $this->assertSame(['Collected', 'Printing Completed', 'Machine Allocated'], $cards->pluck('title')->all(), 'Latest first.');
+        [$collected, $printing, $allocation] = $cards->all();
+        $this->assertSame([2, 6, 1], [count($allocation['events']), count($printing['events']), count($collected['events'])], 'Route + allocation in one card; one printing session; each collection on its own.');
+        $this->assertSame(['printing_manager', 'Printing Manager'], [$allocation['role'], $allocation['role_label']]);
+        $this->assertSame(['Machine: Grando Solvent.', 'Pass Selection: 4 Pass.', 'Production route: In-house.', 'Allocated by: '.$pm->name.'.'], $allocation['summary']);
+        $this->assertContains('2 pauses (Media jam, Ink refill), 2 resumes.', $printing['summary']);
+        $this->assertContains('Completed: Artworks 01, 02 (2 of 2), 67.5 sq. ft.', $printing['summary']);
+        $this->assertContains('Printed by: '.$printer->name.'.', $printing['summary']);
+        $this->assertSame(['Printing started', 'Printing paused', 'Printing resumed', 'Printing paused', 'Printing resumed', 'Printing completed'], array_column($printing['events'], 'title'), 'Every pause and resume kept in order.');
+        $this->assertSame(['printer', 'Printer'], [$printing['role'], $printing['role_label']]);
+        $this->assertStringContainsString('Priya (0012)', $collected['summary'][0]);
+        $this->assertSame(\App\Models\PrintingEvent::where('design_task_id', $task->id)->count(), $cards->sum(fn ($c) => count($c['events'])), 'Every printing record is kept in a card.');
+    }
+
+    public function test_history_tab_has_pipeline_and_edit_history_from_recorded_rows_only(): void
+    {
+        $task = $this->submission();
+        $other = $this->submission();
+        DesignTaskStatusHistory::create(['design_task_id' => $task->id, 'from_status' => 'prepare_printing_file', 'to_status' => 'completed', 'changed_by' => $this->designer->id, 'change_source' => 'moved_to_operations', 'note' => 'Moved to Operations (Signage).']);
+        $this->start($task);
+        $this->review->setItemStatus($task, $this->ops, 'content_verification', 'project_number', 'passed');
+        $this->review->setItemStatus($task, $this->ops, 'content_verification', 'text_spelling', 'failed');
+        $this->completeAllStages($task, ['content_verification' => ['text_spelling']]);
+        $this->start($other);
+        \App\Models\OperationsDeadlineHistory::query()->create(['design_task_id' => $task->id, 'kind' => 'revised', 'previous_deadline_at' => now()->addDay()->setTime(10, 0), 'deadline_at' => now()->addDays(2)->setTime(15, 30), 'reason' => 'Client asked for more time.', 'changed_by' => $this->ops->id]);
+        \App\Models\OperationsDeadlineHistory::query()->create(['design_task_id' => $task->id, 'kind' => 'initial', 'deadline_at' => now()->addDay(), 'changed_by' => $this->ops->id]);
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id]); // first open: the one-time "Job opened" record
+
+        $history = app(\App\Services\Operations\JobHistoryService::class);
+        // Original records, one row each, in the order they happened.
+        $events = $history->events($task->fresh());
+        $this->assertSame('Designer submission received', $events->first()['title'], 'Oldest first: the Designer submission.');
+        $this->assertSame('designer', $events->first()['role']);
+        $this->assertTrue($events->contains(fn ($e) => $e['title'] === 'Checklist item failed' && $e['role'] === 'operations' && $e['role_label'] === 'Operational Team'));
+        $this->assertTrue($events->contains(fn ($e) => $e['title'] === 'Checklist item passed'));
+        $this->assertSame(1, $events->where('title', 'Job opened')->count());
+        $times = $events->map(fn ($e) => $e['at']->getTimestamp())->all();
+        $this->assertSame($times, collect($times)->sort()->values()->all());
+        $this->assertCount(\App\Models\OperationsActivityLog::where('design_task_id', $task->id)->count() + 1, $events, 'Every recorded row, nothing from the other job.');
+
+        // Pipeline History: grouped cards; every original record is kept inside its card.
+        $cards = $history->pipeline($task->fresh());
+        $this->assertSame($events->count(), $cards->sum(fn ($c) => count($c['events'])), 'No record is lost or counted twice.');
+        $this->assertLessThan($events->count(), $cards->count());
+        $this->assertSame(['Operational Review in Progress', 'Submitted by the Designer'], $cards->pluck('title')->all(), 'One review card and the submission, latest first.');
+        $review = $cards->first();
+        $this->assertSame(['operations', 'Operational Team'], [$review['role'], $review['role_label']]);
+        $this->assertContains('All 6 review stages completed.', $review['summary']);
+        $this->assertCount(6, $review['sections'], 'Each stage with its checklist results.');
+        $stage1 = collect($review['sections'])->first(fn ($s) => str_starts_with($s['title'], 'Stage 1'));
+        $this->assertSame('Correction required', $stage1['state']);
+        $this->assertTrue(collect($stage1['rows'])->contains(fn ($r) => $r['mark'] === 'fail' && $r['text'] === 'All text and spelling are correct'));
+        $this->assertSame($events->where('cycle_no', 1)->where('kind', 'ops')->pluck('sort')->all(), collect($review['events'])->pluck('sort')->all(), 'Original sequence inside the card.');
+        $edits = $history->edits($task);
+        $this->assertCount(1, $edits, 'Only a real change (the initial deadline has no previous value).');
+        $this->assertSame(['Printing File Deadline', 'Client asked for more time.', 'operations'], [$edits[0]['field'], $edits[0]['note'], $edits[0]['role']]);
+        $this->assertCount(0, $history->edits($other));
+
+        $logs = \App\Models\OperationsActivityLog::count();
+        $page = Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'tab' => 'history'])
+            ->assertSeeHtml('data-testid="opsr-history-pipeline-tab"')->assertSeeHtml('data-testid="opsr-history-edit-tab"')
+            ->assertSee('Pipeline History')->assertSee('Edit History')->assertSeeHtml($cards->count().' Activities &middot; '.$events->count().' Recorded Events')->assertSee('1 Update')
+            ->assertSee('Operational Review in Progress')->assertSee('Checklist item failed')->assertSee('Previous value')->assertSee('Client asked for more time.')
+            ->assertSeeHtml('ph-item ph-role-designer')->assertSeeHtml('ph-badge ph-role-operations');
+        $this->assertSame($cards->count(), substr_count($page->html(), 'data-testid="opsr-history-event"'));
+        $page->call('loadMoreHistory', 'pipeline')->assertSet('pipelineShown', SubmissionReview::HISTORY_PAGE * 2);
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'tab' => 'history']);
+        $this->assertSame($logs, \App\Models\OperationsActivityLog::count(), 'Opening or refreshing History records nothing.');
+    }
+
     public function test_history_groups_activities_with_filter_chips(): void
     {
         $task = $this->submission();
@@ -714,12 +886,9 @@ class SubmissionReviewTest extends TestCase
         $this->assertTrue($entries->contains(fn ($e) => $e['group'] === 'correction'));
         $this->assertTrue($entries->contains(fn ($e) => $e['group'] === 'review'));
 
+        // The History tab shows these as Pipeline History cards (the groups stay in the history() data and the API).
         Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'tab' => 'history'])
-            ->assertSeeHtml('data-testid="opsr-history-list"')->assertSeeHtml('data-testid="opsr-hgroup-all"')
-            ->assertSeeHtml('data-testid="opsr-hgroup-submission"')->assertSeeHtml('data-testid="opsr-hgroup-review"')->assertSeeHtml('data-testid="opsr-hgroup-correction"')
-            ->assertDontSeeHtml('data-testid="opsr-hgroup-approval"') // a chip only for groups the job has
-            ->assertSeeHtml('data-testid="opsr-hwho"')->assertSee('Submission & Files')->assertSee('Corrections & Rework')
-            ->assertSeeHtml('data-group="submission" data-who="designer"');
+            ->assertSeeHtml('data-testid="opsr-history-list"')->assertSeeHtml('data-role="designer"')->assertSeeHtml('data-role="operations"');
     }
 
     // ---- G. Security / Operations Head ---------------------------------------------------------

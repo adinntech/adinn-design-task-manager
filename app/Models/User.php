@@ -80,6 +80,16 @@ class User extends Authenticatable
         return in_array($this->role, ['printing_manager', 'printer'], true) && $this->is_active;
     }
 
+    /**
+     * Who works the Printing calendar as its manager: the Printing Manager, and the Designer Head (same calendar,
+     * job popup and machine allocation; what they do is recorded under their own name and role). Printer-only
+     * actions (start, pause, complete, handover) stay with the Printing Operator.
+     */
+    public function actsAsPrintingManager(): bool
+    {
+        return in_array($this->role, ['printing_manager', 'designer_head'], true) && $this->is_active;
+    }
+
     /** A role that uses the Operational Team module (Executive or Head). */
     public function usesOperationsModule(): bool
     {

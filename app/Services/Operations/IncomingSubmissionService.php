@@ -63,11 +63,31 @@ class IncomingSubmissionService
         return array_map(fn ($s) => $s['label'], array_diff_key(DesignTask::OPERATIONS_WORKFLOW, array_flip(self::FILTER_EXCLUDED_STATUSES)));
     }
 
+    /**
+     * Submission Job (web) cards that list approved jobs: by printing route, and the printed In-house
+     * jobs by collection. Only the web page uses them; the mobile app's list is unchanged.
+     */
+    public const GROUPS = [
+        'in_house' => 'In-house Printing', 'outsource' => 'Outsource Printing',
+        'yet_to_collect' => 'Yet to Collect', 'partial' => 'Partially Collected', 'full' => 'Fully Collected',
+    ];
+
+    /** Web Status filter: the web list also shows the jobs sent for correction (the Rework page was removed). @return array<string, string> */
+    public static function webFilterStatuses(): array
+    {
+        // 'received' is listed under Yet to Review (under_review), so it has no option of its own.
+        return array_map(fn ($s) => $s['label'], array_diff_key(DesignTask::OPERATIONS_WORKFLOW, array_flip([...self::VERIFIED_STATUSES, 'received'])));
+    }
+
     /** Designer-side statuses of a handed-over ticket: completed, or rework while Operations corrections are open. */
     public const VISIBLE_TASK_STATUSES = ['completed', ...DesignTask::OPERATION_REWORK_STATUSES];
 
-    /** Tickets this user may see. A user with no (valid) verticals, or who is not an active Operations user, sees none. */
-    public function scopeFor(User $user): Builder
+    /**
+     * Tickets this user may see. A user with no (valid) verticals, or who is not an active Operations user, sees none.
+     * $unallocated (Printing Operator's calendar and its read-only popup only): also the approved In-house jobs that
+     * have no machine yet, so they can be listed as Machine Not Allocated. Every other caller keeps the default.
+     */
+    public function scopeFor(User $user, bool $unallocated = false, bool $withProjects = false): Builder
     {
         $query = DesignTask::query()
             ->whereNotNull('operations_status')
@@ -85,17 +105,20 @@ class IncomingSubmissionService
         if ($user->role === 'printer') {
             return PrintingSetup::ready()
                 ? $query->where('operations_status', 'approved')->where('printing_method', 'in_house')
-                    ->whereIn('id', PrintingAllocation::query()->live()->select('design_task_id'))
+                    ->when(! $unallocated, fn (Builder $q) => $q->whereIn('id', PrintingAllocation::query()->live()->select('design_task_id')))
                 : $query->whereRaw('1 = 0');
         }
 
         // In-house Projects jobs go from BD straight to Printing: never in the Operations Team's or Head's lists.
-        if (! $user->isPrintingTeam()) {
+        // The Designer Head sees what the Printing Manager sees (User::actsAsPrintingManager).
+        $printingView = $user->isPrintingTeam() || $user->actsAsPrintingManager();
+        // $withProjects (Submission Jobs web cards and table only): the In-house Projects jobs are counted and listed too, read only.
+        if (! $printingView && ! $withProjects) {
             $query->notManagedInhouse();
         }
 
         // The Head, and the Printing Manager (read only), see every vertical.
-        if ($user->isOperationsHead() || $user->isPrintingTeam()) {
+        if ($user->isOperationsHead() || $printingView) {
             return $query;
         }
 
@@ -168,13 +191,15 @@ class IncomingSubmissionService
      *
      * @return array<string, mixed>
      */
-    public function validateFilters(User $user, array $input): array
+    public function validateFilters(User $user, array $input, bool $web = false): array
     {
-        $input = array_map(fn ($v) => is_string($v) ? trim($v) : $v, array_intersect_key($input, array_flip(self::FILTERS)));
+        // $web: the Submission Job web page, which also offers the card groups and the correction status.
+        $input = array_map(fn ($v) => is_string($v) ? trim($v) : $v, array_intersect_key($input, array_flip($web ? [...self::FILTERS, 'group'] : self::FILTERS)));
         $input = array_filter($input, fn ($v) => $v !== null && $v !== '');
 
         return Validator::make($input, [
-            'status' => ['sometimes', 'string', Rule::in(array_keys(self::filterStatuses()))],
+            'status' => ['sometimes', 'string', Rule::in(array_keys($web ? self::webFilterStatuses() : self::filterStatuses()))],
+            'group' => ['sometimes', 'string', Rule::in(array_keys(self::GROUPS))],
             'zoho' => ['sometimes', 'string', 'max:100'],
             'vertical' => ['sometimes', 'string', Rule::in(array_keys($this->verticalOptionsFor($user)))],
             'media_type' => ['sometimes', 'string', Rule::in(array_keys(DesignTask::MEDIA_TYPES))],
@@ -195,11 +220,19 @@ class IncomingSubmissionService
     {
         $like = fn (string $term) => '%'.addcslashes($term, '%_\\').'%';
 
-        return $this->scopeFor($user)
+        // 'unallocated' (Printing Operator, read-only job popup only): also a job with no machine yet.
+        return $this->scopeFor($user, ! empty($filters['unallocated']), ! empty($filters['with_projects']))
             ->when($filters['status'] ?? null, function (Builder $q, string $status) {
-                $status === 'received'
-                    ? $q->whereIn('operations_status', ['received', DesignTask::OPERATIONS_SUBMITTED])
-                    : $q->where('operations_status', $status);
+                match ($status) {
+                    'received' => $q->whereIn('operations_status', ['received', DesignTask::OPERATIONS_SUBMITTED]),
+                    // Web Submission Jobs only (paginateWeb): Yet to Review also lists the jobs not opened yet (no "New" status).
+                    // ... but not a job reviewed again after a rework: that one stays Resubmitted (DesignTask::isRereview).
+                    'yet_to_review' => $q->where(fn (Builder $w) => $w->whereIn('operations_status', ['received', DesignTask::OPERATIONS_SUBMITTED])
+                        ->orWhere(fn (Builder $r) => $r->where('operations_status', 'under_review')->where(fn (Builder $n) => $n->whereNull('operations_rework_count')->orWhere('operations_rework_count', 0)))),
+                    'resubmitted_web' => $q->where(fn (Builder $w) => $w->where('operations_status', 'resubmitted')
+                        ->orWhere(fn (Builder $r) => $r->where('operations_status', 'under_review')->where('operations_rework_count', '>', 0))),
+                    default => $q->where('operations_status', $status),
+                };
             })
             ->when($filters['zoho'] ?? null, fn (Builder $q, string $zoho) => $q->where('zoho_project_number', 'like', $like($zoho)))
             ->when($filters['vertical'] ?? null, fn (Builder $q, string $vertical) => $q->where('vertical', $vertical))
@@ -209,6 +242,7 @@ class IncomingSubmissionService
             ->when($filters['designer'] ?? null, fn (Builder $q, $designer) => $q->where('designer_id', (int) $designer))
             ->when($filters['date_from'] ?? null, fn (Builder $q, string $from) => $q->where('operations_handed_over_at', '>=', Carbon::parse($from)->startOfDay()))
             ->when($filters['date_to'] ?? null, fn (Builder $q, string $to) => $q->where('operations_handed_over_at', '<=', Carbon::parse($to)->endOfDay()))
+            ->when($filters['group'] ?? null, fn (Builder $q, string $group) => $this->applyGroup($q, $group))
             ->when($filters['search'] ?? null, function (Builder $q, string $term) use ($like) {
                 $q->where(fn (Builder $w) => $w
                     ->where('task_id', 'like', $like($term))
@@ -217,6 +251,68 @@ class IncomingSubmissionService
                     ->orWhere('zoho_project_number', 'like', $like($term))
                     ->orWhere('party_name', 'like', $like($term)));
             });
+    }
+
+    /**
+     * One card group (GROUPS). In-house / Outsource Printing: the same jobs as the former Approved Jobs tabs
+     * (PrintQueueService::approvedCounts). Collection: approved In-house jobs whose printing is completed,
+     * by their confirmed collection entries (none / partial only / a full one).
+     */
+    private function applyGroup(Builder $q, string $group): void
+    {
+        if ($group === 'in_house') {
+            $q->where('operations_status', 'approved')->where('printing_method', 'in_house');
+
+            return;
+        }
+        if ($group === 'outsource') {
+            $q->whereIn('operations_status', PrintQueueService::OUTSOURCE_APPROVED_STATUSES)->where('printing_method', 'outsource');
+
+            return;
+        }
+        if (! PrintingSetup::ready() || (! PrintingSetup::collections() && $group !== 'yet_to_collect')) {
+            $q->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $entries = fn (?string $status) => fn ($s) => $s->selectRaw('1')->from('printing_collections')
+            ->whereColumn('printing_collections.design_task_id', 'design_tasks.id')->whereNotNull('confirmed_at')
+            ->when($status, fn ($w) => $w->where('status', $status));
+
+        $q->where('operations_status', 'approved')->where('printing_method', 'in_house')
+            ->whereExists(fn ($s) => $s->selectRaw('1')->from('printing_allocations')
+                ->whereColumn('printing_allocations.design_task_id', 'design_tasks.id')->where('status', 'completed'));
+
+        match ($group) {
+            'yet_to_collect' => PrintingSetup::collections() ? $q->whereNotExists($entries(null)) : $q,
+            'partial' => $q->whereExists($entries('partial'))->whereNotExists($entries('full')),
+            'full' => $q->whereExists($entries('full')),
+        };
+    }
+
+    /**
+     * Submission Job web table: every job of the user's verticals (the Total card), approved ones and the ones
+     * sent for correction included; a status or card group narrows it. The app's list (paginate) is unchanged.
+     */
+    public function paginateWeb(User $user, array $filters, int $perPage = self::DEFAULT_PER_PAGE, ?int $page = null): LengthAwarePaginator
+    {
+        $perPage = max(1, min(self::MAX_PER_PAGE, $perPage));
+
+        // Yet to Review on the web page covers the jobs not opened yet too; the mobile API keeps its own statuses.
+        if (($filters['status'] ?? null) === 'under_review') {
+            $filters['status'] = 'yet_to_review';
+        }
+        if (($filters['status'] ?? null) === 'resubmitted') {
+            $filters['status'] = 'resubmitted_web';
+        }
+        $filters['with_projects'] = true;
+
+        return $this->query($user, $filters)
+            ->with('designer:id,name')
+            ->orderByDesc('operations_handed_over_at')
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
     }
 
     public function paginate(User $user, array $filters, int $perPage = self::DEFAULT_PER_PAGE, ?int $page = null): LengthAwarePaginator
@@ -263,31 +359,34 @@ class IncomingSubmissionService
      * Count cards on Submission Job, limited to the user's own verticals: incoming (same as the pill),
      * verified (Approved Jobs), yet to review and sent for correction (Rework).
      *
-     * total, yet_to_review, hold and resubmitted are the four cards: total is every job this page lists
-     * (the same jobs as the unfiltered table); the others count one listed status each.
+     * total, yet_to_review, hold and resubmitted are the four cards: total is every job of the user's verticals,
+     * approved ones included (the same jobs as the unfiltered table); the others count one status each.
      *
      * @return array{total:int, yet_to_review:int, hold:int, resubmitted:int, incoming:int, approved:int, under_review:int, correction_required:int}
      */
     public function statusCounts(User $user): array
     {
-        $counts = $this->scopeFor($user)
+        $counts = $this->scopeFor($user, false, true)
             ->selectRaw('operations_status, COUNT(*) as aggregate')
             ->groupBy('operations_status')
             ->pluck('aggregate', 'operations_status')
             ->map(fn ($n) => (int) $n);
 
         $sum = fn (array $keys) => (int) $counts->only($keys)->sum();
+        // Reviewed again after a rework: counted as Resubmitted, not Yet to Review.
+        $rereview = $this->scopeFor($user, false, true)->where('operations_status', 'under_review')->where('operations_rework_count', '>', 0)->count();
 
         return [
-            'total' => (int) $counts->except(self::NOT_LISTED_STATUSES)->sum(),
-            'yet_to_review' => $sum(['under_review']),
+            // Every job of the user's verticals: the unfiltered web table lists the same jobs.
+            'total' => (int) $counts->sum(),
+            'yet_to_review' => $sum(['received', DesignTask::OPERATIONS_SUBMITTED, 'under_review']) - $rereview, // not opened yet, and opened
             'hold' => $sum(['hold']),
-            'resubmitted' => $sum(['resubmitted']),
+            'resubmitted' => $sum(['resubmitted']) + $rereview,
             'incoming' => $sum(['received', DesignTask::OPERATIONS_SUBMITTED, 'under_review', 'resubmitted']),
             'approved' => $sum(self::VERIFIED_STATUSES),
             'under_review' => $sum(['under_review']),
             'correction_required' => $sum(['correction_required']),
-        ];
+        ] + collect(self::GROUPS)->map(fn ($label, $group) => $this->query($user, ['group' => $group, 'with_projects' => true])->count())->all();
     }
 
     /**
@@ -297,10 +396,10 @@ class IncomingSubmissionService
      *
      * @return array{statuses: array<string,string>, verticals: array<string,string>, media_types: array<string,string>, print_types: array<string,string>, designers: array<int,array{id:int,name:string}>}
      */
-    public function filterOptions(User $user): array
+    public function filterOptions(User $user, bool $web = false): array
     {
         return [
-            'statuses' => self::filterStatuses(),
+            'statuses' => $web ? self::webFilterStatuses() : self::filterStatuses(),
             'verticals' => $this->verticalOptionsFor($user),
             'media_types' => collect(DesignTask::MEDIA_TYPES)->map(fn ($t) => $t['label'])->all(),
             'print_types' => DesignTask::PRINT_TYPES,
@@ -367,6 +466,9 @@ class IncomingSubmissionService
             'status' => $task->operationsStage(),
             'status_label' => $badge['label'],
             'status_tone' => $badge['tone'],
+            'rereview' => $task->isRereview(),
+            // In-house Projects job (BD -> Printing directly): listed on Submission Jobs read only, no Operations review.
+            'inhouse_project' => $task->isManagedInhouse(),
         ];
     }
 }

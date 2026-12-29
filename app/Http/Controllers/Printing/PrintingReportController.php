@@ -3,36 +3,18 @@
 namespace App\Http\Controllers\Printing;
 
 use App\Http\Controllers\Controller;
-use App\Services\Printing\MachineCatalog;
 use App\Services\Printing\PrintingReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 use App\Services\Printing\PerformanceWorkbook;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Printing Performance charts (Printing Manager: everyone; Printing Operator: only their own) and Printing History (Printing Operators). Read only. */
+/** Printing Performance Excel export (Printing Manager: everyone; Printing Operator: only their own). The Performance and History pages are gone: the Printing Team works from the calendar. */
 class PrintingReportController extends Controller
 {
     public function __construct(private readonly PrintingReportService $reports) {}
 
-    public function performance(Request $request): View
-    {
-        [$own, $period, $date, $from, $to, $note, $start, $end] = $this->period($request);
-        // Machine-wise and Operator-wise for both roles; an operator's figures are only their own jobs.
-        $tab = $this->text($request, 'tab') === 'printer' || ($own && $this->text($request, 'tab') !== 'machine') ? 'printer' : 'machine';
-
-        return view('printing.performance', [
-            'report' => $this->reports->performance($tab, $start, $end, $own),
-            'own' => $own !== null,
-            'periods' => PrintingReportService::PERIODS,
-            'tab' => $tab,
-            'filters' => ['period' => $period, 'date' => $date->format('Y-m-d'), 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
-            'title' => $start->isSameDay($end) ? $start->format('l, d M Y') : $start->format('d M Y').' – '.$end->format('d M Y'),
-            'note' => $note,
-        ]);
-    }
 
     /**
      * Excel workbook of the period's completed jobs: Printing Performance Dashboard (first and open),
@@ -73,33 +55,6 @@ class PrintingReportController extends Controller
         return [$own, $period, $date, $from, $to, $note, $start, $end];
     }
 
-    public function history(Request $request): View
-    {
-        $status = $this->text($request, 'status');
-        $filters = [
-            'search' => $this->text($request, 'search'),
-            'machine' => $this->machine($request),
-            'status' => array_key_exists($status, PrintingReportService::HISTORY_STATUSES) ? $status : 'completed',
-            'from' => $this->date($request, 'from')?->format('Y-m-d') ?? '',
-            'to' => $this->date($request, 'to')?->format('Y-m-d') ?? '',
-        ];
-        $jobs = $this->reports->history($request->user(), $filters);
-
-        return view('printing.history', [
-            'jobs' => $jobs,
-            'durations' => $jobs->getCollection()->mapWithKeys(fn ($a) => [$a->id => $this->reports->durations($a)]),
-            'filters' => $filters,
-            'machines' => MachineCatalog::names(),
-            'statuses' => PrintingReportService::HISTORY_STATUSES,
-        ]);
-    }
-
-    private function machine(Request $request): string
-    {
-        $value = $this->text($request, 'machine');
-
-        return array_key_exists($value, MachineCatalog::names()) ? $value : '';
-    }
 
     private function date(Request $request, string $key): ?CarbonImmutable
     {

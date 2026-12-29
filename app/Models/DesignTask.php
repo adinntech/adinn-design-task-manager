@@ -113,7 +113,8 @@ class DesignTask extends Model
      * with the two outsource statuses.
      */
     public const OPERATIONS_WORKFLOW = [
-        'received' => ['label' => 'New', 'tone' => 'blue'],
+        // Just handed over, not opened yet. Shown as Yet to Review: the Operational Team has no separate "New" status.
+        'received' => ['label' => 'Yet to Review', 'tone' => 'orange'],
         'under_review' => ['label' => 'Yet to Review', 'tone' => 'orange'],
         'correction_required' => ['label' => 'Rework', 'tone' => 'red'],
         'hold' => ['label' => 'Hold', 'tone' => 'grey'],
@@ -219,6 +220,87 @@ class DesignTask extends Model
         return self::mediaTypeLabelFor($this->mediaType());
     }
 
+    /**
+     * Every media type the job's Print Details name, in order, without repeats: the section of each row (else the
+     * part of its print type before " - ", so "Nonlit - Left Wall" gives "Nonlit"). A name that is one of the
+     * MEDIA_TYPES gets its label ("backlit" gives "Backlit Flex"); any other name is kept as written. Without Print
+     * Details: the single mediaType() label, if any. For the Operational Team's Overview and outsource details
+     * only; mediaType() (one key, used for machine matching) is unchanged.
+     *
+     * @return array<int, string>
+     */
+    public function jobMediaTypes(): array
+    {
+        $names = [];
+        foreach ((array) ($this->print_detail_rows ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $raw = trim((string) ($row['section'] ?? ''));
+            if ($raw === '') {
+                $raw = trim(explode(' - ', (string) ($row['print_type'] ?? ''))[0]);
+            }
+            if ($raw === '') {
+                continue;
+            }
+            $key = self::matchMediaTypeKey($raw);
+            $name = $key !== null ? self::MEDIA_TYPES[$key]['label'] : ucfirst($raw);
+            $names[strtolower($name)] ??= $name;
+        }
+        if ($names === [] && ($label = $this->mediaTypeLabel())) {
+            $names[] = $label;
+        }
+
+        return array_values($names);
+    }
+
+    /** jobMediaTypes() as one line, e.g. "Backlit Flex, Nonlit"; null when the job names none. */
+    public function jobMediaTypeText(): ?string
+    {
+        $names = $this->jobMediaTypes();
+
+        return $names === [] ? null : implode(', ', $names);
+    }
+
+    /**
+     * The Media Type stored with the outsource details: the MEDIA_TYPES key when the job names exactly one listed
+     * type (as before), otherwise the job's own wording (jobMediaTypeText()). Null when the job names none.
+     */
+    public function outsourceMediaValue(): ?string
+    {
+        $names = $this->jobMediaTypes();
+        if (count($names) === 1) {
+            foreach (self::MEDIA_TYPES as $key => $type) {
+                if ($type['label'] === $names[0]) {
+                    return $key;
+                }
+            }
+        }
+
+        return $this->jobMediaTypeText();
+    }
+
+    /** The MEDIA_TYPES key a text names first (the same matching as mediaType()), or null. */
+    private static function matchMediaTypeKey(string $text): ?string
+    {
+        $best = null;
+        $bestAt = PHP_INT_MAX;
+        $bestLength = 0;
+        foreach (self::MEDIA_TYPES as $key => $type) {
+            foreach ($type['patterns'] as $pattern) {
+                if (! preg_match('/(?<![a-z])'.$pattern.'(?![a-z])/i', $text, $m, PREG_OFFSET_CAPTURE)) {
+                    continue;
+                }
+                [$at, $length] = [$m[0][1], strlen($m[0][0])];
+                if ($at < $bestAt || ($at === $bestAt && $length > $bestLength)) {
+                    [$best, $bestAt, $bestLength] = [$key, $at, $length];
+                }
+            }
+        }
+
+        return $best;
+    }
+
     /** Print types the Designer picks at handover (stored in `print_type`), in display order. */
     public const PRINT_TYPES = [
         'solvent_backlit' => 'SOLVENT - BACKLIT',
@@ -278,9 +360,19 @@ class DesignTask extends Model
     }
 
     /** @return array{label: string, tone: string} */
+    /** Under review again after a rework: shown and counted as Resubmitted (Submission Jobs, Job Review). */
+    public function isRereview(): bool
+    {
+        return $this->operations_status === 'under_review' && (int) $this->operations_rework_count > 0;
+    }
+
     public function operationsStageBadge(): array
     {
         $stage = $this->operationsStage();
+        // A job resubmitted after a rework stays Resubmitted while it is reviewed again (stored as under_review).
+        if ($this->isRereview()) {
+            $stage = 'resubmitted';
+        }
 
         return self::OPERATIONS_WORKFLOW[$stage] ?? ['label' => ucwords(str_replace('_', ' ', (string) $stage)), 'tone' => 'grey'];
     }
@@ -456,6 +548,15 @@ class DesignTask extends Model
     public function isInOperationsStage(): bool
     {
         return $this->status === self::STATUS_OPERATIONS && $this->operations_status === 'received';
+    }
+
+    /**
+     * Stages after BD's review and rating (Prepare Printing File, Operation Rework Review, Operations, In-house
+     * Review and its rework): the task still has its Progress Updates and its Rating, so both pages keep those tabs.
+     */
+    public function isPastBdReview(): bool
+    {
+        return in_array($this->status, [self::STATUS_PREPARE_PRINTING_FILE, self::STATUS_OPERATIONS, self::STATUS_INHOUSE_PRINT_REVIEW, self::STATUS_INHOUSE_PRINT_REWORK, self::STATUS_OPERATION_REWORK_REVIEW], true);
     }
 
     /** Prepare Printing File, Operation Rework Review or Operations: the stages whose Designer detail page shows all five tabs. */

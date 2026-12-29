@@ -318,7 +318,7 @@ class ReviewTabTest extends TestCase
         $this->review->saveStageVoice($task, $this->ops, 'artwork_quality_check', UploadedFile::fake()->create('v.webm', 30, 'audio/webm'));
         $this->complete($task, 'artwork_quality_check', ['colours', 'fonts_typography'], 'Use Pantone 186 C.');
         // A stage still being assessed is not sent.
-        $this->review->setItemStatus($task, $this->ops, 'media_material_check', 'media_type', 'failed');
+        $this->review->setItemStatus($task, $this->ops, 'media_material_check', 'material_communicated', 'failed');
 
         $remarks = $this->review->sendCorrectionRequest($task->fresh(), $this->ops);
         $this->assertSame(['colours', 'fonts_typography'], $remarks->pluck('item_key')->all());
@@ -422,7 +422,10 @@ class ReviewTabTest extends TestCase
         $page = fn () => Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'tab' => 'review']);
 
         $component = $page()
-            ->assertSee('Stage 1 of 6')->assertSee('0 of 5 checked')->assertSee('Correction reasons')->assertSee('Written remark (required when an item is marked')->assertSee('Next')->assertDontSeeHtml('data-testid="opsr-prev"')
+            ->assertSee('Stage 1 of 6')->assertSee('0 of 5 checked')->assertSee('Next')->assertDontSeeHtml('data-testid="opsr-prev"')
+            // Only Pass / Fail per item; the stage-level reasons dropdown and stage remark are not shown.
+            ->assertSeeHtml('data-pass="project_number"')->assertSeeHtml('data-fail="project_number"')->assertDontSee('Correction reasons')->assertDontSeeHtml('data-testid="opsr-remark"')
+            ->assertSeeHtml('data-testid="opsr-review-split"')->assertSeeHtml('data-testid="opsr-review-side"')
             ->assertDontSee('Not Checked')->assertDontSee('Not checked')->assertDontSee('Mark failed')->assertDontSeeHtml('class="jr-state"')
             ->call('setItem', 'project_number', 'passed')
             ->call('setItem', 'text_spelling', 'failed')
@@ -434,33 +437,44 @@ class ReviewTabTest extends TestCase
         // A mark can only be a tick or a cross on the page.
         $component->call('setItem', 'project_number', 'not_checked')->assertHasErrors(['results'])->assertSet('results.project_number', 'passed');
 
-        // Next is refused while items are unmarked or the remark is missing.
+        // Next is refused while items are unmarked or a failed item has no remark of its own.
         $component->call('saveAndNext')->assertHasErrors(['results'])->assertSet('stage', 'content_verification');
         $component->call('setItem', 'old_details_removed', 'passed')->call('setItem', 'contact_details', 'passed')
-            ->call('saveAndNext')->assertHasErrors(['remark'])->assertSet('stage', 'content_verification');
+            ->call('saveAndNext')->assertHasErrors(['itemRemarks.text_spelling'])->assertHasNoErrors(['remark'])->assertSet('stage', 'content_verification');
+        // Spaces are not a remark; a passed item takes no remark.
+        $component->call('saveItemRemark', 'content_verification', 'text_spelling', '   ')->call('saveAndNext')->assertHasErrors(['itemRemarks.text_spelling']);
+        $component->call('saveItemRemark', 'content_verification', 'project_number', 'Not for a passed item.')->assertHasErrors(['itemRemarks.project_number']);
 
-        // The remark is saved while typing; a reload (or another login) shows everything again.
-        $component->set('remark', 'Spelling of the dealer name is wrong.');
+        // The item remark is saved while typing; a reload (or another login) shows everything again.
+        $component->call('saveItemRemark', 'content_verification', 'text_spelling', 'Spelling of the dealer name is wrong.')->assertHasNoErrors(['itemRemarks.text_spelling']);
         $page()->assertSet('results.text_spelling', 'failed')->assertSet('results.project_number', 'passed')
-            ->assertSet('reasons', ['spelling_error'])->assertSet('remark', 'Spelling of the dealer name is wrong.')
-            ->assertSeeHtml('data-reason');
+            ->assertSet('reasons', ['spelling_error'])->assertSet('itemRemarks', ['text_spelling' => 'Spelling of the dealer name is wrong.'])
+            ->assertSeeHtml('data-item-remark="text_spelling"')->assertSee('Spelling of the dealer name is wrong.');
 
         // A valid stage with a failure moves on to the next stage.
         $component->call('saveAndNext')->assertHasNoErrors()->assertSet('stage', 'size_dimension_check')->assertDispatched('review-saved', ok: false)
             ->assertSee('Stage 2 of 6')->assertSeeHtml('data-testid="opsr-prev"');
 
-        // Voice: uploaded from the recorder, stored at once, deleted on request.
-        $component->set('stageVoice', UploadedFile::fake()->create('rec.webm', 20, 'audio/webm'))->assertHasNoErrors()->assertDispatched('stage-voice-saved');
-        $row = OperationsReviewStage::where('review_cycle_id', $this->review->currentCycle($task)->id)->where('stage_key', 'size_dimension_check')->firstOrFail();
-        Storage::disk('local')->assertExists($row->voice_path);
-        $page()->call('openStage', 'size_dimension_check')->assertSeeHtml(str_replace('/', '\/', route('operations.submissions.stage-voice', [$task->task_id, $row->id])));
-        $component->call('deleteVoice');
-        $this->assertNull($row->fresh()->voice_path);
+        // Voice (optional, per failed item): uploaded from the recorder, stored on the item at once, deleted on request.
+        $component->call('setItem', 'width', 'failed')
+            ->set('itemVoices.width', UploadedFile::fake()->create('rec.webm', 20, 'audio/webm'))->assertHasNoErrors();
+        $item = OperationsReviewItem::whereHas('stage', fn ($q) => $q->where('review_cycle_id', $this->review->currentCycle($task)->id)->where('stage_key', 'size_dimension_check'))->where('item_key', 'width')->firstOrFail();
+        Storage::disk('local')->assertExists($item->voice_path);
+        $page()->call('openStage', 'size_dimension_check')->assertSeeHtml(str_replace('/', '\/', route('operations.submissions.voice', [$task->task_id, $item->id])));
+        $this->actingAs($this->ops)->get(route('operations.submissions.voice', [$task->task_id, $item->id]))->assertOk();
+        $component->set('itemVoices.height', UploadedFile::fake()->create('rec.webm', 20, 'audio/webm'))->assertHasErrors(['itemVoice.height']); // not failed
+        $component->call('deleteItemVoice', 'width');
+        $this->assertNull($item->fresh()->voice_path);
 
-        // Going back keeps the saved stage.
-        $component->call('openStage', 'content_verification')->assertSet('results.text_spelling', 'failed')->assertSet('remark', 'Spelling of the dealer name is wrong.')
+        // Going back keeps the saved stage and its item remark.
+        $component->call('openStage', 'content_verification')->assertSet('results.text_spelling', 'failed')->assertSet('itemRemarks.text_spelling', 'Spelling of the dealer name is wrong.')
             ->assertSee('Saved by');
-        $this->assertSame(OperationsReviewItem::FAILED, OperationsReviewItem::whereHas('stage', fn ($q) => $q->where('review_cycle_id', $this->review->currentCycle($task)->id))->where('item_key', 'text_spelling')->value('result'));
+        $saved = OperationsReviewItem::whereHas('stage', fn ($q) => $q->where('review_cycle_id', $this->review->currentCycle($task)->id))->where('item_key', 'text_spelling')->firstOrFail();
+        $this->assertSame(OperationsReviewItem::FAILED, $saved->result);
+        $this->assertSame('Spelling of the dealer name is wrong.', $saved->instruction, 'Completing the stage keeps the item remark.');
+
+        // The item remark is what the Designer receives for that item.
+        $this->assertSame('Spelling of the dealer name is wrong.', collect($this->review->correctionSummary($this->review->currentCycle($task))[0]['issues'])->firstWhere('item', ReviewChecklist::itemLabel('content_verification', 'text_spelling'))['instruction']);
     }
 
     public function test_read_only_users_see_the_saved_review_without_controls(): void

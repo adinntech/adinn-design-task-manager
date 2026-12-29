@@ -27,8 +27,8 @@ class PrintingAllocation extends Model
     /** Still to be printed. */
     public const OPEN = ['ready', 'printing', 'stopped'];
 
-    /** Passes the Printing Manager can choose with the machine. */
-    public const PASSES = [3, 4];
+    /** Passes the Printing Manager can choose with the machine: printing passes of this one job on the machine. */
+    public const PASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     /** "3 Pass", or null for an allocation made before passes were asked. */
     public function passesLabel(): ?string

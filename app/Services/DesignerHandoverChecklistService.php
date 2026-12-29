@@ -125,7 +125,8 @@ class DesignerHandoverChecklistService
                 );
             }
 
-            $saved = DesignerHandoverItem::query()->where('design_task_id', $locked->id)->where('stage_key', $stage)->pluck('result', 'item_key');
+            // Only the items the checklist has now count (answers to items since removed are kept, not counted).
+            $saved = DesignerHandoverItem::query()->where('design_task_id', $locked->id)->where('stage_key', $stage)->pluck('result', 'item_key')->only(array_keys($items));
 
             $status = match (true) {
                 $saved->contains(DesignerHandoverItem::NOT_VERIFIED) => DesignerHandoverStage::NOT_VERIFIED,

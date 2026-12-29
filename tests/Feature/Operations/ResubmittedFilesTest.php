@@ -88,10 +88,10 @@ class ResubmittedFilesTest extends TestCase
     private function submitted(): DesignTask
     {
         $task = DesignTask::create([
-            'task_id' => 'DT-RF-'.Str::random(8), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id, 'task_name' => 'Resubmit board',
+            'task_id' => 'DT-RF-'.Str::random(8), 'assigned_at' => now()->subDay(), 'assigned_by' => $this->bd->id, 'zoho_project_number' => 'ZP-TEST-001', 'task_name' => 'Resubmit board',
             'vertical' => 'signage', 'task_nature' => 'creative_adaptation_requirements', 'party_type' => 'client', 'party_name' => 'Acme',
             'contact_person' => 'Jo', 'mobile_number' => '9898989898', 'priority' => 'medium', 'due_at' => now()->addDays(3),
-            'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE, 'requirements' => ['location' => 'Chennai'],
+            'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE, 'requirements' => ['location' => 'Chennai', 'board_details' => [['name' => 'Main Board', 'width' => 8, 'height' => 5, 'unit' => 'feet', 'area' => 40]]],
         ]);
         $this->completeHandoverChecklist($task, $this->designer->id);
         $this->save($task, ['one.png', 'two.png', 'three.png']);
@@ -134,7 +134,7 @@ class ResubmittedFilesTest extends TestCase
         $printId = $task->print_id;
         $original = $task->printing_attachments;
         $this->assertCount(3, $original);
-        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('one.png')->assertDontSee('Designer Resubmitted Files');
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id])->assertSee('one.png')->assertDontSee('Designer Resubmitted Files')->assertSeeHtml('data-testid="rp-no-rework"');
 
         $task = $this->sendForRework($task);
         $this->assertSame(['rework', 'correction_required'], [$task->status, $task->operations_status]);
@@ -190,7 +190,9 @@ class ResubmittedFilesTest extends TestCase
         $this->assertSame(['one.png', 'three.png', 'two.png'], $this->names($sections['previous']['Original Submission']));
 
         $page = $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk();
-        $page->assertSeeInOrder(['Designer Resubmitted Files', 'fixed-a.png', 'fixed-b.png', 'Previous Submission Files', 'Original Submission', 'one.png', 'two.png', 'three.png', 'https://we.tl/t-fixture']); // the WeTransfer link of the handover is listed with the other links
+        // Progress tab -> Rework Progress: the round with its resubmitted files and link, then the Original Submission (no copy on the Overview).
+        $page->assertDontSee('Designer Resubmitted Files')
+            ->assertSeeInOrder(['Rework Progress', 'Rework 1', 'Submission 1', 'Printing File', 'V2', 'fixed-a.png', 'fixed-b.png', 'https://we.tl/t-fixture', 'Original Submission', 'one.png', 'two.png', 'three.png', 'https://we.tl/t-fixture']);
 
         // New files and links can be opened; earlier files and links are plain text with nothing to click.
         $this->assertSame(['Original Submission' => ['https://we.tl/t-fixture']], $sections['previous_links']);
@@ -235,6 +237,21 @@ class ResubmittedFilesTest extends TestCase
         $this->assertSame(['v3.png'], $this->names($sections['latest']));
         $this->assertSame(['Rework 1', 'Original Submission'], array_keys($sections['previous']));
 
+        // Rework Progress: two rounds, one failed item each, one resubmission each; resubmitting does not resolve.
+        $rp = app(\App\Services\Operations\ReworkProgressService::class)->build($task->fresh(), [], $sections);
+        $this->assertSame(['corrections' => 2, 'rounds' => 2, 'resubmitted' => 2, 'resolved' => 0], $rp['summary']);
+        $this->assertSame([2, 1], array_column($rp['rounds'], 'round'), 'Latest round first.');
+        $this->assertSame(['Resubmitted to Operations', 'Resubmitted to Operations'], array_column(array_column($rp['rounds'], 'status'), 'label'));
+        $this->assertSame([[3, 'v3.png'], [2, 'v2.png']], array_map(fn ($r) => [$r['version'], $this->names($r['files'])[0]], $rp['rounds']));
+        $this->assertSame(['addressed'], array_column($rp['rounds'][0]['corrections'], 'resolution'));
+        $this->assertSame([1, 0, 1], [$rp['rounds'][0]['total'], $rp['rounds'][0]['resolved'], $rp['rounds'][0]['pending']]);
+        $this->assertSame(['Stage 1 · Client Details & Content Verification', 'All text and spelling are correct', 'Fix it.'], [$rp['rounds'][0]['corrections'][0]['stage'], $rp['rounds'][0]['corrections'][0]['item'], $rp['rounds'][0]['corrections'][0]['remark']]);
+        Livewire::actingAs($this->ops)->test(SubmissionReview::class, ['taskId' => $task->id, 'tab' => 'progress'])
+            ->assertSeeHtml('data-testid="rp-total-rounds">2<')->assertSeeHtml('data-testid="rp-total-resubmitted">2<')->assertSeeHtml('data-testid="rp-total-resolved">0<')
+            ->assertSeeInOrder(['Rework 2', 'All text and spelling are correct', 'Fix it.', 'Submission 1', 'V3', 'v3.png', 'Rework 1', 'Submission 1', 'V2', 'v2.png'])
+            ->assertDontSee('Designer Resubmitted Files');
+        $this->assertSame(2, \App\Models\OperationsCorrectionRemark::where('design_task_id', $task->id)->count(), 'Viewing creates nothing.');
+
         // Third correction: files of an older round are history and are not changed by Remove.
         $this->sendForRework($task);
         $this->submitRework($task->fresh());
@@ -250,6 +267,11 @@ class ResubmittedFilesTest extends TestCase
         $this->assertSame(4, OperationsReviewCycle::where('design_task_id', $task->id)->orderByDesc('cycle_no')->value('approved_version'));
         $row = app(PrintQueueService::class)->inHouse($this->ops, ['search' => $task->task_id])[0];
         $this->assertSame(['v4.png'], $this->names(collect($row['files'])->all()));
+
+        // Approved: the existing workflow resolves every correction.
+        $rp = app(\App\Services\Operations\ReworkProgressService::class)->build($task->fresh(), [], app(SubmissionOverview::class)->resubmission($task->fresh()));
+        $this->assertSame(['corrections' => 3, 'rounds' => 3, 'resubmitted' => 3, 'resolved' => 3], $rp['summary']);
+        $this->assertSame(['Resolved', 'Resolved', 'Resolved'], array_column(array_column($rp['rounds'], 'status'), 'label'));
     }
 
     public function test_only_the_assigned_designer_with_their_own_valid_uploads_can_replace_files(): void

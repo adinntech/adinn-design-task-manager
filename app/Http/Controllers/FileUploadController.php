@@ -171,6 +171,8 @@ class FileUploadController extends Controller
                 'designer' => (int) $task->designer_id === (int) $user->id
                     || (int) ($requirements['_swap_original_designer_id'] ?? 0) === (int) $user->id
                     || (int) ($requirements['_swap_previous_designer_id'] ?? 0) === (int) $user->id,
+                // Job Chat (Operational Team, Head, Printing Manager, Printers): whoever may open the job.
+                'operations', 'operations_head', 'printing_manager', 'printer', 'designer_head' => app(\App\Services\Operations\JobGroupChatService::class)->canAccess($user, $task),
                 default => false,
             };
 

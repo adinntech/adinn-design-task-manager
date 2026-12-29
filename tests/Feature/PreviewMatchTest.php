@@ -102,7 +102,7 @@ class PreviewMatchTest extends TestCase
         }
 
         return DesignTask::create([
-            'task_id' => 'DT-PM-'.uniqid(), 'assigned_at' => now(), 'assigned_by' => $this->makeUser('bd')->id, 'task_name' => 'Match', 'vertical' => 'signage',
+            'task_id' => 'DT-PM-'.uniqid(), 'assigned_at' => now(), 'assigned_by' => $this->makeUser('bd')->id, 'zoho_project_number' => 'ZP-TEST-001', 'task_name' => 'Match', 'vertical' => 'signage',
             'task_nature' => 'mockup', 'party_type' => 'client', 'party_name' => 'Acme', 'contact_person' => 'Jo', 'mobile_number' => '9898989898', 'priority' => 'medium',
             'due_at' => now()->addDay(), 'designer_id' => $this->designer->id, 'total_creatives' => 1, 'status' => DesignTask::STATUS_PREPARE_PRINTING_FILE,
             'requirements' => [], 'printing_attachments' => $saved, 'print_detail_rows' => $rows ?: null, 'wetransfer_links' => ['https://we.tl/t-x'],

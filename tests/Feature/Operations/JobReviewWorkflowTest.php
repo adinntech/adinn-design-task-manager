@@ -141,8 +141,8 @@ class JobReviewWorkflowTest extends TestCase
     public function test_outsource_reasons_are_exactly_the_five_required_options(): void
     {
         $this->assertSame([
-            'The flex size is huge', 'Certain type of material is not available', 'The location is too far',
-            'The colour code was not match', 'The deadline was short',
+            'The flex size is too large', 'Required material is unavailable', 'The location is too far away',
+            'The colour code does not match', 'The deadline is too tight',
         ], array_values(OperationsOutsourceJob::REASONS));
     }
 
@@ -151,25 +151,27 @@ class JobReviewWorkflowTest extends TestCase
         $task = $this->job();
 
         $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', [], []));
-        foreach (['outsource_reason', 'media_type', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address', 'printing_file'] as $key) {
+        // Zoho PO: the URL or the document is needed, so with neither both are reported.
+        foreach (['outsource_reason', 'zoho_url', 'zoho_po_document', 'vendor_name', 'vendor_contact', 'vendor_address', 'printing_file'] as $key) {
             $this->assertArrayHasKey($key, $errors, $key);
         }
-        // Sq/Ft comes from the Overview; the Zoho PO document and vendor attachments are optional.
-        foreach (['square_feet', 'zoho_po_document', 'vendor_attachments'] as $key) {
+        // Sq/Ft and Media Type come from the Overview; vendor attachments are optional.
+        foreach (['square_feet', 'media_type', 'vendor_attachments'] as $key) {
             $this->assertArrayNotHasKey($key, $errors, $key);
         }
 
         $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00',
             $this->outsourceDetails(['outsource_reason' => 'bogus', 'media_type' => 'no_such_media', 'square_feet' => '0', 'zoho_url' => 'javascript:alert(1)', 'vendor_contact' => 'call me']), $this->outsourceFiles()));
-        foreach (['outsource_reason', 'media_type', 'zoho_url', 'vendor_contact'] as $key) {
+        foreach (['outsource_reason', 'zoho_url', 'vendor_contact'] as $key) {
             $this->assertArrayHasKey($key, $errors, $key);
         }
+        $this->assertArrayNotHasKey('media_type', $errors); // a posted Media Type is replaced by the Overview's
 
         $bad = $this->outsourceFiles();
         $bad['printing_file'] = UploadedFile::fake()->create('run.exe', 5);
         $this->assertArrayHasKey('printing_file', $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00', $this->outsourceDetails(), $bad)));
         // Outsource also needs the Flex Ready Deadline, in the future.
-        $this->assertSame(['Select the Flex Ready Deadline date and time.'], $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null, $this->outsourceDetails(), $this->outsourceFiles()))['flexDeadline'] ?? null);
+        $this->assertSame(['Select the Printing File Deadline date and time.'], $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', null, $this->outsourceDetails(), $this->outsourceFiles()))['flexDeadline'] ?? null);
         $this->assertArrayHasKey('flexDeadline', $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2020-01-10T17:00', $this->outsourceDetails(), $this->outsourceFiles())));
 
         $task->refresh();
@@ -353,11 +355,10 @@ class JobReviewWorkflowTest extends TestCase
         $this->assertSame($task->task_id, $task->fresh()->task_id);
         $this->assertSame("PF-JW{$this->tag}", substr((string) $task->fresh()->print_id, 0, strlen("PF-JW{$this->tag}")), 'The Print ID stays.');
 
-        // Rework Details tab: both rounds, oldest first, read-only, with flagged item, reason and remark.
+        // Rework Progress (Progress tab; the old ?tab=rework link opens History): both rounds, latest first, with flagged item, reason and remark.
         $this->actingAs($this->ops)->get(route('operations.submissions.show', [$task->task_id, 'tab' => 'rework']))->assertOk()
-            ->assertSeeHtml('data-testid="opsr-tab-rework"')->assertSeeHtml('data-testid="opsr-rework-details"')
-            ->assertSeeInOrder(['Rework 1', 'All text and spelling are correct', 'Spelling or text error', 'Rework 2', 'All text and spelling are correct', 'Spelling or text error'])
-            ->assertSee('Read-only')->assertSee('Submitted files')->assertSee('board-v2.pdf')
+            ->assertSeeHtml('data-testid="opsr-tab-progress"')->assertDontSeeHtml('data-testid="opsr-tab-rework"')->assertSeeHtml('data-testid="opsr-rework-details"')
+            ->assertSeeInOrder(['Rework Progress', 'Total Corrections', 'Rework 2', 'All text and spelling are correct', 'Spelling or text error', 'Rework 1', 'All text and spelling are correct', 'Spelling or text error', 'board-v2.pdf'])
             ->assertDontSeeHtml('wire:click="deleteRemark');
     }
 
@@ -375,7 +376,7 @@ class JobReviewWorkflowTest extends TestCase
         $this->actingAs($this->ops)->getJson('/api/v1/operations/submissions?search='.$task->task_id)->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($this->ops)->get(route('operations.queue', ['tab' => 'in_house', 'search' => $task->task_id]))->assertOk()->assertSee($task->task_id);
         // The job page itself stays reachable (from Approved Jobs and Collection Monitoring).
-        $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk()->assertSee('Job approved');
+        $this->actingAs($this->ops)->get(route('operations.submissions.show', $task->task_id))->assertOk()->assertDontSeeHtml('data-testid="opsr-approved"')->assertDontSee('Return to Submission Job'); // no "Job approved" box
     }
 
     public function test_a_job_marked_for_correction_moves_from_submission_job_to_rework_and_back_when_resubmitted(): void
@@ -429,6 +430,40 @@ class JobReviewWorkflowTest extends TestCase
             ->assertSeeHtml('data-testid="opsr-rework-details"')->assertSee('Spelling or text error');
     }
 
+    public function test_a_deadline_after_the_campaign_date_warns_takes_optional_remarks_and_still_approves(): void
+    {
+        $campaign = now()->addDays(3)->setTime(18, 0);
+        $late = $this->startInHouse($this->job('signage', ['requested_delivery_at' => $campaign]));
+        $this->completeAll($late);
+        // The approval popup has the warning and the optional remarks (shown live by the page when the date is after the Campaign Date).
+        $html = $this->actingAs($this->ops)->get(route('operations.submissions.show', $late->task_id))->assertOk()->getContent();
+        $this->assertStringContainsString('Warning: The selected printing deadline extends beyond the campaign date. Please review the deadline before proceeding.', $html);
+        $this->assertStringContainsString('data-testid="opsr-campaign-remark"', $html);
+        $this->assertStringContainsString("camp: '".$campaign->format('Y-m-d\TH:i')."'", $html);
+
+        // Not blocked: approved, the Campaign Date unchanged, the remarks recorded.
+        $this->review->completeVerification($late->fresh(), $this->ops, now()->addDays(5)->format('Y-m-d').'T15:00', [], [], null, '  Client  moved the  event ');
+        $late->refresh();
+        $this->assertSame('approved', $late->operations_status);
+        $this->assertTrue($late->requested_delivery_at->equalTo($campaign));
+        $log = \App\Models\OperationsActivityLog::query()->where('design_task_id', $late->id)->where('event', 'deadline_after_campaign')->sole();
+        $this->assertStringContainsString('Remarks: Client moved the event', $log->description);
+        $this->assertStringContainsString('after the Campaign Date', (string) \App\Models\OperationsDeadlineHistory::query()->where('design_task_id', $late->id)->latest('id')->value('reason'));
+
+        // On or before the Campaign Date: no warning recorded; remarks longer than 1000 characters are refused.
+        $ok = $this->startInHouse($this->job('signage', ['requested_delivery_at' => now()->addDays(10)]));
+        $this->completeAll($ok);
+        try {
+            $this->review->completeVerification($ok->fresh(), $this->ops, now()->addDays(5)->format('Y-m-d').'T15:00', [], [], null, str_repeat('a', 1001));
+            $this->fail('Long remarks were accepted.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('campaignRemark', $e->errors());
+        }
+        $this->review->completeVerification($ok->fresh(), $this->ops, now()->addDays(5)->format('Y-m-d').'T15:00');
+        $this->assertSame('approved', $ok->fresh()->operations_status);
+        $this->assertSame(0, \App\Models\OperationsActivityLog::query()->where('design_task_id', $ok->id)->where('event', 'deadline_after_campaign')->count());
+    }
+
     public function test_review_clicks_are_saved_without_rendering_the_page_again(): void
     {
         $task = $this->startInHouse($this->job());
@@ -449,7 +484,7 @@ class JobReviewWorkflowTest extends TestCase
         $this->assertArrayHasKey('html', $page->effects, 'An error is rendered.');
         // History is built only when its tab is open.
         $this->assertStringContainsString('data-testid="opsr-history-loading"', $page->html());
-        $page->set('tab', 'history')->assertSee('Activity history')->assertSee('Review started')->assertDontSee('Checklist item marked')->assertDontSeeHtml('data-testid="opsr-history-loading"');
+        $page->set('tab', 'history')->assertSee('Pipeline History')->assertSee('Edit History')->assertSee('Review started')->assertSee('Checklist item passed')->assertDontSeeHtml('data-testid="opsr-history-loading"');
     }
 
     public function test_approved_jobs_are_listed_by_deadline_and_monitoring_shows_only_collections(): void
@@ -503,8 +538,8 @@ class JobReviewWorkflowTest extends TestCase
         $this->assertTrue($entries->contains(fn ($e) => $e['title'] === 'Production method selected'));
 
         $this->actingAs($this->ops)->get(route('operations.submissions.show', [$task->task_id, 'tab' => 'history']))->assertOk()
-            ->assertSee('Activity history')->assertSeeHtml('class="rv-timeline"')->assertSee('Operational approval completed')->assertSee('Stage completed')
-            ->assertDontSee('Checklist item marked')->assertSee('Job approved')->assertSee('Return to Submission Job')
+            ->assertSee('Pipeline History')->assertSeeHtml('data-testid="opsr-history-event"')->assertSee('Operational approval completed')->assertSee('Stage completed')
+            ->assertSee('Operational Review Completed')->assertSee('Approved by: ')->assertSee('Operational Team')->assertDontSeeHtml('data-testid="opsr-approved"')->assertDontSee('Return to Submission Job')
             ->assertDontSeeHtml('data-testid="opsr-tab-rework"');
     }
 
@@ -588,7 +623,7 @@ class JobReviewWorkflowTest extends TestCase
         \DB::table('operations_review_stages')->whereIn('review_cycle_id', \DB::table('operations_review_cycles')->where('design_task_id', $approved->id)->pluck('id'))
             ->where('stage_key', 'size_dimension_check')->update(['stage_key' => 'size_sqft']);
         $current = $this->startInHouse($this->job());
-        $this->completeAll($current, ['media_material_check' => ['finishing']]);
+        $this->completeAll($current, ['media_material_check' => ['material_communicated']]);
 
         $this->travel(5)->seconds();
         (require base_path('database/migrations/2026_12_23_000000_remove_seven_stage_operations_reviews.php'))->up();

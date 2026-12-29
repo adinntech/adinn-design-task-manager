@@ -37,6 +37,10 @@ class IncomingSubmissions extends Component
     #[Url(except: '')]
     public string $search = '';
 
+    /** Card group (IncomingSubmissionService::GROUPS): In-house / Outsource Printing, Yet to Collect, Partially / Fully Collected. */
+    #[Url(except: '')]
+    public string $group = '';
+
     /** Rows per page (Submission Job footer). */
     public const PER_PAGE_OPTIONS = [10, 25, 50];
 
@@ -48,7 +52,7 @@ class IncomingSubmissions extends Component
 
     private const PROPERTY_TO_FILTER = [
         'status' => 'status', 'zoho' => 'zoho', 'vertical' => 'vertical', 'mediaType' => 'media_type',
-        'designer' => 'designer', 'search' => 'search',
+        'designer' => 'designer', 'search' => 'search', 'group' => 'group',
     ];
 
     public function mount(): void
@@ -58,9 +62,29 @@ class IncomingSubmissions extends Component
 
     public function updated(string $property): void
     {
+        // A status and a card group never combine: picking a status leaves the group's list.
+        if ($property === 'status' && $this->status !== '') {
+            $this->group = '';
+        }
         if (array_key_exists($property, self::PROPERTY_TO_FILTER) || $property === 'perPage') {
             $this->resetPage();
         }
+    }
+
+    /** A status card: the jobs of that status (and no card group). */
+    public function showStatus(string $status): void
+    {
+        $this->status = $status;
+        $this->group = '';
+        $this->resetPage();
+    }
+
+    /** A printing / collection card: lists its jobs. */
+    public function showGroup(string $group): void
+    {
+        $this->group = array_key_exists($group, IncomingSubmissionService::GROUPS) ? $group : '';
+        $this->status = '';
+        $this->resetPage();
     }
 
     /** The header search box (outside this component) sends its text here. */
@@ -85,18 +109,19 @@ class IncomingSubmissions extends Component
         $filters = $this->validFilters($service);
         $this->perPage = in_array($this->perPage, self::PER_PAGE_OPTIONS, true) ? $this->perPage : self::PER_PAGE_OPTIONS[0];
 
-        $paginator = $service->paginate($user, $filters, $this->perPage, $this->getPage());
+        $paginator = $service->paginateWeb($user, $filters, $this->perPage, $this->getPage());
 
         // A page past the end (e.g. after another filter shrank the list) goes back to the last real page.
         if ($paginator->isEmpty() && $paginator->currentPage() > 1 && $paginator->total() > 0) {
             $this->setPage($paginator->lastPage());
-            $paginator = $service->paginate($user, $filters, $this->perPage, $paginator->lastPage());
+            $paginator = $service->paginateWeb($user, $filters, $this->perPage, $paginator->lastPage());
         }
 
         return view('livewire.operations.incoming-submissions', [
             'rows' => collect($paginator->items())->map(fn ($task) => $service->summary($task)),
             'paginator' => $paginator,
-            'options' => $service->filterOptions($user),
+            'options' => $service->filterOptions($user, true),
+            'groups' => IncomingSubmissionService::GROUPS,
             'hasFilters' => collect(self::PROPERTY_TO_FILTER)->keys()->contains(fn ($p) => $this->{$p} !== ''),
             'incomingCount' => $service->incomingCount($user),
             'cards' => $service->statusCounts($user),
@@ -115,7 +140,7 @@ class IncomingSubmissions extends Component
         try {
             $this->filterError = '';
 
-            return $service->validateFilters(Auth::user(), $input);
+            return $service->validateFilters(Auth::user(), $input, true);
         } catch (ValidationException $e) {
             $this->filterError = collect($e->errors())->flatten()->first() ?? 'One of the filters is not valid.';
             $map = array_flip(self::PROPERTY_TO_FILTER);
@@ -125,7 +150,7 @@ class IncomingSubmissions extends Component
                 }
             }
 
-            return $service->validateFilters(Auth::user(), array_intersect_key($input, array_flip(array_diff(array_keys($input), array_keys($e->errors())))));
+            return $service->validateFilters(Auth::user(), array_intersect_key($input, array_flip(array_diff(array_keys($input), array_keys($e->errors())))), true);
         }
     }
 }

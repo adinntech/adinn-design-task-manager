@@ -9,6 +9,7 @@ use App\Models\PrintingCollection;
 use App\Models\PrintingEvent;
 use App\Models\User;
 use App\Services\Operations\IncomingSubmissionService;
+use App\Support\Printing\PrintingVoice;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  * Collection entries: one table for the Printing Operators (they make entries and see their own), the
  * Printing Manager (sees every confirmed entry) and the Operational Team (sees the confirmed entries of
  * its verticals). Nobody but the operator who made an entry can touch it, and only before it is confirmed:
- * Submit saves it, Edit is allowed once, Confirm locks it and records the server time.
+ * Submit saves it, Edit is allowed until it is confirmed, Confirm locks it and records the server time.
  *
  * Checklist: a job whose Designer extracted Print Details rows (design_tasks.print_detail_rows) is
  * collected item by item. The operator ticks the rows that were collected; every row collected means
@@ -107,10 +108,12 @@ class CollectionService
     {
         $entries = PrintingCollection::query()->confirmed()->where('design_task_id', $task->id)->orderBy('collected_at')->orderBy('id')->get();
         $by = [];
+        $remarks = [];
         foreach ($entries as $entry) {
             foreach ((array) $entry->collected_items as $item) {
                 if (isset($item['row'])) {
                     $by[(int) $item['row']] ??= $entry;
+                    $remarks[(int) $item['row']] ??= $item['remark'] ?? null;
                 }
             }
         }
@@ -129,6 +132,8 @@ class CollectionService
                 'collected' => $done !== null,
                 'collected_at' => $done?->collected_at?->format('d M Y, h:i A'),
                 'collected_by' => $done?->employee_name,
+                'collected_by_id' => $done?->employee_id,
+                'remark' => $remarks[$i] ?? null,
             ];
         }
         $stage = $entries->contains('status', 'full') ? 'full' : ($entries->isNotEmpty() ? 'partial' : 'printed');
@@ -183,37 +188,49 @@ class CollectionService
         return PrintingCollection::query()->with('task:id,task_id,task_name,vertical,print_detail_rows')->where('recorded_by', $user->id)->whereNull('confirmed_at')->latest('id')->first();
     }
 
-    /** Submit: the entry is saved for this operator, to be confirmed (or edited once) next. */
+    /** Submit: the entry is saved for this operator, to be confirmed (or edited) next. */
     public function submit(User $user, array $input): PrintingCollection
     {
         $this->authorize($user);
         if ($this->draftOf($user)) {
             $this->fail('task_id', 'Confirm or discard the entry you already submitted before adding another one.');
         }
-        [$task, $fields] = $this->checked($user, $input);
-
-        return PrintingCollection::query()->create($fields + [
-            'design_task_id' => $task->id, 'vertical' => $task->vertical,
-            'recorded_by' => $user->id, 'recorded_by_name' => $user->name, 'edit_count' => 0,
-        ]);
+        [$task, $fields, $voice] = $this->checked($user, $input);
+        $stored = $voice ? PrintingVoice::store($voice, 'handover/'.$task->task_id) : null;
+        try {
+            return PrintingCollection::query()->create($fields + ($stored ?? []) + [
+                'design_task_id' => $task->id, 'vertical' => $task->vertical,
+                'recorded_by' => $user->id, 'recorded_by_name' => $user->name, 'edit_count' => 0,
+            ]);
+        } catch (\Throwable $e) {
+            PrintingVoice::forget($stored);
+            throw $e;
+        }
     }
 
-    /** Edit: allowed once, before the entry is confirmed. */
+    /** Edit: allowed any number of times until the entry is confirmed (edit_count counts the edits). */
     public function edit(User $user, PrintingCollection $entry, array $input): PrintingCollection
     {
         $this->authorize($user);
 
-        return DB::transaction(function () use ($user, $entry, $input) {
-            // Whose entry, and whether it is still open, is checked before anything that was typed.
-            $locked = $this->ownDraft($user, $entry);
-            if ($locked->edit_count > 0) {
-                $this->fail('entry', 'This entry was already edited once. Confirm it, or discard it and add a new entry.');
-            }
-            [$task, $fields] = $this->checked($user, $input);
-            $locked->update($fields + ['design_task_id' => $task->id, 'vertical' => $task->vertical, 'edit_count' => 1]);
+        $stored = null;
+        try {
+            return DB::transaction(function () use ($user, $entry, $input, &$stored) {
+                // Whose entry, and whether it is still open, is checked before anything that was typed.
+                $locked = $this->ownDraft($user, $entry);
+                [$task, $fields, $voice] = $this->checked($user, $input);
+                // Voice note: a new recording replaces the earlier one, "remove" clears it, otherwise it is kept.
+                // The earlier file itself is left on the disk (files are never deleted).
+                $stored = $voice ? PrintingVoice::store($voice, 'handover/'.$task->task_id) : null;
+                $voiceFields = $stored ?? (! empty($input['voice_remove']) ? ['voice_path' => null, 'voice_mime' => null, 'voice_size' => null] : []);
+                $locked->update($fields + $voiceFields + ['design_task_id' => $task->id, 'vertical' => $task->vertical, 'edit_count' => (int) $locked->edit_count + 1]);
 
-            return $locked;
-        });
+                return $locked;
+            });
+        } catch (\Throwable $e) {
+            PrintingVoice::forget($stored);
+            throw $e;
+        }
     }
 
     /** Confirm: the entry is locked for good. The job is checked again and the time is the server's. */
@@ -284,7 +301,7 @@ class CollectionService
     {
         return match ($user->role) {
             'operations' => $user->operationVerticalOptions(),
-            'printing_manager', 'operations_head' => User::OPERATION_VERTICALS,
+            'printing_manager', 'operations_head', 'designer_head' => User::OPERATION_VERTICALS,
             default => [],
         };
     }
@@ -349,15 +366,17 @@ class CollectionService
         return match ($user->role) {
             'printer' => $query->where('recorded_by', $user->id),
             'operations' => $query->whereIn('vertical', $user->assignedOperationVerticals() ?: ['']),
-            'printing_manager', 'operations_head' => $query,
+            'printing_manager', 'operations_head', 'designer_head' => $query,
             default => $query->whereRaw('1 = 0'),
         };
     }
 
-    /** @return array{0: DesignTask, 1: array{employee_name: string, employee_id: string, status: string, collected_items: ?array}} */
+    /** @return array{0: DesignTask, 1: array{employee_name: string, employee_id: string, status: string, collected_items: ?array, remarks: ?string}, 2: ?\Illuminate\Http\UploadedFile} */
     private function checked(User $user, array $input): array
     {
         $input = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $input);
+        $voice = PrintingVoice::validated($input['voice'] ?? null);
+        unset($input['voice'], $input['voice_remove']);
         $task = is_string($input['task_id'] ?? null) && $input['task_id'] !== '' ? $this->submissions->scopeFor($user)
             ->where(fn ($q) => $q->where('task_id', $input['task_id'])->orWhere('print_id', $input['task_id']))->first() : null;
         $collector = $task ? $this->collectorFor($task) : null;
@@ -371,6 +390,7 @@ class CollectionService
             'status' => [$rows === [] ? 'required' : 'nullable', Rule::in(array_keys(PrintingCollection::STATUSES))],
             'items' => [$rows === [] ? 'nullable' : 'required', 'array', 'max:'.max(1, count($rows))],
             'items.*' => ['integer', 'distinct', 'min:0', 'max:'.max(0, count($rows) - 1)],
+            'remark' => ['nullable', 'string', 'max:1000'],
         ], [
             'task_id.required' => 'Enter the Task ID.',
             'employee_name.required' => 'Enter the Employee Name.',
@@ -380,15 +400,28 @@ class CollectionService
             'status.in' => 'Select Partially Collected or Fully Collected.',
             'items.required' => 'Tick the items that were collected.',
             'items.*' => 'Tick only items from the list.',
+            'remark.max' => 'The remark may have up to 1000 characters.',
         ])->validate();
 
         $task = $this->printedJob($user, $data['task_id']);
-        $fields = $collector ?? [
+        // Typed employee: the Employee ID and Name must be the same employee of the Admin user records (EmployeeDirectory).
+        if (! $collector) {
+            $employee = app(EmployeeDirectory::class)->byId((string) $data['employee_id']);
+            if (! $employee) {
+                throw ValidationException::withMessages(['employee_id' => 'No employee has the Employee ID "'.$data['employee_id'].'". Pick the employee from the suggestions.']);
+            }
+            if (! EmployeeDirectory::sameName((string) $data['employee_name'], (string) $employee->name)) {
+                throw ValidationException::withMessages(['employee_name' => 'Employee ID '.$employee->employee_code.' belongs to '.$employee->name.'. Correct the Employee ID or the Employee Name.']);
+            }
+            $data['employee_id'] = (string) $employee->employee_code;
+            $data['employee_name'] = (string) $employee->name;
+        }
+        $fields = ($collector ?? [
             'employee_name' => preg_replace('/\s+/u', ' ', $data['employee_name']),
             'employee_id' => $data['employee_id'],
-        ];
+        ]) + ['remarks' => filled($data['remark'] ?? null) ? preg_replace('/[ \t]+/', ' ', $data['remark']) : null];
         if ($rows === []) {
-            return [$task, $fields + ['status' => $data['status'], 'collected_items' => null]];
+            return [$task, $fields + ['status' => $data['status'], 'collected_items' => null], $voice];
         }
 
         $list = collect($this->checklist($task)['items'])->keyBy('row');
@@ -401,7 +434,7 @@ class CollectionService
         return [$task, $fields + [
             'status' => $picked->count() >= $remaining ? 'full' : 'partial',
             'collected_items' => $picked->map(fn ($i) => ['row' => $i, 'file_name' => $list[$i]['file_name'], 'print_type' => $list[$i]['print_type'], 'sq_ft' => $list[$i]['sq_ft']])->all(),
-        ]];
+        ], $voice];
     }
 
     /** The entry, locked, if it is this operator's and not confirmed yet. */

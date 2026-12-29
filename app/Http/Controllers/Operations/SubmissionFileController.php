@@ -8,8 +8,10 @@ use App\Models\OperationsOutsourceJob;
 use App\Models\OperationsReviewItem;
 use App\Models\OperationsReviewStage;
 use App\Services\Operations\IncomingSubmissionService;
+use App\Services\Operations\OperationsReworkService;
 use App\Services\Operations\OutsourceDetailsService;
 use App\Services\Operations\SubmissionReviewService;
+use App\Services\Printing\AllocationFlow;
 use App\Services\TaskAttachmentCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -45,7 +47,63 @@ class SubmissionFileController extends Controller
         $task = $this->task($request, $printJobId);
         $file = array_values($task->printing_attachments ?? [])[$index] ?? null;
 
+        if ($mode === 'view') {
+            return $this->latestInline($task, $file);
+        }
+        if ($mode === 'version') {
+            return $this->versionInline($task, $file);
+        }
+
         return $this->serve($file, $mode);
+    }
+
+    /**
+     * Rework Progress: any version Operations received (V1 included), PDF or image, inline in a new tab. Earlier
+     * versions are previewed only; the review page offers no download for them.
+     */
+    private function versionInline(DesignTask $task, ?array $file): Response
+    {
+        abort_unless(is_array($file) && ! empty($file['path']), 404);
+        abort_unless(OperationsReworkService::fileVersion($file) <= OperationsReworkService::submittedVersion($task), 404);
+
+        $name = str_replace(["\r", "\n", '"', '/', '\\'], '', (string) ($file['name'] ?? basename($file['path'])));
+        $type = AllocationFlow::PREVIEW_TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? null;
+        abort_if($type === null, 415, 'This file type cannot be previewed.');
+
+        $disk = Storage::disk($file['disk'] ?? 'spaces');
+        abort_unless($disk->exists($file['path']), 404);
+
+        return $disk->response($file['path'], $name, [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
+        ], 'inline');
+    }
+
+    /**
+     * Review tab: the latest printing file version shown in the page (PDF or image, inline). Earlier
+     * versions are never shown here; other file types are downloaded instead.
+     */
+    private function latestInline(DesignTask $task, ?array $file): Response
+    {
+        abort_unless(is_array($file) && ! empty($file['path']), 404);
+        $versions = collect(array_values($task->printing_attachments ?? []))->filter(fn ($f) => is_array($f))
+            ->map(fn (array $f) => OperationsReworkService::fileVersion($f))
+            ->filter(fn (int $v) => $v <= OperationsReworkService::submittedVersion($task));
+        abort_unless(OperationsReworkService::fileVersion($file) === (int) $versions->max(), 404);
+
+        $name = str_replace(["\r", "\n", '"', '/', '\\'], '', (string) ($file['name'] ?? basename($file['path'])));
+        $type = AllocationFlow::PREVIEW_TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? null;
+        abort_if($type === null, 415, 'This file type cannot be previewed. Download it instead.');
+
+        $disk = Storage::disk($file['disk'] ?? 'spaces');
+        abort_unless($disk->exists($file['path']), 404);
+
+        return $disk->response($file['path'], $name, [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
+        ], 'inline');
     }
 
     public function reference(Request $request, string $printJobId, int $index, string $mode, TaskAttachmentCatalog $catalog): Response

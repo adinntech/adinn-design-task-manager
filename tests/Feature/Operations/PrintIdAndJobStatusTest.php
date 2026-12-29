@@ -163,7 +163,7 @@ class PrintIdAndJobStatusTest extends TestCase
     public function test_status_flow_new_yet_to_review_rework_resubmitted_verified(): void
     {
         $task = $this->received();
-        $this->assertSame('New', $task->operationsStageBadge()['label']);
+        $this->assertSame('Yet to Review', $task->operationsStageBadge()['label']); // not opened yet: shown as Yet to Review (no "New")
 
         // The Operations Head (read-only) opening it changes nothing; a reviewer opening it makes it Yet to Review.
         $this->open($task, $this->user('operations_head'));
@@ -303,7 +303,7 @@ class PrintIdAndJobStatusTest extends TestCase
         // the existing design_tasks.assigned_at column has ON UPDATE CURRENT_TIMESTAMP in the database, so MariaDB
         // rewrites it on every update of a task. Reported separately; not part of the Operations module.)
         $this->assertSame('received', $task->operations_status);
-        $this->assertSame('New', $task->operationsStageBadge()['label']);
+        $this->assertSame('Yet to Review', $task->operationsStageBadge()['label']); // not opened yet: shown as Yet to Review (no "New")
         $after = collect($task->getAttributes())->except(['operations_status', 'updated_at', 'assigned_at'])->all();
         $this->assertSame([], array_keys(array_diff_assoc(array_map('strval', $before), array_map('strval', $after))) + array_keys(array_diff_key($after, $before)), 'Only the Operations status changed.');
         $this->actingAs($this->ops)->getJson('/api/v1/operations/submissions?search='.$task->print_id)->assertOk()->assertJsonCount(1, 'data');

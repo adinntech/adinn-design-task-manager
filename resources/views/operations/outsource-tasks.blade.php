@@ -16,15 +16,15 @@
     <section class="ops-card jr-card" data-testid="outsource-tasks">
         <div class="jr-table-wrap">
             <table class="jr-table">
-                <thead><tr><th>Job ID</th><th>Client Name</th><th>Project Number</th><th>Media Type</th><th>Sq. Ft.</th><th>Vendor</th><th>Deadline</th><th>Approval Date</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>Task ID</th><th>Client Name</th><th>Zoho Project Number</th><th>Media Type</th><th>Square Feet</th><th>Vendor</th><th>Outsource Deadline</th><th>Approval Date</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                     @forelse($rows as $row)
                         <tr>
-                            <td class="ops-strong" data-label="Job ID">{{ $row['task_id'] }}<small class="jr-printid">{{ $row['print_id'] }}</small></td>
+                            <td class="ops-strong" data-label="Task ID">{{ $row['task_id'] }}<small class="jr-printid">{{ $row['print_id'] }}</small></td>
                             <td data-label="Client">{{ $row['client'] ?: $dash }}</td>
-                            <td data-label="Project No.">{{ $row['project_number'] ?: $dash }}</td>
+                            <td data-label="Zoho Project Number">{{ $row['project_number'] ?: $dash }}</td>
                             <td data-label="Media Type">{{ $row['media_type_label'] ?? $dash }}</td>
-                            <td data-label="Sq. Ft.">{{ $row['sq_ft'] ?? $dash }}</td>
+                            <td data-label="Square Feet">{{ $row['sq_ft'] ?? $dash }}</td>
                             <td data-label="Vendor">{{ $row['vendor'] ?? $dash }}</td>
                             <td data-label="Deadline">@if($row['outsource_deadline'] ?? null)<span @if($row['deadline_over']) style="color:#b91c1c;font-weight:600" @endif>{{ $row['outsource_deadline'] }}</span>@else{{ $dash }}@endif</td>
                             <td data-label="Approved">{{ $row['approved_at'] ?? $dash }}</td>

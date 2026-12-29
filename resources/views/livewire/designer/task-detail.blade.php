@@ -443,10 +443,10 @@
         <button class="detail-tab" :class="{ active: tab === 'history' }" @click="tab = 'history'">History</button>
         @if($clarificationComments->isNotEmpty())<button class="detail-tab" @click="tab = 'overview'; $nextTick(() => { $refs.clarificationSection.open = true; $refs.clarificationSection.scrollIntoView({behavior:'smooth'}); })">Clarification</button>@endif
         {{-- Prepare Printing File and Operations tickets get all five tabs; every other stage keeps its own tabs. --}}
-        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+        @if($task->isInPrintingWorkflowStage() || $task->isPastBdReview() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
             <button class="detail-tab" :class="{ active: tab === 'eod' }" @click="tab = 'eod'">Progress Updates</button>
         @endif
-        @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
+        @if($task->isInPrintingWorkflowStage() || $task->isPastBdReview() || $task->status === 'completed')
             <button class="detail-tab" :class="{ active: tab === 'ratings' }" @click="tab = 'ratings'">Ratings</button>
         @endif
         @if($task->operations_status || in_array($task->status, [\App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REWORK, \App\Models\DesignTask::STATUS_INHOUSE_PRINT_REVIEW], true))
@@ -848,9 +848,9 @@
                     <div class="cb-msg {{ $isMe ? 'is-me' : 'is-them' }}" wire:key="cb-msg-{{ $item->id }}">
                         <div class="cb-who">
                             <span>{{ $chatName }}</span>
-                            @unless($isMe)<span class="role-pill role-{{ $chatRole }}">{{ ucwords(str_replace('_', ' ', $chatRole)) }}</span>@endunless
+                            @unless($isMe)<span class="role-pill role-{{ $chatRole }}">{{ in_array($chatRole, \App\Services\Operations\JobGroupChatService::ROLES, true) ? \App\Services\Operations\JobGroupChatService::roleLabel($chatRole) : ucwords(str_replace('_', ' ', $chatRole)) }}</span>@endunless
                         </div>
-                        <div class="cb-bubble">{{ $item->comment }}</div>
+                        <div class="cb-bubble">{!! \App\Support\Chat\ChatMentions::to($item) !!}{!! \App\Support\Chat\ChatMentions::html($item) !!}</div>
                         @if($item->attachments->isNotEmpty())
                             <div class="cb-files">
                                 @foreach($item->attachments as $attachment)
@@ -880,6 +880,7 @@
                         <div id="cbUploadList"></div>
                         <div class="mf-notice" id="cbUploadNotice"></div>
                     </div>
+                    <div data-chat-to wire:ignore></div>
                     <div class="cb-compose">
                         <label class="cb-attach" for="cbFileInput" title="Attach files (up to 10 · 350 MB in total)">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
@@ -888,7 +889,10 @@
                             class="cb-input"
                             rows="1"
                             wire:model="comment"
-                            placeholder="Type a message..."
+                            placeholder="Type a message. Use @ to tag someone"
+                            x-init="const m = window.AdinnChatMentions && AdinnChatMentions.attach($el, @js($chatMentionables ?? [])); if (m) $el.addEventListener('input', () => { $wire.chatMentions = m.tokens().join(','); })"
+                            data-testid="designer-chat-input"
+                            x-on:chat-comment-sent.window="$el.__mentions && $el.__mentions.clear()"
                             x-on:input="$el.style.height = 'auto'; $el.style.height = Math.min($el.scrollHeight, 110) + 'px'"
                             x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); if (!uploadBusy) $wire.addComment(); }"
                         ></textarea>
@@ -933,7 +937,7 @@
     </div>
 
 
-        @if($task->isInPrintingWorkflowStage() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
+        @if($task->isInPrintingWorkflowStage() || $task->isPastBdReview() || in_array($task->status, ['in_progress','waiting_confirmation','rework','completed'], true))
     <section x-show="tab === 'eod'" style="display:none">
             <div class="panel">
                 <div class="panel-header">
@@ -1196,7 +1200,7 @@
 
     @endif
 
-    @if($task->isInPrintingWorkflowStage() || $task->status === 'completed')
+    @if($task->isInPrintingWorkflowStage() || $task->isPastBdReview() || $task->status === 'completed')
         <section x-show="tab === 'ratings'" style="display:none">
             <div class="panel">
                 <div class="panel-header"><div><div class="panel-title">Ratings</div><div style="font-size:9px;color:#667085;margin-top:3px">Final BD rating submitted when the task was completed.</div></div></div>
