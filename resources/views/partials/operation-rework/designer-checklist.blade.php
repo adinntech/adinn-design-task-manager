@@ -17,8 +17,9 @@
                             <li class="orw-item is-corrected" data-item="{{ $item['key'] }}" data-answer="corrected">
                                 <span class="orw-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m7 12.5 3.5 3.5L17 9"/></svg></span>
                                 <div>
-                                    <div class="orw-title"><span class="orw-name">{{ $item['label'] }}</span><span class="orw-tag is-ok">Corrected</span></div>
-                                    <p class="orw-note"><b>Designer remark:</b> {{ filled($a['remark'] ?? null) ? $a['remark'] : 'None' }}</p>
+                                    <div class="orw-title"><span class="orw-name">{{ $item['problem'] }}</span><span class="orw-tag is-ok">Corrected</span></div>
+                                    @if($item['problem'] !== $item['label'])<p class="orw-check-name">Failed check: {{ $item['label'] }}</p>@endif
+                                    @if(filled($a['remark'] ?? null))<div class="orw-say"><b>Designer remark</b><p>{{ $a['remark'] }}</p></div>@endif
                                 </div>
                             </li>
                         @endforeach
@@ -26,15 +27,12 @@
                 </div>
             @endif
         @endforeach
-        <p class="orw-note orw-quiet">Items that did not fail needed no answer.</p>
     </div>
 </section>
 <section class="orw orw-card" data-testid="orw-designer-files">
-    <div class="orw-head"><h3>New creatives and remarks</h3><span class="orw-tag">{{ count($sent['files']) }} {{ count($sent['files']) === 1 ? 'file' : 'files' }}</span></div>
+    <div class="orw-head"><h3>New Creatives</h3><span class="orw-tag">{{ count($sent['files']) }} {{ count($sent['files']) === 1 ? 'file' : 'files' }}</span></div>
     <div class="orw-body">
-        <div class="orw-label">Designer remarks</div>
-        <p class="orw-note">{{ filled($sent['remarks']) ? $sent['remarks'] : 'No remarks were added.' }}</p>
-        <div class="orw-label">New creatives (also on Progress Updates)</div>
+        @if(filled($sent['remarks']))<div class="orw-say" style="margin:0 0 12px"><b>Designer remark</b><p>{{ $sent['remarks'] }}</p></div>@endif
         <div class="orw-files">
             @foreach($sent['files'] as $file)
                 <div class="orw-file">

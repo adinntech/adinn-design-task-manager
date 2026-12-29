@@ -75,7 +75,7 @@
     </section>
 
     <section data-testid="ops-submission-print">
-        <div class="ops-sub-head"><h3>Print Details</h3>@if($sub['rows'])<span>{{ array_sum(array_map('count', $sub['rows'])) }} artwork(s) · {{ $sub['total'] }} sq.ft</span>@endif</div>
+        <div class="ops-sub-head"><h3>Print Details</h3>@if($sub['rows'])<span>{{ ($n = array_sum(array_map('count', $sub['rows']))).' '.($n === 1 ? 'artwork' : 'artworks') }} · {{ $sub['total'] }} sq.ft</span>@endif</div>
         <div class="ops-sub-body">
             @if($sub['print'])
                 <dl>
@@ -105,13 +105,15 @@
 
     @if($sub['previews'])
         <section data-testid="ops-submission-previews">
-            <div class="ops-sub-head"><h3>Preview check</h3><span>{{ count($sub['previews']) }} artwork(s)</span></div>
+            <div class="ops-sub-head"><h3>Preview check</h3><span>{{ ($n = count($sub['previews'])).' '.($n === 1 ? 'artwork' : 'artworks') }}</span></div>
             <div class="ops-sub-body">
                 <ul class="ops-sub-list">
                     @foreach($sub['previews'] as $check)
+                        {{-- A replaced file has no name any more: the preview names the artwork instead. --}}
+                        @php($replaced = $check['candidate'] && $check['label'] === \App\Services\Printing\PreviewMatchService::REPLACED)
                         <li>
-                            <b>{{ $check['label'] }}</b><span class="ops-sub-tag is-{{ $check['status'] }}">{{ $checkLabels[$check['status']] ?? $check['status'] }}</span>
-                            @if($check['candidate'])<p>Preview: {{ $check['candidate'] }}</p>@endif
+                            <b>{{ $replaced ? $check['candidate'] : $check['label'] }}</b><span class="ops-sub-tag is-{{ $check['status'] }}">{{ $checkLabels[$check['status']] ?? $check['status'] }}</span>
+                            @if($replaced)<p>Checked against a printing file that was replaced later.</p>@elseif($check['candidate'])<p>Preview: {{ $check['candidate'] }}</p>@endif
                             @if($check['decision'])
                                 <p><b>{{ $decisions[$check['decision']] ?? $check['decision'] }}</b>{{ $check['decided_by'] ? ' by '.$check['decided_by'] : '' }}{{ $check['decided_at'] ? ' on '.$check['decided_at'] : '' }}</p>
                                 @if(filled($check['decision_reason']))<p>Reason: {{ $check['decision_reason'] }}</p>@endif

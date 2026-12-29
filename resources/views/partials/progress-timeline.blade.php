@@ -48,7 +48,7 @@
     .ptl-root-title strong{font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:#1f2937}
     .ptl-root-taskid{font-size:12px;font-weight:700;color:#6b7280}
 
-    .ptl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+    .ptl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
     .ptl-cell span{display:block;font-size:10px;text-transform:uppercase;color:#98a2b3;font-weight:800;letter-spacing:.04em}
     .ptl-cell strong{display:block;margin-top:3px;font-size:13px;color:#344054;overflow-wrap:anywhere}
     .ptl-cell.wide{grid-column:1/-1}

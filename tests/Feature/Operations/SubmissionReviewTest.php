@@ -504,7 +504,7 @@ class SubmissionReviewTest extends TestCase
 
         // The Designer sees the failed items and remarks on Progress Updates.
         Livewire::actingAs($this->designer)->test(OperationRework::class, ['task' => $task])
-            ->assertSee('Operations sent corrections')->assertSee("{$task->task_id}-R01")->assertSee('Reason: Spelling or text error')->assertSee('Fix content_verification.')
+            ->assertSee('Operations sent corrections')->assertSee("{$task->task_id}-R01")->assertSee('Spelling or text error')->assertSee('Fix content_verification.')
             ->assertSee('Submit for BD Review')->assertSee('Add New Creatives');
 
         $task->update(['printing_attachments' => array_merge($task->printing_attachments, [[

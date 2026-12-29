@@ -25,6 +25,9 @@ use Illuminate\Validation\ValidationException;
  */
 class PreviewMatchService
 {
+    /** Label of a check whose printing file was replaced later (it is no longer in the task's file list). */
+    public const REPLACED = 'Artwork of a file that was replaced';
+
     /** Part of every result: raise it when the comparison changes, and everything is compared again. */
     private const VERSION = 2;
 
@@ -193,7 +196,7 @@ class PreviewMatchService
         $order = array_flip(array_keys($labels));
 
         return $checks->sortBy(fn (PrintPreviewCheck $c) => $order[$c->item_key] ?? PHP_INT_MAX)->values()->map(fn (PrintPreviewCheck $c) => [
-            'label' => $labels[$c->item_key] ?? 'Artwork of a file that was replaced',
+            'label' => $labels[$c->item_key] ?? self::REPLACED,
             'status' => $c->status,
             'candidate' => $c->candidate_name,
             'reason' => (string) $c->reason,

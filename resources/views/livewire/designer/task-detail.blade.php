@@ -939,14 +939,16 @@
                 <div class="panel-header">
                     <div>
                         <div class="panel-title">Progress Updates</div>
-                        <div class="muted" style="margin-top:3px">
-                            Update creative progress with a mandatory ZIP attachment.
+                        <div class="muted" style="margin-top:3px;font-size:12px">
+                            {{ $task->awaitsOperationsRework() ? 'Send your corrections for this rework from here.' : 'Add finished creatives and follow every submission of this task.' }}
                         </div>
                     </div>
-                    <span class="badge badge-dark">{{ $eodRecords->count() }} Updates</span>
+                    <span class="badge badge-dark">{{ $eodRecords->count() }} {{ $eodRecords->count() === 1 ? 'Update' : 'Updates' }}</span>
                 </div>
     
                 <div class="panel-body">
+                    {{-- Operation Rework: the creatives were complete long ago, so the corrections come first. --}}
+                    @unless($task->awaitsOperationsRework())
                     <div class="eod-overall">
                         <div class="eod-overall-head">
                             <span>Overall Completion</span>
@@ -973,8 +975,8 @@
                             <strong>{{ $reworkCount }}</strong>
                         </div>
                     </div>
-    
-    
+                    @endunless
+
                     @if($task->awaitsOperationsRework())
                         @if($task->canBePreparedForPrintingBy(auth()->user()))
                             <livewire:designer.operation-rework :task="$task" :key="'operation-rework-'.$task->id" />
@@ -1183,13 +1185,20 @@
                         </div>
                     @elseif(in_array($task->status, ['waiting_confirmation','prepare_printing_file','operation_rework_review','operations','completed'], true))
                         <div class="empty-state" style="margin-bottom:14px">
-                            Creative progress is complete. Progress Updates history is view-only in this stage.
+                            {{ $task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW ? 'Your corrections are with '.($task->assigner?->name ?? 'BD').' for review. Nothing to add now.' : 'All creatives are complete. This history is view-only.' }}
                         </div>
                     @endif
     
+                    @if($task->awaitsOperationsRework())
+                        <details class="orw orw-card orw-round" style="margin-bottom:0" data-testid="progress-history" wire:ignore.self>
+                            <summary><svg class="orw-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="orw-sum">Progress history</span> <span class="orw-tag">{{ $eodCompletedTotal }} of {{ $task->total_creatives }} creatives completed</span></summary>
+                            <div class="orw-body">@include('partials.progress-timeline', ['timeline' => $progressTimeline, 'task' => $task])</div>
+                        </details>
+                    @else
                     <div class="eod-history">
                         @include('partials.progress-timeline', ['timeline' => $progressTimeline, 'task' => $task])
                     </div>
+                    @endif
                 </div>
             </div>
         </section>
@@ -1234,18 +1243,15 @@
         </section>
     @endif
 
-    @if($task->awaitsOperationsRework())
+    @php $inOperationRework = $task->awaitsOperationsRework() || ($task->operations_status && $task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW); @endphp
+    @if($inOperationRework)
         <section x-show="tab === 'operations'" style="display:none">
-            <div class="rework-stage-note" data-testid="ops-rework-first" style="margin-bottom:12px">Add the new creatives on <a href="#" @click.prevent="tab = 'eod'"><strong>Progress Updates</strong></a> first. After {{ $task->assigner?->name ?? 'BD' }} approves them, the ticket moves to Prepare Printing File and the printing file is uploaded here.</div>
-            @include('partials.operations-panel', ['task' => $task, 'canEditLinks' => false])
+            @include('partials.operation-rework.designer-operations', ['task' => $task, 'rounds' => $reworkRounds])
         </section>
     @endif
 
-    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $task->awaitsOperationsRework())
+    @if($task->operations_status && $task->status !== \App\Models\DesignTask::STATUS_PREPARE_PRINTING_FILE && ! $inOperationRework)
         <section x-show="tab === 'operations'" style="display:none">
-            @if($task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW)
-                <div class="rework-stage-note" data-testid="designer-rework-with-bd" style="margin-bottom:12px">Your corrected work is with {{ $task->assigner?->name ?? 'BD' }} for Operation Rework Review. After BD verifies it, the ticket comes back to you in Prepare Printing File.</div>
-            @endif
             @php
                 $opsPending = $task->status === \App\Models\DesignTask::STATUS_OPERATIONS
                     && $task->operations_status === 'received'
@@ -1269,10 +1275,9 @@
         </section>
     @endif
 
-    @if($reworkRounds)
-        {{-- The open round is answered on Progress Updates while the ticket is in Operation Rework. --}}
+    @if($reworkRounds && ! $inOperationRework)
         <section x-show="tab === 'operations'" style="display:none;margin-top:14px" data-testid="designer-rework-history">
-            @include('partials.operation-rework.history', ['rounds' => $reworkRounds, 'open' => $task->status === \App\Models\DesignTask::STATUS_OPERATION_REWORK_REVIEW])
+            @include('partials.operation-rework.history', ['rounds' => $reworkRounds])
         </section>
     @endif
 

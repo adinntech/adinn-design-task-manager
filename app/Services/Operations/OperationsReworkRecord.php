@@ -58,6 +58,8 @@ class OperationsReworkRecord
                     'remark_id' => $remark?->id,
                     'code' => $remark?->remark_code,
                     'issue' => $remark?->issue,
+                    // What is wrong, in words: the reason Operations chose. The label states the check itself ("... are correct.").
+                    'problem' => trim((string) preg_replace('/^Reason:\s*/i', '', (string) $remark?->issue)) ?: ($remark?->item_label ?? $label),
                     'instruction' => $remark?->instruction,
                     'voice_url' => $remark && filled($remark->voice_path) ? route('tasks.operations-remarks.voice', [$task, $remark]) : null,
                 ];

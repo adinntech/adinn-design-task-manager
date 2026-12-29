@@ -864,7 +864,7 @@ class TaskDetail extends Component
             ] + DesignTask::INHOUSE_STATUS_LABELS,
             // An Operations correction is resubmitted through the Operation Rework form, never by a status move.
             'reworkRounds' => $this->task->isOperationRework()
-                ? array_values(array_filter(app(\App\Services\Operations\OperationsReworkRecord::class)->rounds($this->task), fn ($r) => ! ($r['open'] && $this->task->awaitsOperationsRework() && $this->task->canBePreparedForPrintingBy(Auth::user()))))
+                ? app(\App\Services\Operations\OperationsReworkRecord::class)->rounds($this->task)
                 : [],
             'nextStatus' => ($this->swapInitiatorReadOnly || $this->selfDeclinedReadOnly || $this->splitRequesterReadOnly || $this->task->awaitsOperationsRework())
                 ? null
