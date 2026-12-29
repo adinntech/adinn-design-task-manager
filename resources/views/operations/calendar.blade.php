@@ -1,13 +1,14 @@
 @extends('layouts.app')
-@section('title', ($printingTeam ? 'Printing Team' : 'Operational Team').' - Calendar')
-@section('workspace-title', 'Calendar')
-@section('workspace-subtitle', $printingTeam ? 'Printing Team' : 'Operational Team')
+@php $adminView = $routeName === 'admin.printing-calendar'; @endphp
+@section('title', $adminView ? 'Printing Calendar' : ($printingTeam ? 'Printing Team' : 'Operational Team').' - Calendar')
+@section('workspace-title', $adminView ? 'Printing Calendar' : 'Calendar')
+@section('workspace-subtitle', $adminView ? 'Print jobs of every vertical on their Flex Ready Deadline' : ($printingTeam ? 'Printing Team' : 'Operational Team'))
 @section('ops-crumbs')
     <span aria-current="page">Calendar</span>
 @endsection
 @if($printingTeam)
     @include('printing.partials.head')
-@else
+@elseif(! $adminView)
     @include('operations.partials.head')
 @endif
 @push('styles')
@@ -542,7 +543,7 @@
                     @endif
                 </ol>
                 @endif
-                <a class="gcal-pop-open" :href="ev.url" x-show="ev.url" data-testid="cal-popup-open">{{ $printingTeam || $routeName === 'ops-head.calendar' ? 'Open Job' : 'Open Job Review' }}</a>
+                <a class="gcal-pop-open" :href="ev.url" x-show="ev.url" data-testid="cal-popup-open">{{ $adminView ? 'Open Task' : ($printingTeam || $routeName === 'ops-head.calendar' ? 'Open Job' : 'Open Job Review') }}</a>
                 @if($routeName === 'ops-head.calendar')
                 {{-- Operations Head: Hold (reason), Continue, Abort (reason, permanent). Aborted: both buttons are off; the record stays. --}}
                 <section class="gcal-ctl" data-testid="cal-ctl">

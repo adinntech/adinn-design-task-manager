@@ -129,7 +129,8 @@ class OperationsCalendarService
     /** @return Collection<int, array> events ordered by day, then priority (Urgent, High first), then time */
     public function events(User $user, CarbonImmutable $from, CarbonImmutable $to, bool $printingTeam, bool $head = false, array $filters = [], bool $rich = false): Collection
     {
-        $tasks = $this->submissions->scopeFor($user)
+        $admin = $user->role === 'admin'; // the admin's Printing Calendar: every job, read only
+        $tasks = ($admin ? $this->submissions->handedOver() : $this->submissions->scopeFor($user))
             // Approved In-house jobs only: before the final approval the deadline is not fixed.
             ->where('operations_status', 'approved')->where('printing_method', 'in_house')
             // Aborted by the Operations Head: only the Head's own calendar still shows it (as Aborted).
@@ -145,7 +146,7 @@ class OperationsCalendarService
 
         $operators = $rich ? $this->operators($allocations) : [];
 
-        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $names, $rich, $operators) {
+        return $tasks->map(function (DesignTask $task) use ($printingTeam, $allocations, $reviews, $head, $admin, $names, $rich, $operators) {
             $allocation = $allocations->get($task->id);
             $at = $task->flex_ready_deadline_at;
             $status = $this->status($allocation);
@@ -181,8 +182,8 @@ class OperationsCalendarService
                 'when' => $at->format('D, d M Y, h:i A'),
                 'overdue' => $at->isPast() && in_array($status, self::NOT_PRINTED, true),
                 // Operations opens Job Review; the Printing Team the job page.
-                // The Operations Head has no job page (Calendar only): no link.
-                'url' => $head ? null : route($printingTeam ? 'printing.job.show' : 'operations.submissions.show', $task->task_id),
+                // The Operations Head has no job page (Calendar only): no link. An admin opens the task in Task Monitoring.
+                'url' => $admin ? route('admin.tasks.show', $task) : ($head ? null : route($printingTeam ? 'printing.job.show' : 'operations.submissions.show', $task->task_id)),
             ] + ($rich ? [
                 // Operations Head filters.
                 'vertical' => (string) $task->vertical,
@@ -197,7 +198,7 @@ class OperationsCalendarService
                 'waiting' => $waiting,
                 'note' => $note,
                 'time' => $at->format('g:i A'),
-            ] : []) + ($head ? [
+            ] : []) + ($head && ! $admin ? [
                 // Operations Head job controls (Hold / Continue / Abort) in the popup.
                 'held' => $task->isHeldByHead(),
                 'aborted' => $task->isRejectedByHead(),

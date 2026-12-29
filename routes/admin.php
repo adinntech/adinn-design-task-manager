@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\RequestActionController;
 use App\Http\Controllers\Admin\TaskActivityController;
 use App\Http\Controllers\Admin\TaskMonitoringController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Operations\CalendarController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin'])
@@ -57,6 +58,10 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/daily-reporting/recipients', [DailyReportingController::class, 'recipients'])->name('daily-reporting.recipients');
         Route::put('/daily-reporting', [DailyReportingController::class, 'update'])->name('daily-reporting.update');
         Route::post('/daily-reporting/send', [DailyReportingController::class, 'sendNow'])->name('daily-reporting.send');
+
+        // The Operations / Printing calendar, read only: every vertical, with the jobs On Hold and Aborted.
+        Route::get('/printing-calendar', CalendarController::class)->name('printing-calendar');
+        Route::get('/printing-calendar/version', [CalendarController::class, 'version'])->name('printing-calendar.version'); // live updates of the calendar page
 
         Route::get('/master-controls', [MasterController::class, 'index'])->name('master.index');
         Route::get('/activity', [ActivityController::class, 'index'])->name('activity.index');

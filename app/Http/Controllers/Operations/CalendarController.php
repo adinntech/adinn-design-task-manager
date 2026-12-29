@@ -24,8 +24,10 @@ class CalendarController extends Controller
         $user = $request->user();
         $printingTeam = $user->isPrintingTeam();
         // The Operations Head's own calendar (read only): every vertical, with the jobs On Hold and Aborted.
-        $head = $user->isOperationsHead() && $request->routeIs('ops-head.*');
-        $routeName = $head ? 'ops-head.calendar' : ($printingTeam ? 'printing.calendar' : 'operations.calendar');
+        // An admin's Printing Calendar shows the same, without the job controls.
+        $admin = $user->role === 'admin';
+        $head = $admin || ($user->isOperationsHead() && $request->routeIs('ops-head.*'));
+        $routeName = $admin ? 'admin.printing-calendar' : ($head ? 'ops-head.calendar' : ($printingTeam ? 'printing.calendar' : 'operations.calendar'));
         $statuses = $head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES;
         $filters = $this->headFilters($request, $statuses); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
 

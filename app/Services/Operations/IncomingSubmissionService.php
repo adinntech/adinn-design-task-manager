@@ -66,14 +66,20 @@ class IncomingSubmissionService
     /** Designer-side statuses of a handed-over ticket: completed, or rework while Operations corrections are open. */
     public const VISIBLE_TASK_STATUSES = ['completed', ...DesignTask::OPERATION_REWORK_STATUSES];
 
-    /** Tickets this user may see. A user with no (valid) verticals, or who is not an active Operations user, sees none. */
-    public function scopeFor(User $user): Builder
+    /** Every ticket handed over to Operations or Printing, whoever may see it. */
+    public function handedOver(): Builder
     {
-        $query = DesignTask::query()
+        return DesignTask::query()
             ->whereNotNull('operations_status')
             ->where(fn (Builder $q) => $q
                 ->where('status', 'completed')
                 ->orWhere(fn (Builder $r) => $r->whereIn('status', DesignTask::OPERATION_REWORK_STATUSES)->where('operations_status', 'correction_required')));
+    }
+
+    /** Tickets this user may see. A user with no (valid) verticals, or who is not an active Operations user, sees none. */
+    public function scopeFor(User $user): Builder
+    {
+        $query = $this->handedOver();
 
         // A job the Operations Head rejected leaves every Operations and Printing list and page; only the Head still sees it.
         if (! $user->isOperationsHead()) {

@@ -8,5 +8,5 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 
 // Live calendar: only the roles that have a calendar may listen.
 Broadcast::channel('operations-calendar', function ($user) {
-    return in_array($user->role, ['operations', 'operations_head', 'printing_manager', 'printer'], true);
+    return in_array($user->role, ['admin', 'operations', 'operations_head', 'printing_manager', 'printer'], true);
 });
