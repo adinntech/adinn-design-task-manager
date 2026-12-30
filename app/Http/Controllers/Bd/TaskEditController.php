@@ -60,6 +60,7 @@ class TaskEditController extends Controller
     private const EDITABLE_CORE_FIELDS = [
         'priority' => 'Priority',
         'due_at' => 'Due Date',
+        'campaign_start_date' => 'Campaign Start Date',
         'total_creatives' => 'Total Creatives',
     ];
 
@@ -1904,6 +1905,12 @@ class TaskEditController extends Controller
                 'after_or_equal:today',
                 'before_or_equal:'.$this->maximumAllowedDueDate()->format('Y-m-d H:i:s'),
             ],
+            // Tasks created before this field may stay without it; a date that has passed is kept unless it is changed.
+            'campaign_start_date' => [
+                $task->campaign_start_date ? 'required' : 'nullable',
+                'date',
+                Rule::when($request->input('campaign_start_date') !== $task->campaign_start_date?->format('Y-m-d'), 'after_or_equal:today'),
+            ],
             'total_creatives' => [
                 'required',
                 'integer',
@@ -1970,11 +1977,14 @@ class TaskEditController extends Controller
 
             foreach (self::EDITABLE_CORE_FIELDS as $field => $label) {
                 $oldRaw = $task->{$field};
-                $newRaw = $data[$field];
+                $newRaw = $data[$field] ?? null;
 
                 if ($field === 'due_at') {
                     $oldComparable = optional($task->due_at)->format('Y-m-d H:i:s');
                     $newComparable = date('Y-m-d H:i:s', strtotime((string) $newRaw));
+                } elseif ($field === 'campaign_start_date') {
+                    $oldComparable = (string) $task->campaign_start_date?->format('Y-m-d');
+                    $newComparable = $newRaw ? date('Y-m-d', strtotime((string) $newRaw)) : '';
                 } else {
                     $oldComparable = (string) ($oldRaw ?? '');
                     $newComparable = (string) ($newRaw ?? '');
@@ -2287,7 +2297,7 @@ class TaskEditController extends Controller
             return '—';
         }
 
-        if ($field === 'due_at') {
+        if (in_array($field, ['due_at', 'campaign_start_date'], true)) {
             try {
                 return Carbon::parse($value)->format('d M Y');
             } catch (\Throwable) {

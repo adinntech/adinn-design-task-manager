@@ -247,6 +247,7 @@
         };
     };
 </script>
+<script src="{{ asset('js/deadline-field.js') }}?v={{ @filemtime(public_path('js/deadline-field.js')) }}"></script>
 <div class="ops opsr">
     <livewire:operations.submission-review :task-id="$task->id" />
 </div>

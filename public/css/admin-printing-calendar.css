@@ -1,12 +1,4 @@
-/* Admin > Printing Calendar: the shared calendar (ops-head-calendar.css) with the admin sidebar kept beside it. */
-@media (min-width:901px){
-    html .workspace-shell.ops-head-shell.admin-cal .workspace-main{margin-left:252px!important}
-    html.sb-collapsed .workspace-shell.ops-head-shell.admin-cal .workspace-main{margin-left:72px!important}
-}
-@media (min-width:901px) and (max-width:1240px){ /* the sidebar takes room: a slimmer day panel, and the status strip scrolls sideways */
-    .admin-cal .gcal.gcal-atelier{--panel:200px}
-    .admin-cal .gcal.gcal-atelier>.gcal-cards{min-width:0;overflow-x:auto}
-}
+/* Admin > Printing Module > Calendar: the shared calendar (ops-head-calendar.css), full screen. */
 @media (max-width:640px){ /* phones: only the page name in the header */
     .admin-cal .topbar-subtitle{display:none}
     .admin-cal .topbar-title{font-size:16px;white-space:nowrap}

@@ -29,6 +29,7 @@
             <section class="ops-card jr-card">
                 <h2>Vendor Details</h2>
                 <dl class="jr-kv">
+                    <div><dt>Vendor Code</dt><dd>{{ $job->vendor_code ?: $dash }}</dd></div>
                     <div><dt>Vendor Name</dt><dd>{{ $job->vendor_name }}</dd></div>
                     <div><dt>Contact</dt><dd>{{ $job->vendor_contact ?: $dash }}</dd></div>
                     <div><dt>Address</dt><dd>{{ $job->vendor_address ?: $dash }}</dd></div>
@@ -95,6 +96,11 @@
                 <section class="ops-card jr-card">
                     <h2>Vendor Details</h2>
                     <div class="jr-two">
+                        <div class="opsr-field">
+                            <label for="odVcode">Vendor Code <span class="opsr-req-mark">*</span></label>
+                            <input id="odVcode" class="ops-control" type="text" maxlength="30" wire:model="vendorCode" style="text-transform:uppercase" data-testid="od-vcode">
+                            @error('vendorCode')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
+                        </div>
                         <div class="opsr-field">
                             <label for="odVendor">Vendor Name <span class="opsr-req-mark">*</span></label>
                             <input id="odVendor" class="ops-control" type="text" maxlength="191" wire:model="vendorName" data-testid="od-vendor">

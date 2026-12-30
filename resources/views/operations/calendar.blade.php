@@ -4,7 +4,7 @@
 @section('workspace-title', $adminView ? 'Printing Calendar' : 'Calendar')
 @section('workspace-subtitle', $adminView ? 'Print jobs of every vertical on their Flex Ready Deadline' : ($printingTeam ? 'Printing Team' : 'Operational Team'))
 @section('ops-crumbs')
-    <span aria-current="page">Calendar</span>
+    <span aria-current="page">{{ $pick ? ($pick['method'] === 'outsource' ? 'Select Outsource Deadline' : 'Select Flex Ready Deadline') : 'Calendar' }}</span>
 @endsection
 @if($printingTeam)
     @include('printing.partials.head')
@@ -13,10 +13,28 @@
 @endif
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/operations-calendar.css') }}?v={{ @filemtime(public_path('css/operations-calendar.css')) }}">
+    @if($pick)<link rel="stylesheet" href="{{ asset('css/calendar-pick.css') }}?v={{ @filemtime(public_path('css/calendar-pick.css')) }}">@endif
 @endpush
 
 @section('content')
 @php
+    if ($pick) { // choosing a deadline: every link keeps the job; no filters
+        $filters = ['deadline' => $pick['task']->task_id, 'method' => $pick['method']] + array_filter(['vendor' => $pick['vendor'], 'vendor_name' => $pick['vendor_name']]);
+    }
+    // Choosing a deadline: null = the date is open, else why it is not.
+    $shut = fn ($d) => match (true) {
+        $pick === null => null,
+        $pick['plan'] !== null => ($day = $pick['plan']['days'][$d->format('Y-m-d')] ?? null) ? ($day['open'] ? null : $day['reason']) : 'Not available',
+        $pick['before'] !== null && $d->gte($pick['before']) => 'The campaign has started',
+        default => $d->lt($today) || now()->gt($d->setTime(23, 30)) ? 'Not available' : null,
+    };
+    $quick = $pick && $pick['plan'] ? array_slice(array_filter($pick['plan']['days'], fn ($d) => $d['open']), 0, 3, true) : []; // the first open dates
+    // Two words on a day: why it is closed, or from when it is free.
+    $caption = function ($d) use ($pick, $shut) {
+        $day = $pick['plan']['days'][$d->format('Y-m-d')] ?? null;
+
+        return $day && $day['open'] ? ($day['from'] > '08:00' ? 'From '.$d->setTimeFromTimeString($day['from'])->format('g:i A') : '') : (['Printing is closed' => 'Closed', 'Printing is full' => 'Full'][$shut($d)] ?? '');
+    };
     $link = fn (string $v, $d) => route($routeName, ['view' => $v, 'date' => $d instanceof \DateTimeInterface ? $d->format('Y-m-d') : $d] + ($filters ?? [])); // the Head's filters stay on when moving around
     $rangeLink = function (int $dir) use ($range, $routeName, $filters) {
         $len = $range[0]->diffInDays($range[1]) + 1;
@@ -51,6 +69,9 @@
     // Studio: the day its side panel opens with (today when shown, else the first day with jobs).
     $shownDays = collect($days)->map->format('Y-m-d');
     $railDay = $shownDays->contains($today->format('Y-m-d')) ? $today->format('Y-m-d') : ($shownDays->first(fn ($k) => $events->has($k) && ($view === 'week' || str_starts_with($k, $date->format('Y-m')))) ?? $date->format('Y-m-d'));
+    if ($pick) { // the date asked for, else the first open one of the month shown
+        $railDay = (collect([$date])->concat(collect($days)->filter(fn ($d) => $view === 'week' || $d->isSameMonth($date)))->first(fn ($d) => $shut($d) === null) ?? $date)->format('Y-m-d');
+    }
     // Focus: the week that is open at first (the one with that day), and how each day stands against today.
     $openWeek = intdiv(max(0, (int) $shownDays->search($railDay)), 7);
     $weekCount = intdiv(count($days), 7);
@@ -103,7 +124,7 @@
     <link rel="stylesheet" href="{{ asset('css/calendar-'.$look.'.css') }}?v={{ @filemtime(public_path('css/calendar-'.$look.'.css')) }}">
 @endpush
 @endif
-<div class="gcal gcal-head {{ ($headView ?? false) ? 'gcal-'.($isStudio ? 'studio' : $look) : '' }} {{ auth()->user()->role === 'printer' ? 'gcal-printer' : '' }}" @if($isFocus) style="--weeks: {{ $weekCount }}" :class="dense && 'is-dense'" @keydown.up.window="stepWeek($event, -1)" @keydown.down.window="stepWeek($event, 1)" @endif @if($isAtelier) :style="{ '--light': (tab === 'late' ? 50 : new Date(day + 'T00:00').getDay() * 16) + '%' }" @endif x-data="opsCalendar({{ ($headView ?? false) ? 'true' : 'false' }})" @keydown.escape.window="close()" @keydown.left.window="step($event)" @keydown.right.window="step($event)" @if($isAtelier) @keydown.up.window="step($event)" @keydown.down.window="step($event)" @endif data-testid="cal-page" data-view="{{ $view }}" data-day="{{ $railDay }}" data-days="{{ $shownDays->implode(',') }}" data-live="{{ md5($json) }}">
+<div class="gcal gcal-head {{ $pick ? 'gcal-pick' : '' }} {{ ($headView ?? false) ? 'gcal-'.($isStudio ? 'studio' : $look) : '' }} {{ auth()->user()->role === 'printer' ? 'gcal-printer' : '' }}" @if($isFocus) style="--weeks: {{ $weekCount }}" :class="dense && 'is-dense'" @keydown.up.window="stepWeek($event, -1)" @keydown.down.window="stepWeek($event, 1)" @endif @if($isAtelier) :style="{ '--light': (tab === 'late' ? 50 : new Date(day + 'T00:00').getDay() * 16) + '%' }" @endif x-data="opsCalendar({{ ($headView ?? false) ? 'true' : 'false' }})" @keydown.escape.window="close()" @keydown.left.window="step($event)" @keydown.right.window="step($event)" @if($isAtelier) @keydown.up.window="step($event)" @keydown.down.window="step($event)" @endif data-testid="cal-page" data-view="{{ $view }}" data-day="{{ $railDay }}" data-days="{{ $shownDays->implode(',') }}" data-live="{{ md5($json) }}">
     <div hidden x-ref="icons">@foreach($icons as $v => $icon)<i data-v="{{ $v }}">{!! $icon !!}</i>@endforeach</div>
     <script type="application/json" x-ref="data">{!! $json !!}</script>
     <script type="application/json" x-ref="actions">{!! $actions !!}</script>
@@ -159,6 +180,7 @@
                 </section>
             </template>
         </div>
+        @if($pick)@include('operations.partials.deadline-pick')@else
         <div class="at-foot">
             <div class="at-week" x-show="tab !== 'late'">
                 <h3><span x-text="near ? nearDay(near) : 'Next 7 days'"></span><span x-text="near && ! jobsOn(near).length ? 'No jobs' : jobsText(near ? jobsOn(near) : comingWeek().flatMap((n) => n.jobs))"></span></h3>
@@ -177,6 +199,7 @@
             </button>
             <button type="button" class="at-late is-back" data-glass x-show="tab === 'late'" x-cloak @click="tab = 'day'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span x-text="'Back to ' + dayWeekday() + ' ' + Number(day.slice(8))"></span></button>
         </div>
+        @endif
     </aside>
     @endif
     @if($isCommand && ! $isAtelier)
@@ -221,13 +244,17 @@
         </div>
         @if($headView ?? false)
         @if($isAtelier)<button type="button" class="at-chip" x-show="view === 'week' && actions.some((j) => j.late)" x-cloak @click="tab = tab === 'late' ? 'day' : 'late'; if (tab === 'late' && window.innerWidth <= 900) $nextTick(() => $refs.act.scrollIntoView({ block: 'start', behavior: 'smooth' }))" :aria-pressed="(tab === 'late').toString()" x-text="actions.filter((j) => j.late).length + (actions.filter((j) => j.late).length === 1 ? ' late job' : ' late jobs')" data-testid="cal-late-week"></button>@endif
+        @if($pick)
+        @if($quick)<div class="dp-quick" role="group" aria-label="Earliest dates"><span>Earliest</span>@foreach($quick as $key => $q)<button type="button" :class="day === '{{ $key }}' && 'is-on'" @click="if ($root.querySelector('[data-date=\'{{ $key }}\']')) pick('{{ $key }}'); else location.href = @js($link('month', $key))" data-testid="cal-pick-quick"><b>{{ \Carbon\CarbonImmutable::parse($key)->format('D j M') }}</b></button>@endforeach</div>@endif
+        @else
         <label class="gcal-search" :class="sq && 'is-on'">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="search" x-model="sq" @input.debounce.120ms="mark()" placeholder="Search task ID, print ID, name, client…" autocomplete="off" aria-label="Search jobs" data-testid="cal-f-search">
             <small x-show="sq" x-cloak x-text="hits + (hits === 1 ? ' day' : ' days')"></small>
         </label>
         @endif
-        @if($headView ?? false)
+        @endif
+        @if(($headView ?? false) && ! $pick)
         {{-- Operations Head: the filter icon opens the filter panel over the page; every change applies at once, without a page load, and the panel stays open. --}}
         <div class="gcal-fwrap" @click.outside="filters = false">
             <button type="button" class="gcal-fbtn" :class="filters && 'is-on'" @click="filters = !filters" :aria-expanded="filters.toString()" aria-controls="gcalFilters" title="Filters" data-testid="cal-filter-btn">
@@ -310,13 +337,25 @@
         </div>
         @endif
         <nav class="gcal-views" aria-label="Calendar view">
-            @foreach($views as $key => $label)
+            @foreach($pick ? [] : $views as $key => $label)
                 <a href="{{ $link($key, $date) }}" class="{{ $view === $key ? 'is-on' : '' }}" @if($view === $key) aria-current="page" @endif data-testid="cal-view-{{ $key }}"><svg class="gcal-view-ico" viewBox="0 0 24 24" aria-hidden="true">{!! $key === 'month' ? '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4M16 2v4M9 10v11M15 10v11"/>' : '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="16" rx="1.5"/><rect x="16" y="4" width="5" height="16" rx="1.5"/>' !!}</svg>{{ $label }}</a>
             @endforeach
         </nav>
     </header>
 
-    @if($headView ?? false)
+    @if($pick)
+        {{-- What the dates were checked for, and what their colours mean. --}}
+        <section class="dp-facts" data-testid="cal-pick-facts">
+            <p><b>{{ $pick['task']->print_id ?: $pick['task']->task_id }}</b>{{ $pick['task']->task_name }}</p>
+            @if($pick['method'] === 'outsource')
+                <p><small>Vendor</small>{{ implode(' · ', array_filter([$pick['vendor'], $pick['vendor_name']])) ?: 'Enter the vendor code in the form to see the jobs given to this vendor' }}</p>
+                @if($pick['vendor'] || $pick['vendor_name'])<p><small>Jobs this month</small><span class="dp-count">{{ $all->filter(fn ($e) => str_starts_with($e['date'], $date->format('Y-m')))->count() }}</span></p>@endif
+            @endif
+            @foreach(array_filter($pick['plan']['job'] ?? []) as $label => $value)<p><small>{{ $label }}</small>{{ $value }}</p>@endforeach
+            @if($start = $pick['task']->campaign_start_date)<p><small>Campaign Start</small>{{ $start->format('d M Y') }}</p>@endif
+            <p class="dp-key"><span><i></i>Available</span><span><i class="is-shut"></i>Not available</span></p>
+        </section>
+    @elseif($headView ?? false)
         {{-- Operations Head: status cards (click one to show only that status) and the filter bar. --}}
         <section class="gcal-cards" style="--cards:{{ count($headBar['cards']) }}{{ $isFocus ? '; --tiles:'.(count($headBar['cards']) + 1) : '' }}" aria-label="Jobs by status" data-testid="cal-cards">
             @if($isFocus)
@@ -354,7 +393,7 @@
         <section class="gcal-week" aria-label="{{ $title }}" data-testid="cal-grid">
             @foreach($days as $d)
                 @php $list = $events->get($d->format('Y-m-d'), collect()); @endphp
-                <div class="gcal-col {{ $d->isSameDay($today) ? 'is-today' : '' }}" data-date="{{ $d->format('Y-m-d') }}">
+                <div class="gcal-col {{ $d->isSameDay($today) ? 'is-today' : '' }} {{ $pick ? ($shut($d) === null ? 'is-free' : 'is-shut') : '' }}" @if($pick && $shut($d) !== null) title="{{ $shut($d) }}" @endif data-date="{{ $d->format('Y-m-d') }}">
                     @if($headView ?? false)
                         {{-- Operations Head: click the day to list its jobs in the side panel. --}}
                         <h2 class="gcal-col-pick" role="button" tabindex="0" @click="pick('{{ $d->format('Y-m-d') }}', $event)" @keydown.enter="pick('{{ $d->format('Y-m-d') }}')" :class="day === '{{ $d->format('Y-m-d') }}' && (panel ? 'is-sel is-on' : 'is-on')" data-testid="cal-pick-day"><span>{{ $d->format('l') }}</span><b>{{ $d->format('j') }}<small>{{ $d->format('M') }}</small></b><em class="gcal-col-n">{{ $list->count() }}</em>@if($isFocus || $isAtelier)@php [$dueClass, $due] = $dayState($d, $list); @endphp<small class="gcal-load">@if($list->isNotEmpty())<span>{{ $list->count() }} {{ $list->count() === 1 ? 'job' : 'jobs' }}, {{ number_format($sqFt($list)) }} sq ft</span>@elseif($isAtelier)<span>No jobs</span>@endif<em class="{{ $dueClass }}">{{ $due }}</em></small>@endif</h2>
@@ -384,8 +423,10 @@
                             {{-- The card that lifts the open week out of the month. --}}
                             <i class="gcal-sheet {{ $w === $openWeek ? 'is-open' : '' }}" :class="{ 'is-open': wk === {{ $w }} }" style="grid-area: {{ $w + 2 }} / 1 / auto / -1" data-week="{{ $w }}" aria-hidden="true">@if($shownDays->slice($loop->index, 7)->every(fn ($k) => ! $events->has($k)))<span>No jobs this week</span>@endif</i>
                         @endif
-                        <div @if($isFocus) style="grid-area: {{ $w + 2 }} / {{ $loop->index % 7 + 1 }}" data-week="{{ $w }}" @endif class="gcal-cell {{ $isFocus && $w === $openWeek ? 'is-open' : '' }} {{ $isFocus && $list->contains('late', true) ? 'has-late' : '' }} {{ ($range ?? null) ? (($d->lt($range[0]) || $d->gt($range[1])) ? 'is-out' : '') : ($d->month !== $date->month ? 'is-out' : '') }} {{ $d->isSameDay($today) ? 'is-today' : '' }}" :class="{ 'is-sel': day === '{{ $d->format('Y-m-d') }}'{{ $isFocus ? ", 'is-open': wk === ".$w : '' }}{{ $isAtelier ? " && tab === 'day'" : '' }} }" data-date="{{ $d->format('Y-m-d') }}" @click="pick('{{ $d->format('Y-m-d') }}', $event)">
+                        <div @if($isFocus) style="grid-area: {{ $w + 2 }} / {{ $loop->index % 7 + 1 }}" data-week="{{ $w }}" @endif class="gcal-cell {{ $isFocus && $w === $openWeek ? 'is-open' : '' }} {{ $isFocus && $list->contains('late', true) ? 'has-late' : '' }} {{ ($range ?? null) ? (($d->lt($range[0]) || $d->gt($range[1])) ? 'is-out' : '') : ($d->month !== $date->month ? 'is-out' : '') }} {{ $d->isSameDay($today) ? 'is-today' : '' }} {{ $pick ? ($shut($d) === null ? 'is-free' : ($caption($d) === '' ? 'is-shut is-off' : 'is-shut')) : '' }}" @if($pick && $shut($d) !== null) title="{{ $shut($d) }}" aria-disabled="true" @endif :class="{ 'is-sel': day === '{{ $d->format('Y-m-d') }}'{{ $isFocus ? ", 'is-open': wk === ".$w : '' }}{{ $isAtelier ? " && tab === 'day'" : '' }} }" data-date="{{ $d->format('Y-m-d') }}" @click="pick('{{ $d->format('Y-m-d') }}', $event)">
                             <button type="button" class="gcal-daynum" aria-label="{{ $d->format('l, d F Y') }}, {{ $list->count() }} {{ $list->count() === 1 ? 'job' : 'jobs' }}" :aria-pressed="(day === '{{ $d->format('Y-m-d') }}').toString()">{{ $d->day === 1 ? $d->format('j M') : $d->day }}</button>
+                            @if($pick && $caption($d) !== '')<small class="dp-cap">{{ $caption($d) }}</small>@endif
+                            @if($pick && $pick['task']->campaign_start_date?->isSameDay($d))<small class="dp-campaign">Campaign starts</small>@endif
                             @if($isAtelier && $list->isNotEmpty())
                                 @php $lateN = $list->where('late', true)->count(); @endphp
                                 @if($lateN)<small class="at-n" aria-hidden="true">{{ $lateN }} late</small>@endif
@@ -463,7 +504,7 @@
         <p class="gcal-help" data-testid="cal-empty">Jobs appear here once the Printing Manager allocates a machine to them.</p>
     @endif
 
-    @if($headView ?? false)
+    @if(($headView ?? false) && ! $pick)
     {{-- Operations Head: a status card opens this table of its jobs (own search + filters; the calendar is not filtered). --}}
     <div class="gcal-list-back" x-show="list" x-cloak x-transition.opacity @click="list = null"></div>
     <div class="gcal-list" x-show="list" x-cloak x-transition:enter="gcal-list-in" x-transition:enter-start="gcal-list-from" x-transition:enter-end="gcal-list-to" x-transition:leave="gcal-list-out" x-transition:leave-start="gcal-list-to" x-transition:leave-end="gcal-list-from" role="dialog" aria-modal="true" aria-label="Jobs by status" data-testid="cal-list">
@@ -496,84 +537,13 @@
     </div>
     @endif
 
-    {{-- Job overview. --}}
-    <div class="gcal-pop-back" x-show="ev && !list" x-cloak @click="close()"></div>
-    <div class="gcal-pop" :class="{ 'is-stacked': list, 'is-out': out }" x-show="ev" x-cloak :data-open="!! ev" role="dialog" aria-modal="true" aria-labelledby="gcalPopTitle" data-testid="cal-popup">
-        <template x-if="ev">
-            <div>
-                @if($isAtelier)<aside class="at-pop" :style="{ '--light': new Date(ev.date + 'T00:00').getDay() * 16 + '%' }" aria-hidden="true"
-                    x-data="{ cloth: null }"
-                    x-init="$nextTick(() => { cloth = window.calendarPopCloth ? window.calendarPopCloth($el, $refs.popNum) : null; })"
-                    x-effect="if (ev && cloth) cloth.show(String(Number(ev.date.slice(8))), true, new Date(ev.date + 'T00:00').getDay() * .16, ev.late ? 1 : 0)"><p x-text="new Date(ev.date + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long' })"></p><b x-ref="popNum" x-text="Number(ev.date.slice(8))"></b><span x-text="monthOf(ev.date)"></span><em x-text="ev.late ? dueText(ev) : ev.time"></em>
-                    <div class="at-stage" data-glass :class="'gcal-t-' + ev.tone"><strong x-text="ev.status"></strong><small x-text="sizeOf(ev)"></small><i class="at-strip"><template x-for="n in 4" :key="n"><u :class="n <= stageOf(ev) && 'is-done'"></u></template></i></div></aside>@endif
-                <header class="gcal-pop-head">
-                    <button type="button" class="gcal-pop-x gcal-pop-bk" x-show="list" @click="back()" aria-label="Back to table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-                    <div style="flex:1"><h2 id="gcalPopTitle" x-text="plain(ev.task_name)" :title="ev.task_name"></h2><p x-text="ev.task_id"></p></div>
-                    <button type="button" class="gcal-pop-x" @click="close()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-                </header>
-                <p class="gcal-pop-status"><span class="gcal-status" :class="'gcal-t-' + ev.tone" x-text="ev.status"></span><span class="gcal-late" x-show="ev.overdue">Overdue</span></p>
-                <p class="gcal-hold" x-show="ev.hold_reason" data-testid="cal-hold-reason"><b>On Hold:</b> <span x-text="ev.hold_reason"></span></p>
-                <dl class="gcal-pop-dl">
-                    <template x-for="[label, value] in details()" :key="label"><div><dt x-text="label"></dt><dd x-text="value || '&mdash;'"></dd></div></template>
-                </dl>
-                <h3 class="gcal-pop-h" @if($headView ?? false) x-show="ev.timeline && ev.timeline.length" @endif>Timeline @if($isAtelier)<small x-text="journeyText()"></small>@endif</h3>
-                @if($isAtelier)
-                {{-- The way of the job: what is done (who, when), where it is now, and the stages still to come. --}}
-                <ol class="at-flow" :class="journey().length > 6 && 'is-tight'" :style="{ '--n': journey().length, '--at': journey().findIndex((s) => s.state !== 'done') }" data-testid="cal-steps">
-                    <template x-for="(s, i) in journey()" :key="s.key"><li :data-state="s.state" :data-to="journey()[i + 1]?.state" :style="{ '--i': i }" :aria-current="s.state === 'next' ? 'step' : null">
-                        <i class="at-node" aria-hidden="true"></i><i class="at-seg" aria-hidden="true"></i>
-                        <b x-text="s.label"></b><span class="sr-only" x-text="{ done: '(done)', next: '(now)', todo: '(pending)' }[s.state]"></span>
-                        <time x-show="s.at" x-text="s.at"></time>
-                        <em x-show="s.now" x-text="s.now"></em>
-                        <span class="at-who" x-show="s.by"><i x-show="s.state !== 'todo' && s.state !== 'next'" x-text="(s.by || '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()" aria-hidden="true"></i><span x-text="s.by"></span></span>
-                        <small x-show="s.note" x-text="s.note"></small>
-                    </li></template>
-                </ol>
-                @else
-                <ol class="gcal-steps" @if($headView ?? false) x-show="ev.timeline && ev.timeline.length" @endif data-testid="cal-steps">
-                    @if($headView ?? false)
-                        {{-- Operations Head: action, the user who did it, date and time, note. --}}
-                        <template x-for="(step, i) in ev.timeline" :key="step.label"><li class="gcal-step" :class="i === ev.timeline.length - 1 && 'is-latest'">
-                            <div class="gcal-step-top"><b x-text="step.label"></b><time x-show="step.at" x-text="step.at"></time></div>
-                            <div class="gcal-step-by" x-show="step.by"><i x-text="(step.by || '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()" aria-hidden="true"></i><span>by <strong x-text="step.by"></strong></span></div>
-                            <p class="gcal-step-note" x-show="step.note" x-text="step.note"></p>
-                        </li></template>
-                    @else
-                    <template x-for="step in ev.timeline" :key="step.label"><li><b x-text="step.label"></b><span x-text="[step.at, step.note].filter(Boolean).join(' · ')"></span></li></template>
-                    @endif
-                </ol>
-                @endif
-                <a class="gcal-pop-open" :href="ev.url" x-show="ev.url" data-testid="cal-popup-open">{{ $adminView ? 'Open Task' : ($printingTeam || $routeName === 'ops-head.calendar' ? 'Open Job' : 'Open Job Review') }}</a>
-                @if($routeName === 'ops-head.calendar')
-                {{-- Operations Head: Hold (reason), Continue, Abort (reason, permanent). Aborted: both buttons are off; the record stays. --}}
-                <section class="gcal-ctl" data-testid="cal-ctl">
-                    <p class="gcal-ctl-banner is-hold" x-show="ev.held && !ev.aborted" x-cloak><b>On Hold</b><span x-text="ev.hold_reason"></span></p>
-                    <p class="gcal-ctl-banner is-abort" x-show="ev.aborted" x-cloak><b>Aborted</b><span x-text="ev.abort_reason"></span></p>
-                    <div class="gcal-ctl-btns">
-                        <button type="button" class="gcal-ctl-btn is-hold" x-show="!ev.held || ev.aborted" :disabled="!ev.can_control || ctl.busy" @click="ctlOpen('hold')" data-testid="cal-hold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>Hold</button>
-                        <button type="button" class="gcal-ctl-btn is-continue" x-show="ev.held && !ev.aborted" x-cloak :disabled="!ev.can_control || ctl.busy" @click="ctlSubmit('resume')" data-testid="cal-continue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>Continue</button>
-                        <button type="button" class="gcal-ctl-btn is-abort" :disabled="!ev.can_control || ctl.busy" @click="ctlOpen('abort')" data-testid="cal-abort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8 8 8 8"/></svg>Abort</button>
-                    </div>
-                    <form class="gcal-ctl-form" x-show="ctl.mode" x-cloak x-transition @submit.prevent="ctlSubmit(ctl.mode)">
-                        <label><span x-text="ctl.mode === 'abort' ? 'Reason for aborting' : 'Reason for the hold'"></span> <i>*</i>
-                            <textarea rows="2" maxlength="500" x-model="ctl.reason" x-ref="ctlReason" placeholder="Enter the reason (required)" data-testid="cal-ctl-reason"></textarea></label>
-                        <p class="gcal-ctl-warn" x-show="ctl.mode === 'abort'">Aborting is permanent: the job never continues and cannot be undone. Its records are kept and the Printing Manager and Printing Operator are told.</p>
-                        <p class="gcal-ctl-warn" x-show="ctl.mode === 'hold'">Printing pauses until you press Continue. The Printing Manager and Printing Operator are told.</p>
-                        <p class="gcal-ctl-err" x-show="ctl.error" x-text="ctl.error" role="alert"></p>
-                        <div class="gcal-ctl-foot">
-                            <button type="button" class="gcal-ctl-cancel" @click="ctl.mode = ''">Cancel</button>
-                            <button type="submit" class="gcal-ctl-go" :class="ctl.mode === 'abort' && 'is-abort'" :disabled="ctl.busy || !ctl.reason.trim()" x-text="ctl.busy ? 'Please wait…' : (ctl.mode === 'abort' ? 'Abort job' : 'Hold job')" data-testid="cal-ctl-submit"></button>
-                        </div>
-                    </form>
-                </section>
-                @endif
-            </div>
-        </template>
-    </div>
+    @include('operations.partials.job-popup')
 </div>
 
 @if($isAtelier)<script src="{{ asset('js/calendar-slide.js') }}?v={{ @filemtime(public_path('js/calendar-slide.js')) }}"></script>
 <script src="{{ asset('js/calendar-cloth.js') }}?v={{ @filemtime(public_path('js/calendar-cloth.js')) }}"></script>@endif
+@if($pick)<script src="{{ asset('js/calendar-pick.js') }}?v={{ @filemtime(public_path('js/calendar-pick.js')) }}"></script>@endif
+<script src="{{ asset('js/calendar-job.js') }}?v={{ @filemtime(public_path('js/calendar-job.js')) }}"></script>
 <script>
     // The big date of the "atelier" look rolls: the old number leaves upwards (downwards for an earlier day), the new one follows.
     function rollNumber(el) {
@@ -628,6 +598,7 @@
         let tile = null, asked = 0, sliding = null, way = 0, more = 0, ahead = null, month = @js($view === 'month'), days = @js($shownDays->values()), weeks = days.length / 7; // another period changes the last three
         const daysFrom = (d) => Math.round((new Date(d + 'T00:00') - new Date(todayKey + 'T00:00')) / 864e5); // from today: -2 = two days ago
         return {
+            ...calendarJob(todayKey, atelier),
             view: @js($view), waiting: false, ev: null, back2: null, found: new Set(), out: false, jobs: {}, actions: [], tab: atelier ? 'day' : 'late', open: {}, near: null, head, panel: false, acts: false, wk: @js($openWeek), dense: false, filters: false, ctl: { mode: '', reason: '', busy: false, error: '' }, sq: '', hits: 0, list: null, lf: {q:'',vertical:'',machine:'',operator:''}, day: studio || atelier ? @js($railDay) : head ? null : (window.opsCalendarDay || @js($selected)),
             init() {
                 this.startLive();
@@ -707,16 +678,12 @@
                 return week.map((n) => ({ ...n, share: size(n) / most }));
             },
             lateJobs() { return this.actions.filter((j) => j.late).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id); }, // the longest late first
-            stageOf(j) { return { collected: 4, printed: 3 }[j.key] ?? (j.timeline.some((s) => s.label === 'Printing Started') ? 2 : j.machine ? 1 : 0); }, // steps done: machine, printing, printed, collected
             strip() { // the panel's status line: a piece per job of the day, or per status of the late jobs
                 const size = (j) => Math.max(1, Number(j.sq_ft) || 0), by = {};
                 if (this.tab !== 'late') return this.dayJobs().map((j) => ({ key: j.id, tone: j.tone, size: size(j) }));
                 this.tabGroups().forEach((g) => g.jobs.forEach((j) => { (by[j.tone] ||= { key: j.tone, tone: j.tone, size: 0 }).size += size(j); }));
                 return Object.values(by);
             },
-            plain(name) { return atelier ? String(name || '').replace(/^\[[^\]]{1,20}\]\s*(?=\S)/, '') : name; }, // atelier: without a leading tag such as [DEMO]
-            monthOf(d) { return new Date(d + 'T00:00').toLocaleDateString('en-GB', d.slice(0, 4) === todayKey.slice(0, 4) ? { month: 'long' } : { month: 'short', year: 'numeric' }); }, // the year only when it is another one
-            sizeOf(j) { return j.sq_ft ? Math.round(j.sq_ft).toLocaleString('en-IN') + ' sq ft' : ''; },
             awayText(d) { const n = daysFrom(d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : n > 0 ? 'In ' + n + ' days' : -n + ' days ago'; },
             jobsText(list) { return (list.length === 1 ? '1 job' : list.length + ' jobs') + this.sqFt(list); },
             // Focus month: one week is open in full, the others stay small.
@@ -804,11 +771,6 @@
             sqFt(list) { const n = list.reduce((t, j) => t + (j.key === 'aborted' ? 0 : Number(j.sq_ft) || 0), 0); return n ? ', ' + Math.round(n).toLocaleString('en-IN') + ' sq ft' : ''; },
             shortDay(d) { return new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); },
             nearDay(d) { const n = daysFrom(d); return (n === 0 ? 'Today, ' : n === 1 ? 'Tomorrow, ' : '') + new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); },
-            dueText(j) {
-                if (! j.late) return j.waiting === 'done' ? j.status : j.time;
-                const n = -daysFrom(j.date);
-                return n < 1 ? 'Due ' + j.time : n === 1 ? '1 day late' : n + ' days late';
-            },
             // Studio side panel: the next three days with jobs after the chosen one.
             nextDays() {
                 const by = {};
@@ -825,37 +787,6 @@
                 this.$root.querySelector('[data-testid=cal-' + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? 'prev' : 'next') + ']').click();
             },
             show(id) { this.ev = this.jobs[id]; },
-            // Atelier popup: the steps that happened, then the stages the job still has to pass. The first of those is where it stands now.
-            journey() {
-                const e = this.ev, seen = {}, out = [], year = String(new Date().getFullYear());
-                const keys = { 'Awaiting Printing': 'machine', 'Machine Allocated': 'machine', 'Printing Started': 'start', 'Printing Completed': 'end', 'Collection Confirmed': 'collect', 'Put On Hold': 'hold', Aborted: 'stop' };
-                const usual = ['Print file submitted by the Designer', 'All review stages passed'];
-                e.timeline.forEach((s) => {
-                    if (s.label === 'Awaiting Printing' && ! e.machine) return; // still a stage to come
-                    const key = keys[s.label] || s.label, verified = s.label === 'Operations Verified' && ! s.by;
-                    const step = { key, label: s.label === 'Awaiting Printing' ? 'Machine Allocated' : s.label, at: (s.at || '').replace(' ' + year, '').replace(', 0', ', '), when: s.at, by: verified ? s.note : s.by, note: verified || usual.includes(s.note) ? '' : s.note, state: key === 'hold' || key === 'stop' ? key : 'done' };
-                    if (seen[key]) { step.label += ' (' + ++seen[key].n + ')'; Object.assign(seen[key].step, step); return; } // several partial collections are one step
-                    seen[key] = { n: 1, step }; out.push(step);
-                });
-                if (e.aborted || e.key === 'collected') return out;
-                const last = out[out.length - 1], now = { machine: 'Waiting for a machine', start: 'Ready to print', end: e.progress === 'Paused' ? 'Paused' : 'Printing now', collect: seen['Partially Collected'] ? 'Rest to be collected' : 'Ready to collect' };
-                [['machine', 'Machine Allocation', 'Printing Manager'], ['start', 'Printing Start', 'Printing Operator'], ['end', 'Printing Completion', 'Printing Operator'], ['collect', 'Collection', 'Collection person']]
-                    .filter(([key]) => ! seen[key]).forEach(([key, label, by], i) => out.push(i === 0 && ! seen.hold ? { key, label, state: 'next', now: now[key], note: this.since(last?.when), by } : { key, label, state: 'todo', by }));
-                return out;
-            },
-            journeyText() { const all = this.journey().filter((s) => s.state !== 'hold' && s.state !== 'stop'), n = all.filter((s) => s.state === 'done').length; return n === all.length ? (this.ev.aborted ? '' : 'All ' + n + ' steps done') : n + ' of ' + all.length + ' steps done'; },
-            since(at) { // "for 3 days": how long the job has been standing at this stage
-                const m = (Date.now() - Date.parse((at || '').replace(',', ''))) / 60000, say = (n, w) => 'for ' + n + ' ' + w + (n === 1 ? '' : 's');
-                return ! (m >= 1) ? '' : m < 60 ? say(Math.floor(m), 'minute') : m < 1440 ? say(Math.floor(m / 60), 'hour') : say(Math.floor(m / 1440), 'day');
-            },
-            details() {
-                const e = this.ev, done = (label) => e.timeline.find((s) => s.label === label)?.at;
-                if (atelier) return [['Client Name', e.client], ['Zoho Project Number', e.project_number], ['Flex Ready Deadline', e.when], ['Media Type', e.media], ['Material', e.material], ['Planned Sq. Ft.', e.sq_ft],
-                    ['Assigned Machine', e.machine], ['Printing Operator', e.operator], ['Production Progress', e.progress]]; // the times are in the timeline
-                return [['Zoho Project Number', e.project_number], ['Client Name', e.client], ['Media Type', e.media], ['Material', e.material], ['Planned Sq. Ft.', e.sq_ft],
-                    ['Flex Ready Deadline', e.when], ['Assigned Machine', e.machine], ['Production Progress', e.progress],
-                    ...[['Printing Started', done('Printing Started')], ['Printing Completed', done('Printing Completed')], ['Collected', done('Collection Confirmed')]].filter((r) => r[1])];
-            },
             dayJobs() { return this.jobsOn(this.day); },
             jobsOn(day) {
                 const order = { urgent: 0, high: 1, medium: 2, low: 3 }, at = (j) => Date.parse('2000/01/01 ' + j.time) || 0;
@@ -941,6 +872,8 @@
                     const now = this.$root.querySelector(sel), next = doc.querySelector(sel);
                     if (now && next) now.innerHTML = next.innerHTML;
                 });
+                @if($pick)this.$root.querySelectorAll('.dp-count').forEach((el) => { const next = doc.querySelector('.dp-count'); if (next) el.textContent = next.textContent; });
+                @endif
                 if (moved) { // the new period opens at its own day
                     this.day = page.dataset.day;
                     this.$nextTick(() => { const box = this.$root.querySelector('.gcal-main'), cell = this.$root.querySelector('.gcal-cell[data-date="' + this.day + '"]'); if (box && cell) box.scrollTop = cell.offsetTop - (box.clientHeight - cell.offsetHeight) / 2; });

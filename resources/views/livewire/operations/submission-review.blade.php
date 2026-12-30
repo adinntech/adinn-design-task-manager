@@ -11,7 +11,7 @@
     $inHouse = $task->printing_method === 'in_house';
     $isOutsource = $task->printing_method === 'outsource';
     $failedSummary = collect($summary)->filter(fn ($s) => $s['issues'] !== []);
-    $outsourceKeys = ['outsource_reason', 'media_type', 'square_feet', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_po_document', 'vendor_attachments', 'printing_file', 'outPoDocument', 'outVendorFiles', 'outPrintingFile'];
+    $outsourceKeys = ['outsource_reason', 'media_type', 'square_feet', 'zoho_url', 'vendor_code', 'outsource_deadline', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_po_document', 'vendor_attachments', 'printing_file', 'outPoDocument', 'outVendorFiles', 'outPrintingFile'];
     $hasOutsourceError = collect($outsourceKeys)->contains(fn ($k) => $errors->has($k) || $errors->has($k.'.*'));
     $initialModal = match (true) {
         $errors->has('holdReason') => 'hold',
@@ -78,7 +78,7 @@
                     <div><dt>Outsourcing Reason</dt><dd>{{ $outsourceJob->reasonLabel() }}</dd></div>
                     <div><dt>Media Type</dt><dd>{{ $outsourceJob->mediaTypeLabel() ?: $dash }}</dd></div>
                     <div><dt>Square Feet</dt><dd>{{ $sqFt($outsourceJob->square_feet) }} sq ft</dd></div>
-                    @if($outsourceJob->vendor_name)<div><dt>Vendor</dt><dd data-testid="opsr-vendor">{{ $outsourceJob->vendor_name }}@if($outsourceJob->vendor_contact) &middot; {{ $outsourceJob->vendor_contact }}@endif</dd></div>@endif
+                    @if($outsourceJob->vendor_name)<div><dt>Vendor</dt><dd data-testid="opsr-vendor">@if($outsourceJob->vendor_code){{ $outsourceJob->vendor_code }} &middot; @endif{{ $outsourceJob->vendor_name }}@if($outsourceJob->vendor_contact) &middot; {{ $outsourceJob->vendor_contact }}@endif</dd></div>@endif
                     <div><dt>Zoho PO</dt><dd>@if($outsourceJob->zoho_url)<a href="{{ $outsourceJob->zoho_url }}" target="_blank" rel="noopener noreferrer">Open PO</a>@else{{ $dash }}@endif</dd></div>
                 @endif
             </dl>
@@ -702,18 +702,13 @@
                     </dl>
                     @if(! $task->printing_method)
                         {{-- In-house or Outsource is decided here, at the end of the review. --}}
-                        <div class="rv-final" x-data="{ m: $wire.entangle('printingMethod') }">
+                        <div class="rv-final" x-data="{ m: $wire.entangle('printingMethod') }" @change="if ($event.target.name === 'opsr-method') { $wire.$set('confirmAt', '', false); $wire.$set('outDeadline', '', false); }">
                             @include('livewire.operations.partials.method-choice', ['tid' => 'opsr-method'])
-                            {{-- Flex Ready Deadline: asked for In-house and for Outsource. --}}
-                            <div class="rv-final-edit" x-show="m === 'in_house' || m === 'outsource'" @if(! in_array($printingMethod, ['in_house', 'outsource'], true)) style="display:none" @endif data-testid="opsr-approve-inhouse">
-                                <p class="rv-field-title">Flex Ready Deadline <span class="opsr-req-mark">*</span></p>
-                                <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-confirm-at">
-                                @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
-                                <p class="rv-help">When the print should be ready for collection by the Operational Team. This is not the campaign date.</p>
-                            </div>
                             <div class="rv-final-edit" x-show="m === 'outsource'" @if($printingMethod !== 'outsource') style="display:none" @endif data-testid="opsr-approve-outsource">
                                 @include('livewire.operations.partials.outsource-fields', ['job' => $outsourceJob, 'ctx' => 'approve'])
                             </div>
+                            {{-- The deadline is chosen last, in the calendar the popup's button opens. --}}
+                            @include('livewire.operations.partials.deadline-field', ['method' => 'm'])
                         </div>
                     @else
                     <div class="rv-final">
@@ -726,12 +721,10 @@
                         </dl>
                         <button type="button" class="rv-link" x-show="!edit" @click="edit = true" data-testid="opsr-approve-edit">{{ $inHouse ? 'Edit deadline' : 'Edit deadline and outsource details' }}</button>
                         <div x-show="edit" @if(! ($hasOutsourceError || $errors->has('flexDeadline') || ($isOutsource && ! $outsourceJob) || ($task->printing_method && ! $task->flex_ready_deadline_at))) style="display:none" @endif class="rv-final-edit">
-                            @if($isOutsource)<p class="rv-field-title">Flex Ready Deadline <span class="opsr-req-mark">*</span></p>@endif
-                            <input class="rv-control" type="datetime-local" wire:model="confirmAt" min="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Flex Ready Deadline date and time" data-testid="opsr-confirm-at">
-                            @error('flexDeadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
                             @if($isOutsource)
                                 @include('livewire.operations.partials.outsource-fields', ['job' => $outsourceJob, 'ctx' => 'approve'])
                             @endif
+                            @include('livewire.operations.partials.deadline-field', ['method' => "'".$task->printing_method."'"])
                         </div>
                     </div>
                     @endif
@@ -739,7 +732,8 @@
                 </div>
                 <footer class="rv-modal-foot">
                     <button type="button" class="rv-btn rv-btn-ghost" @click="modal = null">Cancel</button>
-                    <button type="button" class="rv-btn rv-btn-red" wire:click="completeVerification" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif wire:loading.attr="disabled" wire:target="completeVerification,outPoDocument,outVendorFiles,outPrintingFile" data-testid="opsr-do-approve"><svg class="og-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Confirm Approval</button>
+                    <button type="button" class="rv-btn rv-btn-red" x-show="! $wire.confirmAt" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif @click="$dispatch('open-deadline')" data-testid="opsr-select-deadline"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Select deadline</button>
+                    <button type="button" class="rv-btn rv-btn-red" x-show="$wire.confirmAt" @if($confirmAt === '') style="display:none" @endif wire:click="completeVerification" @if(! $task->printing_method) :disabled="! $wire.printingMethod" @endif wire:loading.attr="disabled" wire:target="completeVerification,outPoDocument,outVendorFiles,outPrintingFile" data-testid="opsr-do-approve"><svg class="og-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Confirm Approval</button>
                 </footer>
             </div>
         </div>

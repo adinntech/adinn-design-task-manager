@@ -150,7 +150,7 @@ class PrintQueueService
                 'reason' => $job?->reasonLabel(),
                 'outsource_deadline' => $job?->outsource_deadline_at?->format('d M Y · h:i A'),
                 'deadline_over' => (bool) $job?->outsource_deadline_at?->isPast(),
-                'vendor' => $job ? (trim($job->vendor_name.($job->vendor_contact ? ' · '.$job->vendor_contact : '')) ?: null) : null,
+                'vendor' => $job ? (trim(($job->vendor_code ? $job->vendor_code.' · ' : '').$job->vendor_name.($job->vendor_contact ? ' · '.$job->vendor_contact : '')) ?: null) : null,
                 'vendor_files' => collect($job?->vendor_attachments ?? [])->values()->map(fn ($f, $i) => ['name' => (string) ($f['name'] ?? 'Vendor file'), 'url' => route('operations.outsource.files', [$task->task_id, 'vendor', $i])])->all(),
                 // A job the Printing Manager moved to Outsource keeps its Operations approver.
                 'approved_by' => ($job?->approver?->role === 'printing_manager' ? null : $job?->approver?->name) ?? $cycle?->verifier?->name,

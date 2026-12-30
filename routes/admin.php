@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\LiveSheetController;
 use App\Http\Controllers\Admin\ManageEmailController;
 use App\Http\Controllers\Admin\MasterController;
+use App\Http\Controllers\Admin\PrintingModuleController;
 use App\Http\Controllers\Admin\ProgressExcelController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RequestActionController;
@@ -58,6 +59,14 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/daily-reporting/recipients', [DailyReportingController::class, 'recipients'])->name('daily-reporting.recipients');
         Route::put('/daily-reporting', [DailyReportingController::class, 'update'])->name('daily-reporting.update');
         Route::post('/daily-reporting/send', [DailyReportingController::class, 'sendNow'])->name('daily-reporting.send');
+
+        // Printing Module: the machines as a flow chart; its calendar button opens the Printing Calendar below.
+        Route::get('/printing-module', [PrintingModuleController::class, 'index'])->name('printing-module');
+        Route::post('/printing-module/machines', [PrintingModuleController::class, 'store'])->name('printing-module.machines.store');
+        Route::put('/printing-module/machines/{machine}', [PrintingModuleController::class, 'update'])->name('printing-module.machines.update');
+        Route::get('/printing-module/machines/{machine}/jobs', [PrintingModuleController::class, 'jobs'])->name('printing-module.machines.jobs');
+        Route::patch('/printing-module/machines/{machine}/speed', [PrintingModuleController::class, 'speed'])->name('printing-module.machines.speed');
+        Route::delete('/printing-module/machines/{machine}', [PrintingModuleController::class, 'destroy'])->name('printing-module.machines.destroy');
 
         // The Operations / Printing calendar, read only: every vertical, with the jobs On Hold and Aborted.
         Route::get('/printing-calendar', CalendarController::class)->name('printing-calendar');

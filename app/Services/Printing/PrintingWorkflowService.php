@@ -123,12 +123,12 @@ class PrintingWorkflowService
      * approval stays as it is; the original route, the new one, the reason, the user and the time are
      * kept in the printing history and in the Operations history.
      *
-     * @param  array<string, mixed>  $data  outsource_reason, vendor_name, vendor_contact (phone), vendor_address, zoho_url
+     * @param  array<string, mixed>  $data  outsource_reason, vendor_code, vendor_name, vendor_contact (phone), vendor_address, zoho_url
      */
     public function routeToOutsource(DesignTask $task, User $user, array $data, ?UploadedFile $document = null): OperationsOutsourceJob
     {
         $this->role($user, 'printing_manager');
-        $valid = $this->validateOutsource($data, $document);
+        $valid = $this->validateOutsource($task, $data, $document);
         $stored = $this->outsource->storeDetailFiles($task, $document ? ['zoho_po_document' => $document] : []);
 
         try {
@@ -169,10 +169,11 @@ class PrintingWorkflowService
         return $job;
     }
 
-    /** @return array{outsource_reason: string, vendor_name: string, vendor_contact: string, vendor_address: string, zoho_url: string} */
-    private function validateOutsource(array $data, ?UploadedFile $document): array
+    /** @return array{outsource_reason: string, vendor_code: string, vendor_name: string, vendor_contact: string, vendor_address: string, zoho_url: string} */
+    private function validateOutsource(DesignTask $task, array $data, ?UploadedFile $document): array
     {
-        $data = array_map(fn ($v) => is_string($v) ? trim($v) : null, array_intersect_key($data, array_flip(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_url', 'outsource_deadline'])));
+        $data = array_map(fn ($v) => is_string($v) ? trim($v) : null, array_intersect_key($data, array_flip(['outsource_reason', 'vendor_code', 'vendor_name', 'vendor_contact', 'vendor_address', 'zoho_url', 'outsource_deadline'])));
+        $data['vendor_code'] = OutsourceDetailsService::vendorCode($data['vendor_code'] ?? null);
 
         $valid = validator($data + ['zoho_document' => $document], [
             'outsource_reason' => ['required', Rule::in(array_keys(OperationsOutsourceJob::PRINTING_REASONS))],
@@ -188,7 +189,7 @@ class PrintingWorkflowService
             ...OutsourceDetailsService::vendorMessages(),
             'zoho_url.required' => 'Enter the Zoho PO URL.', 'zoho_url.url' => 'Enter a valid Zoho PO URL starting with http:// or https://.',
             'zoho_document.max' => 'The document may not be larger than 50 MB.',
-        ])->after(OutsourceDetailsService::deadlineCheck($data))->validate();
+        ])->after(OutsourceDetailsService::deadlineCheck($data, $task))->validate();
         unset($valid['zoho_document']);
         $valid['outsource_deadline_at'] = OutsourceDetailsService::deadline($data['outsource_deadline'] ?? null);
         $valid['vendor_contact'] = preg_replace('/\s+/', ' ', $valid['vendor_contact']);

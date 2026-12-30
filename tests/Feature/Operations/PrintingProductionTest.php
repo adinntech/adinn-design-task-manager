@@ -112,7 +112,7 @@ class PrintingProductionTest extends TestCase
 
     private function outsourceData(array $changes = []): array
     {
-        return $changes + ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'machine_failure', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => "12 Main Road\nGuindy, Chennai", 'zoho_url' => 'https://books.zoho.in/po/7'];
+        return $changes + ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'machine_failure', 'vendor_code' => 'V-101', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => "12 Main Road\nGuindy, Chennai", 'zoho_url' => 'https://books.zoho.in/po/7'];
     }
 
     // ------------------------------------------------------------------ allocation
@@ -219,6 +219,34 @@ class PrintingProductionTest extends TestCase
         $this->assertFalse($this->lists($task, $this->one, 'printing.jobs.index'));
     }
 
+    public function test_the_vendor_calendar_of_a_job_moved_to_outsource(): void
+    {
+        $data = fn (array $c = []) => $this->outsourceData($c + ['outsource_deadline' => now()->addDay()->format('Y-m-d').'T10:00']);
+        [$same, $other, $task] = [$this->job(['task_name' => 'Same vendor job']), $this->job(['task_name' => 'Other vendor job']), $this->job(['campaign_start_date' => now()->addDays(5)->format('Y-m-d')])];
+        $this->actingAs($this->manager);
+        $this->post(route('printing.job.outsource.store', $same->task_id), $data(['vendor_code' => 'v 101', 'vendor_name' => 'Kavi Prints']))->assertSessionHasNoErrors();
+        $this->post(route('printing.job.outsource.store', $other->task_id), $data(['vendor_code' => 'X-9']))->assertSessionHasNoErrors();
+        $this->assertSame('V101', OperationsOutsourceJob::where('design_task_id', $same->id)->value('vendor_code'));
+        $this->get(route('printing.job.outsource', $task->task_id))->assertOk()->assertSee('pt-out-select', false)->assertSee('Kavi Prints');
+
+        $at = now()->addDay()->format('Y-m-d');
+        $calendar = fn (string $id, array $q = []) => $this->get(route('printing.calendar', ['deadline' => $id, 'date' => $at] + $q));
+        $calendar($task->task_id, ['vendor' => 'v101'])->assertOk()->assertSee('Select Outsource Deadline')->assertSee('Same vendor job')->assertDontSee('Other vendor job');
+        $calendar($task->task_id)->assertOk()->assertDontSee('Same vendor job')->assertSee('Enter the vendor code');
+        $calendar($same->task_id)->assertNotFound(); // already Outsource
+
+        $url = route('printing.job.outsource.store', $task->task_id);
+        $this->post($url, $data(['outsource_deadline' => now()->addDays(5)->format('Y-m-d').'T09:00']))->assertSessionHasErrors('outsource_deadline');
+        $this->assertSame('in_house', $task->fresh()->printing_method);
+        $this->post($url, $data(['outsource_deadline' => now()->addDays(4)->format('Y-m-d').'T09:00']))->assertSessionHasNoErrors();
+
+        $this->actingAs($this->one)->get(route('printing.calendar', ['deadline' => $other->task_id]))->assertNotFound();
+        // Operations of another vertical see that the vendor is busy, not the job.
+        $mine = $this->job(['vertical' => 'outdoor', 'operations_team' => 'outdoor', 'operations_status' => 'received', 'printing_method' => null]);
+        $this->actingAs($this->user('operations', ['operation_verticals' => ['outdoor']]))->get(route('operations.calendar', ['deadline' => $mine->task_id, 'method' => 'outsource', 'vendor' => 'V101', 'date' => $at]))
+            ->assertOk()->assertSee('Job of another vertical')->assertDontSee('Same vendor job');
+    }
+
     public function test_moving_an_in_house_job_to_outsource_validates_and_keeps_the_original_decision(): void
     {
         $task = $this->job();
@@ -227,7 +255,7 @@ class PrintingProductionTest extends TestCase
         $this->actingAs($this->manager)->get(route('printing.job.outsource', $task->task_id))->assertOk()->assertSeeInOrder(['Machine Failure', 'Deadline Too Close', 'Machines Were Busy', 'Media Is Not Available']);
         $this->actingAs($this->manager)->get(route('printing.job.outsource', $task->task_id))->assertOk()
             ->assertSee('Printing Vendor Details')->assertSeeHtml('name="vendor_contact"')->assertSeeHtml('name="vendor_address"')->assertDontSeeHtml('name="vendor_info"');
-        $this->post($url, [])->assertSessionHasErrors(['outsource_reason', 'vendor_name', 'vendor_contact', 'vendor_address', 'outsource_deadline', 'zoho_url']);
+        $this->post($url, [])->assertSessionHasErrors(['outsource_reason', 'vendor_code', 'vendor_name', 'vendor_contact', 'vendor_address', 'outsource_deadline', 'zoho_url']);
         $this->post($url, $this->outsourceData(['outsource_deadline' => now()->subDay()->format('Y-m-d\TH:i')]))->assertSessionHasErrors(['outsource_deadline' => 'The Outsource Deadline must be a future date and time.']);
         $this->post($url, $this->outsourceData(['vendor_contact' => '12345', 'vendor_address' => 'Chennai']))
             ->assertSessionHasErrors(['vendor_contact' => 'Enter a valid phone number: a 10-digit mobile starting with 6–9, or a landline with STD code.', 'vendor_address' => 'The address must be at least 10 characters.']);

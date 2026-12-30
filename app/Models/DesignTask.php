@@ -13,7 +13,7 @@ class DesignTask extends Model
 
     protected $fillable = [
         'task_id', 'assigned_at', 'assigned_by', 'task_name', 'vertical', 'task_nature', 'party_type', 'party_name',
-        'contact_person', 'mobile_number', 'priority', 'due_at', 'designer_id', 'total_creatives', 'status', 'requirements',
+        'contact_person', 'mobile_number', 'priority', 'due_at', 'campaign_start_date', 'designer_id', 'total_creatives', 'status', 'requirements',
         'zoho_project_number', 'bd_approval_status', 'bd_approval_comment', 'bd_decided_by', 'bd_decided_at',
         'cloned_from_task_id', 'task_category',
         'operations_status', 'operations_handed_over_at', 'operations_handed_over_by', 'wetransfer_links',
@@ -323,6 +323,7 @@ class DesignTask extends Model
         return [
             'assigned_at' => 'datetime',
             'due_at' => 'datetime',
+            'campaign_start_date' => 'date',
             'requirements' => 'array',
             'deleted_at' => 'datetime',
             'bd_decided_at' => 'datetime',

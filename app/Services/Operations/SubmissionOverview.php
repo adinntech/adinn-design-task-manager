@@ -124,7 +124,7 @@ class SubmissionOverview
         $value = fn (string $key) => is_scalar($req[$key] ?? null) && trim((string) $req[$key]) !== '' ? trim((string) $req[$key]) : null;
 
         return array_filter([
-            'Campaign Date' => $task->requested_delivery_at?->format('d M Y, h:i A'),
+            'Campaign Date' => $task->campaign_start_date?->format('d M Y') ?? $task->requested_delivery_at?->format('d M Y, h:i A'), // older tickets: the Designer's date
             'Delivery Location' => $value('location'),
             'Delivery Address' => $value('address'),
             'Contact Person' => $value('creative_contact_person') ?? $task->contact_person,

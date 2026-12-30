@@ -3,6 +3,7 @@
 namespace App\Services\Operations;
 
 use App\Models\DesignTask;
+use App\Models\OperationsOutsourceJob;
 use App\Models\OperationsReviewCycle;
 use App\Models\PrintingAllocation;
 use App\Models\PrintingEvent;
@@ -108,6 +109,38 @@ class OperationsCalendarService
         return $this->events($user, $today->subDays(90), $today->addDays(6)->endOfDay(), $printingTeam, $head, $filters, true)
             ->filter(fn (array $e) => $e['late'] || ($e['waiting'] !== 'done' && $e['date'] >= $today->format('Y-m-d')))
             ->values();
+    }
+
+    /**
+     * The jobs given to one vendor, on their Outsource Deadline: shown while a deadline for this vendor is chosen.
+     * A job of a vertical the user does not handle only shows that the vendor is busy, not what it is.
+     *
+     * @return Collection<int, array>
+     */
+    public function vendorEvents(User $user, ?string $code, string $name, DesignTask $except, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        if ($code === null && $name === '') {
+            return collect();
+        }
+        $jobs = OperationsOutsourceJob::query()->with('task')->whereNotNull('confirmed_at')->where('design_task_id', '!=', $except->id)
+            ->where(fn ($q) => $q->when($code, fn ($w) => $w->where('vendor_code', $code))
+                ->when($name !== '', fn ($w) => $w->orWhere(fn ($o) => $o->whereNull('vendor_code')->where('vendor_name', $name)))) // saved before vendors had a code
+            ->whereBetween('outsource_deadline_at', [$from, $to->endOfDay()])->orderBy('outsource_deadline_at')->get()->filter(fn ($job) => $job->task !== null);
+        $visible = $user->isPrintingTeam() ? null : $this->submissions->scopeFor($user)->whereIn('id', $jobs->pluck('design_task_id'))->pluck('id')->flip();
+
+        return $jobs->map(function (OperationsOutsourceJob $job) use ($visible) {
+            [$task, $at] = [$job->task, $job->outsource_deadline_at];
+            $open = $visible === null || $visible->has($task->id);
+
+            return [
+                'id' => $task->id, 'task_id' => $open ? $task->task_id : '', 'task_name' => $open ? $task->task_name : 'Job of another vertical', 'client' => $open ? $task->party_name : '',
+                'project_number' => null, 'print_id' => null, 'priority' => '', 'media' => $job->mediaTypeLabel(), 'material' => null, 'sq_ft' => (string) (float) $job->square_feet,
+                'key' => 'outsource', 'status' => $at->isPast() ? 'Deadline over' : 'With the vendor', 'tone' => $at->isPast() ? 'grey' : 'blue', 'progress' => '', 'timeline' => [], 'machine' => null, 'machine_key' => null,
+                'hold_reason' => null, 'abort_reason' => null, 'operator' => null, 'operator_ids' => [], 'overdue' => false, 'late' => false, 'waiting' => 'print', 'note' => 'Due '.$at->format('g:i A'),
+                'vertical' => $open ? (string) $task->vertical : '', 'vertical_label' => $open ? (User::OPERATION_VERTICALS[$task->vertical] ?? '') : '', 'method' => 'outsource',
+                'date' => $at->format('Y-m-d'), 'when' => $at->format('D, d M Y, h:i A'), 'time' => $at->format('g:i A'), 'url' => null,
+            ];
+        })->values();
     }
 
     /**

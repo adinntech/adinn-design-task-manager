@@ -10,10 +10,16 @@ use App\Models\PrintingAllocation;
 use App\Models\PrintingCollection;
 use App\Models\PrintingEvent;
 use App\Models\User;
+use App\Services\Operations\IncomingSubmissionService;
 use App\Services\Operations\OperationsCalendarService;
+use App\Services\Operations\OutsourceDetailsService;
+use App\Services\Operations\PrintQueueService;
+use App\Services\Printing\DeadlinePlanner;
 use App\Services\Printing\MachineCatalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /** Calendar of the approved In-house jobs on their Flex Ready Deadline (Google Calendar layout), shared by the Operational Team and the Printing Team. */
@@ -31,21 +37,63 @@ class CalendarController extends Controller
         $statuses = $head ? OperationsCalendarService::HEAD_STATUSES : OperationsCalendarService::PRINT_STATUSES;
         $filters = $this->headFilters($request, $statuses); // the Head's calendar UI (cards, filters, search, range) is used by every calendar role
 
+        // Final approval: the same calendar, opened over the page to choose the Flex Ready Deadline of a job.
+        $pick = in_array($routeName, ['operations.calendar', 'printing.calendar'], true) && is_string($request->query('deadline')) ? $this->deadlinePick($request, $request->query('deadline')) : null;
+
         $range = $this->headRange($request); // custom date range picked in the mini calendar
-        $built = $calendar->build($user, is_string($request->query('view')) ? $request->query('view') : 'month', is_string($request->query('date')) ? $request->query('date') : null, $printingTeam, $head, $filters, $range, true);
+        $built = $calendar->build($user, $pick ? 'month' : (is_string($request->query('view')) ? $request->query('view') : 'month'), is_string($request->query('date')) ? $request->query('date') : ($pick['start'] ?? null), $printingTeam, $head, $filters, $range, true);
+
+        if ($pick) {
+            $built['events'] = $pick['method'] === 'outsource'
+                ? $calendar->vendorEvents($user, $pick['vendor'], $pick['vendor_name'], $pick['task'], $built['from'], $built['to'])->groupBy('date')
+                : $built['events']->map(fn ($jobs) => $this->withoutMachines($jobs));
+        }
 
         return view('operations.calendar', $built + [
+            'pick' => $pick,
             'views' => OperationsCalendarService::VIEWS,
-            'statuses' => $statuses,
+            'statuses' => $pick ? array_diff_key($statuses, ['machine_not_assigned' => 1]) : $statuses,
             'routeName' => $routeName,
             'printingTeam' => $printingTeam,
             'headView' => true,
             'today' => now()->toImmutable()->startOfDay(),
             'filters' => $filters,
             'range' => $range,
-            'actionList' => fn () => $calendar->actionList($user, $printingTeam, $head, $filters), // read only by the design that shows it
+            'actionList' => fn () => $pick ? collect() : $calendar->actionList($user, $printingTeam, $head, $filters), // read only by the design that shows it
             'headBar' => $this->headBar($built, $filters, $range !== null, $user, $head, $routeName),
         ]);
+    }
+
+    /**
+     * The job whose deadline is being chosen. In-house: the dates DeadlinePlanner found open. Outsource (or the planner
+     * switched off): any future date, so there is no list of days.
+     *
+     * @return array{task: DesignTask, method: string, vendor: ?string, vendor_name: string, plan: ?array, before: ?\Carbon\CarbonImmutable, start: string, at: ?string}
+     */
+    private function deadlinePick(Request $request, string $taskId): array
+    {
+        if ($request->user()->isPrintingTeam()) { // the Printing Manager moves an approved In-house job to Outsource
+            $task = $request->user()->role === 'printing_manager' ? app(PrintQueueService::class)->approvedTask($request->user(), $taskId) : null;
+            abort_if($task === null || $task->printing_method !== 'in_house', 404);
+            $method = 'outsource';
+        } else {
+            $submissions = app(IncomingSubmissionService::class);
+            $task = $submissions->findFor($request->user(), $taskId);
+            abort_if($task === null || ! $submissions->canReview($request->user(), $task), 404);
+            $method = $request->query('method') === 'outsource' ? 'outsource' : 'in_house';
+        }
+        $plan = $method === 'in_house' && DeadlinePlanner::enabled() ? app(DeadlinePlanner::class)->plan($task) : null;
+        $at = is_string($request->query('at')) && preg_match('/^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}$/', $request->query('at'), $m) && $m[1] >= now()->format('Y-m-d') ? $request->query('at') : null;
+
+        $text = fn (string $key) => is_string($request->query($key)) ? mb_substr(trim($request->query($key)), 0, 191) : '';
+
+        return ['task' => $task, 'method' => $method, 'vendor' => OutsourceDetailsService::vendorCode($text('vendor')), 'vendor_name' => $text('vendor_name'), 'plan' => $plan, 'before' => $plan ? null : DeadlinePlanner::campaignStart($task), 'at' => $at, 'start' => substr($at ?? $plan['earliest'] ?? now()->format('Y-m-d'), 0, 10)];
+    }
+
+    /** The Operational Team sees no machine while choosing a deadline. */
+    private function withoutMachines(Collection $jobs): Collection
+    {
+        return $jobs->map(fn (array $job) => array_merge($job, ['machine' => null, 'machine_key' => null, 'timeline' => [], 'note' => null], $job['key'] === 'machine_not_assigned' ? ['status' => 'Yet to Print'] : []));
     }
 
     /**
@@ -70,8 +118,8 @@ class CalendarController extends Controller
         if (! $ok($request->query('from')) || ! $ok($request->query('to'))) {
             return null;
         }
-        $from = \Carbon\CarbonImmutable::parse($request->query('from'))->startOfDay();
-        $to = \Carbon\CarbonImmutable::parse($request->query('to'))->startOfDay();
+        $from = CarbonImmutable::parse($request->query('from'))->startOfDay();
+        $to = CarbonImmutable::parse($request->query('to'))->startOfDay();
 
         return $from->lte($to) && $from->diffInDays($to) <= 92 ? [$from, $to] : null;
     }

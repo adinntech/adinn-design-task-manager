@@ -23,6 +23,20 @@ return [
         ],
     ],
 
+    /*
+     * Flex Ready Deadline at the final approval (DeadlinePlanner): only dates the machines can keep are offered.
+     *  - break_hours: taken off every shift for lunch, breaks, roll changing, cutting, wrapping and cleaning
+     *  - days: how far ahead a deadline can be
+     *  - preferred: vertical => machine that prints its jobs whenever it can
+     *  - enabled: false = any future date, as before
+     */
+    'planning' => [
+        'enabled' => (bool) env('DEADLINE_PLANNER', true),
+        'break_hours' => 1.5,
+        'days' => 60,
+        'preferred' => ['roadshow' => 'grando_solvent'],
+    ],
+
     /* Weekly timings until the Printing Manager saves others: [Printing Operator 1, Printing Operator 2]; null = closed. */
     'default_shifts' => [
         'mon' => [['07:00', '15:00'], ['15:00', '23:00']],

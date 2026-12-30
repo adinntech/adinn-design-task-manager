@@ -386,3 +386,21 @@ textarea.rv-control{min-height:84px;resize:vertical}
     .ops-shell.ops-team .opsr-root .rv-info-top{flex-wrap:wrap;padding:0 0 14px 18px}
     .ops-shell.ops-team .opsr-root .rv-ret-info{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Flex Ready Deadline of the approval popup: the chosen date, and the full calendar it is chosen in */
+.fd-field{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:11px 14px;border:1px solid #D9DBE0;border-radius:10px;background:#fff;color:var(--rv-ink);font:inherit;font-size:13.5px;font-weight:600;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.fd-field:hover{border-color:#B9BDC5}
+.fd-field:focus-visible{outline:none;border-color:var(--rv-red-2);box-shadow:0 0 0 3px var(--rv-red-soft)}
+.fd-field svg{width:18px;height:18px;color:var(--rv-red)}
+.fd-field span{flex:1}
+.fd-field em{font-style:normal;font-size:13px;color:var(--rv-red)}
+.fd-full{position:fixed;inset:0;z-index:2000;background:#fff;animation:fd-in .22s ease-out}
+html:has(.fd-full:not([style*=none])){overflow:hidden}
+.fd-full iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .2s}
+.fd-full.is-ready iframe{opacity:1}
+.fd-wait{position:absolute;inset:0;display:grid;place-content:center;font-size:13.5px;color:var(--rv-muted)}
+.fd-full.is-ready .fd-wait{display:none}
+@keyframes fd-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.fd-full{animation:none}}
+
+.ops-shell .rv-modal-foot .rv-btn-red:disabled{background:#E9E9EC;border-color:#E9E9EC;color:#9A9AA2;box-shadow:none;cursor:not-allowed}

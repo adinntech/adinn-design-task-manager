@@ -60,6 +60,8 @@ class SubmissionReview extends Component
     /** Outsource Deadline ("2026-12-25T18:00"), mandatory for an Outsource job. */
     public string $outDeadline = '';
 
+    public string $outVendorCode = '';
+
     public string $outVendorName = '';
 
     public string $outVendorPhone = '';
@@ -418,7 +420,7 @@ class SubmissionReview extends Component
     {
         return [
             'outsource_reason' => $this->outReason, 'media_type' => $this->outMediaType, 'square_feet' => $this->outSqFt,
-            'zoho_url' => $this->outZohoUrl, 'vendor_name' => $this->outVendorName,
+            'zoho_url' => $this->outZohoUrl, 'vendor_code' => $this->outVendorCode, 'vendor_name' => $this->outVendorName,
             'vendor_contact' => $this->outVendorPhone, 'vendor_address' => $this->outVendorAddress,
             'outsource_deadline' => $this->outDeadline,
         ];
@@ -440,6 +442,7 @@ class SubmissionReview extends Component
             $this->outMediaType = (string) $job->media_type;
             $this->outSqFt = rtrim(rtrim(number_format((float) $job->square_feet, 2, '.', ''), '0'), '.');
             $this->outZohoUrl = (string) $job->zoho_url;
+            $this->outVendorCode = (string) $job->vendor_code;
             $this->outVendorName = (string) $job->vendor_name;
             $this->outVendorPhone = (string) $job->vendor_contact;
             $this->outVendorAddress = (string) $job->vendor_address;
@@ -529,6 +532,7 @@ class SubmissionReview extends Component
             'job' => $overview->jobInformation($task),
             'design' => $overview->designDetails($task, $cycle),
             'delivery' => $overview->campaignDelivery($task),
+            'vendors' => $canReview ? app(OutsourceDetailsService::class)->vendors() : [],
             'files' => $overview->downloadFiles($task),
             'bdGroups' => $overview->referenceGroups($task),
             'resubmission' => $overview->resubmission($task),

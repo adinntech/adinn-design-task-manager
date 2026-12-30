@@ -334,6 +334,7 @@ class TaskController extends Controller
                 'after_or_equal:today',
                 'before_or_equal:'.$this->maximumAllowedDueDate()->format('Y-m-d H:i:s'),
             ],
+            'campaign_start_date' => $this->campaignDateRule($request),
             'designer_id' => [
                 'required',
                 Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'designer')->where('is_active', true)),
@@ -425,6 +426,7 @@ class TaskController extends Controller
                     'mobile_number' => $data['mobile_number'] ?? '',
                     'priority' => $data['priority'],
                     'due_at' => $data['due_at'],
+                    'campaign_start_date' => $data['campaign_start_date'] ?? null,
                     'designer_id' => $data['designer_id'],
                     'total_creatives' => $data['total_creatives'],
                     'status' => 'assigned_tasks',
@@ -481,6 +483,7 @@ class TaskController extends Controller
                 'mobile_number' => $data['mobile_number'] ?? '',
                 'priority' => $data['priority'],
                 'due_at' => $data['due_at'],
+                'campaign_start_date' => $data['campaign_start_date'] ?? null,
                 'designer_id' => $data['designer_id'],
                 'total_creatives' => $data['total_creatives'],
                 'status' => 'assigned_tasks',
@@ -881,6 +884,12 @@ class TaskController extends Controller
             ->with('success', 'Task saved as draft.');
     }
 
+    /** Mandatory on the web form. An installed app that does not send it yet can still create tasks. */
+    protected function campaignDateRule(Request $request): array
+    {
+        return [$request->is('api/*') ? 'nullable' : 'required', 'date', 'after_or_equal:today'];
+    }
+
     /**
      * Collapse everything outside the base task columns and the uploaded files
      * into the requirements JSON blob, including the dimension/size/media-size
@@ -892,7 +901,7 @@ class TaskController extends Controller
     {
         $baseKeys = [
             'task_name', 'vertical', 'zoho_project_number', 'task_nature', 'party_type', 'party_name', 'contact_person',
-            'mobile_number', 'priority', 'due_at', 'designer_id', 'bd_id', 'total_creatives',
+            'mobile_number', 'priority', 'due_at', 'campaign_start_date', 'designer_id', 'bd_id', 'total_creatives',
         ];
 
         $requirements = collect($data)
@@ -1025,6 +1034,7 @@ class TaskController extends Controller
             'mobile_number' => $data['mobile_number'] ?? '',
             'priority' => $data['priority'] ?? 'low',
             'due_at' => $data['due_at'] ?? null,
+            'campaign_start_date' => $data['campaign_start_date'] ?? null,
             'designer_id' => null,
             'total_creatives' => $data['total_creatives'] ?? null,
             'status' => 'draft',
@@ -1058,6 +1068,7 @@ class TaskController extends Controller
             'mobile_number' => array_key_exists('mobile_number', $data) ? $data['mobile_number'] : $task->mobile_number,
             'priority' => $data['priority'] ?? $task->priority,
             'due_at' => array_key_exists('due_at', $data) && $data['due_at'] ? $data['due_at'] : $task->due_at,
+            'campaign_start_date' => $data['campaign_start_date'] ?? $task->campaign_start_date,
             'total_creatives' => $data['total_creatives'] ?? $task->total_creatives,
         ]);
 
@@ -1228,6 +1239,7 @@ class TaskController extends Controller
             'mobile_number' => ['nullable', 'digits:10'],
             'priority' => ['nullable', Rule::in(['low', 'medium', 'high', 'urgent'])],
             'due_at' => ['nullable', 'date'],
+            'campaign_start_date' => ['nullable', 'date'],
             'designer_id' => ['nullable', 'integer'],
             'total_creatives' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'draft_id' => ['nullable', 'integer'],
@@ -1245,7 +1257,7 @@ class TaskController extends Controller
     {
         $baseKeys = [
             'task_name', 'vertical', 'zoho_project_number', 'task_nature', 'party_type', 'party_name', 'contact_person',
-            'mobile_number', 'priority', 'due_at', 'designer_id', 'total_creatives', 'draft_id',
+            'mobile_number', 'priority', 'due_at', 'campaign_start_date', 'designer_id', 'total_creatives', 'draft_id',
             '_token', '_method',
         ];
 

@@ -24,7 +24,7 @@
         @if(in_array(auth()->user()->role ?? null, ['operations', 'printing_manager', 'printer'], true))<link rel="stylesheet" href="{{ asset('css/ops-ui.css') }}?v={{ @filemtime(public_path('css/ops-ui.css')) }}">@endif
         @stack('calendar-look')
     @elseif(request()->routeIs('admin.printing-calendar'))
-        {{-- Admin: the same calendar beside the admin sidebar. --}}
+        {{-- Admin: the same calendar, full screen. --}}
         @foreach(['ops-head-calendar', 'admin-printing-calendar'] as $css)<link rel="stylesheet" href="{{ asset("css/{$css}.css") }}?v={{ @filemtime(public_path("css/{$css}.css")) }}">@endforeach
         @stack('calendar-look')
     @endif
@@ -139,12 +139,13 @@
     $opsShell = $opsModule || $printModule;
     // Operations Head: Calendar only, full screen, no sidebar (profile and Logout are in the header menu).
     $calPage = $opsShell && request()->routeIs('operations.calendar', 'printing.calendar');
-    $headOnly = $role === 'operations_head' || $calPage; // calendar page: no sidebar, like the Operations Head's
-    $calFab = $opsShell && ! request()->routeIs('operations.calendar', 'printing.calendar', 'ops-head.calendar');
+    $adminCal = request()->routeIs('admin.printing-calendar'); // opened from Printing Module: full screen, closed with X
+    $headOnly = $role === 'operations_head' || $calPage || $adminCal; // calendar page: no sidebar, like the Operations Head's
+    $calFab = $opsShell && $role !== 'operations' && ! /* Operations open it from the final approval only */ request()->routeIs('operations.calendar', 'printing.calendar', 'ops-head.calendar');
     $opsInitials = $opsShell ? collect(preg_split('/\s+/', trim((string) auth()->user()->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('') : '';
 @endphp
 
-<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $headOnly ? 'ops-head-shell' : '' }} {{ request()->routeIs('admin.printing-calendar') ? 'ops-head-shell admin-cal' : '' }} {{ $calFab ? 'has-cal-fab' : '' }} {{ $role === 'operations' ? 'ops-team' : '' }} {{ $printModule ? 'print-team' : '' }}" x-data="{ mobileNav: false }">
+<div class="workspace-shell {{ $opsShell ? 'ops-shell' : '' }} {{ $headOnly ? 'ops-head-shell' : '' }} {{ $adminCal ? 'admin-cal' : '' }} {{ $calFab ? 'has-cal-fab' : '' }} {{ $role === 'operations' ? 'ops-team' : '' }} {{ $printModule ? 'print-team' : '' }}" x-data="{ mobileNav: false }">
     @unless($headOnly)
     <aside class="workspace-sidebar" id="workspaceSidebar" :class="{ 'is-open': mobileNav }">
         <div class="sidebar-brand">
@@ -167,7 +168,7 @@
                 <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}"><span>◉</span>User Management</a>
                 <a href="{{ route('admin.tasks.index') }}" class="{{ request()->routeIs('admin.tasks.*') ? 'active' : '' }}"><span>▤</span>Task Monitoring</a>
                 <a href="{{ route('admin.manage-email.index') }}" class="{{ request()->routeIs('admin.manage-email.*') ? 'active' : '' }}"><span>✉</span>Manage Email</a>
-                <a href="{{ route('admin.printing-calendar') }}" class="{{ request()->routeIs('admin.printing-calendar') ? 'active' : '' }}" data-testid="admin-nav-printing-calendar"><span>▣</span>Printing Calendar</a>
+                <a href="{{ route('admin.printing-module') }}" class="{{ request()->routeIs('admin.printing-module') ? 'active' : '' }}" data-testid="admin-nav-printing-module"><span>▣</span>Printing Module</a>
                 <a href="{{ route('admin.daily-reporting.index') }}" class="{{ request()->routeIs('admin.daily-reporting.*') ? 'active' : '' }}"><span>✎</span>Daily Reporting</a>
                 <a href="{{ route('admin.master.index') }}" class="{{ request()->routeIs('admin.master.*') ? 'active' : '' }}"><span>⌘</span>Master Controls</a>
                 <a href="{{ route('admin.activity.index') }}" class="{{ request()->routeIs('admin.activity.*') ? 'active' : '' }}"><span>↻</span>System Activity</a>
@@ -358,6 +359,9 @@
                     @endif
                 @else
                     <div class="topbar-avatar" title="{{ auth()->user()->name }}">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
+                    @if($adminCal)
+                        <a class="ops-cal-close" data-cal-go href="{{ route('admin.printing-module') }}" aria-label="Close calendar" title="Close calendar" data-testid="cal-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></a>
+                    @endif
                 @endif
             </div>
         </header>

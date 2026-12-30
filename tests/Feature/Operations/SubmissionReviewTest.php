@@ -294,13 +294,13 @@ class SubmissionReviewTest extends TestCase
             ->call('completeVerification')->assertHasErrors(['outsource_reason', 'media_type', 'zoho_url', 'vendor_name', 'vendor_contact', 'vendor_address'])
             ->assertHasNoErrors(['square_feet', 'zoho_po_document', 'vendor_attachments']);
         $page()->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '-4')->set('outZohoUrl', 'not a url')
-            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', 'call me')->set('outVendorAddress', 'Anna Nagar, Chennai')
+            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorCode', 'v-101')->set('outVendorName', 'ABC Prints')->set('outVendorPhone', 'call me')->set('outVendorAddress', 'Anna Nagar, Chennai')
             ->call('completeVerification')->assertHasErrors(['zoho_url', 'vendor_contact'])->assertHasNoErrors(['square_feet']);
         $this->assertSame(['under_review', null], [$task->fresh()->operations_status, $task->fresh()->printing_method]);
 
         $page()->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')
             ->set('outSqFt', '120.5')->set('outZohoUrl', 'https://books.zoho.in/po/77')
-            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '+91 98765 43210')->set('outVendorAddress', '12 Anna Salai, Chennai 600002')
+            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorCode', 'v-101')->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '+91 98765 43210')->set('outVendorAddress', '12 Anna Salai, Chennai 600002')
             ->set('outPrintingFile', UploadedFile::fake()->create('print.pdf', 10))
             ->call('completeVerification')->assertHasNoErrors()->assertRedirect();
 
@@ -387,7 +387,7 @@ class SubmissionReviewTest extends TestCase
             ->set('printingMethod', 'outsource')->set('confirmAt', '2040-01-10T17:00')
             ->set('outReason', 'flex_size_huge')->set('outMediaType', 'vinyl')->set('outSqFt', '60')->set('outZohoUrl', 'https://books.zoho.in/po/9')
             ->set('outPoDocument', UploadedFile::fake()->create('po.pdf', 10))
-            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '9876543210')->set('outVendorAddress', 'Anna Nagar, Chennai')
+            ->set('outDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('outVendorCode', 'v-101')->set('outVendorName', 'ABC Prints')->set('outVendorPhone', '9876543210')->set('outVendorAddress', 'Anna Nagar, Chennai')
             ->set('outPrintingFile', UploadedFile::fake()->create('print.pdf', 10))
             ->call('completeVerification')->assertHasNoErrors()->assertRedirect();
         $task->refresh();
@@ -629,7 +629,7 @@ class SubmissionReviewTest extends TestCase
         Storage::fake('local');
         $task = $this->submission();
         $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00',
-            ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'vinyl', 'square_feet' => '40', 'zoho_url' => 'https://books.zoho.in/po/1', 'vendor_name' => 'PrintHub '.$this->tag, 'vendor_contact' => '9876543210', 'vendor_address' => 'Plot 4, Guindy, Chennai'],
+            ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'vendor_code' => 'V-101', 'media_type' => 'vinyl', 'square_feet' => '40', 'zoho_url' => 'https://books.zoho.in/po/1', 'vendor_name' => 'PrintHub '.$this->tag, 'vendor_contact' => '9876543210', 'vendor_address' => 'Plot 4, Guindy, Chennai'],
             ['zoho_po_document' => UploadedFile::fake()->create('po.pdf', 10), 'vendor_attachments' => [UploadedFile::fake()->create('vendor.pdf', 10)], 'printing_file' => UploadedFile::fake()->create('print.pdf', 10)]);
         $this->completeAllStages($task);
 

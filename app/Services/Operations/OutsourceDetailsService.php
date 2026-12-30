@@ -6,6 +6,7 @@ use App\Models\DesignTask;
 use App\Models\OperationsOutsourceJob;
 use App\Models\OperationsReviewCycle;
 use App\Models\User;
+use App\Services\Printing\DeadlinePlanner;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -91,16 +92,19 @@ class OutsourceDetailsService
     public const DETAIL_LABELS = [
         'outsource_reason' => 'Reason', 'media_type' => 'Media Type', 'square_feet' => 'Sq/Ft',
         'zoho_po_document' => 'Zoho PO Document', 'zoho_url' => 'Zoho PO URL',
-        'vendor_attachments' => 'Vendor Attachments', 'design_file' => 'Printing File', 'vendor_name' => 'Vendor Name',
+        'vendor_attachments' => 'Vendor Attachments', 'design_file' => 'Printing File', 'vendor_code' => 'Vendor Code', 'vendor_name' => 'Vendor Name',
         'vendor_contact' => 'Vendor Phone No', 'vendor_address' => 'Vendor Address', 'outsource_deadline' => 'Outsource Deadline',
     ];
 
     /** Validator hook: the deadline's error is reported together with the other field errors. */
-    public static function deadlineCheck(array $data): \Closure
+    public static function deadlineCheck(array $data, ?DesignTask $task = null): \Closure
     {
-        return function ($validator) use ($data) {
+        return function ($validator) use ($data, $task) {
             try {
-                self::deadline($data['outsource_deadline'] ?? null);
+                $at = self::deadline($data['outsource_deadline'] ?? null);
+                if ($task) {
+                    DeadlinePlanner::ensureBeforeCampaign($task, $at, 'outsource_deadline', 'Outsource Deadline');
+                }
             } catch (ValidationException $e) {
                 foreach ($e->errors() as $key => $messages) {
                     $validator->errors()->add($key, $messages[0]);
@@ -156,6 +160,7 @@ class OutsourceDetailsService
             'media_type' => $data['media_type'] ?? null,
             'square_feet' => $data['square_feet'] ?? null,
             'zoho_url' => $data['zoho_url'] ?? null,
+            'vendor_code' => self::vendorCode($data['vendor_code'] ?? null),
             'vendor_name' => ($data['vendor_name'] ?? '') ?: null,
             'vendor_contact' => ($data['vendor_contact'] ?? '') ?: null,
             'vendor_address' => ($data['vendor_address'] ?? '') ?: null,
@@ -193,7 +198,7 @@ class OutsourceDetailsService
             'printing_file.required' => 'Attach the printing file.',
             'printing_file.file' => 'Attach the printing file as a file.',
             'printing_file.max' => 'The printing file may not be larger than 50 MB.',
-        ])->after(self::deadlineCheck($data))->validate();
+        ])->after(self::deadlineCheck($data, $task))->validate();
         $deadline = self::deadline($data['outsource_deadline'] ?? null);
 
         return [
@@ -202,6 +207,7 @@ class OutsourceDetailsService
             'media_type' => $valid['media_type'],
             'square_feet' => round((float) $valid['square_feet'], 2),
             'zoho_url' => $valid['zoho_url'],
+            'vendor_code' => $valid['vendor_code'] ?? null,
             'vendor_name' => $valid['vendor_name'],
             'vendor_contact' => preg_replace('/\s+/', ' ', $valid['vendor_contact']),
             'vendor_address' => preg_replace('/[ \t]+/', ' ', $valid['vendor_address']),
@@ -217,6 +223,8 @@ class OutsourceDetailsService
     public static function vendorRules(): array
     {
         return [
+            // Mandatory on the web forms. An installed app that does not send it yet can still approve.
+            'vendor_code' => ['bail', request()->is('api/*') ? 'nullable' : 'required', 'string', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9\/_-]*$/'],
             'vendor_name' => ['bail', 'required', 'string', 'min:2', 'max:191', 'regex:/\p{L}/u'],
             'vendor_contact' => ['bail', 'required', 'string', 'max:20', function ($attr, $value, $fail) {
                 if (! self::validPhone((string) $value)) {
@@ -234,10 +242,31 @@ class OutsourceDetailsService
         ];
     }
 
+    /** One spelling of a vendor code: "v 101" and "V101" are the same vendor. */
+    public static function vendorCode(mixed $value): ?string
+    {
+        return is_string($value) ? (mb_strtoupper(preg_replace('/\s+/', '', $value)) ?: null) : null;
+    }
+
+    /**
+     * The vendors used so far with their latest details, so that a known code fills in the rest of the form.
+     *
+     * @return array<string, array{name: string, phone: string, address: string}>
+     */
+    public function vendors(): array
+    {
+        return OperationsOutsourceJob::query()->whereIn('id', OperationsOutsourceJob::query()->selectRaw('MAX(id)')->whereNotNull('vendor_code')->groupBy('vendor_code'))
+            ->orderBy('vendor_code')->get(['vendor_code', 'vendor_name', 'vendor_contact', 'vendor_address'])
+            ->mapWithKeys(fn ($v) => [$v->vendor_code => ['name' => (string) $v->vendor_name, 'phone' => (string) $v->vendor_contact, 'address' => (string) $v->vendor_address]])->all();
+    }
+
     /** @return array<string, string> */
     public static function vendorMessages(): array
     {
         return [
+            'vendor_code.required' => 'Enter the vendor code.',
+            'vendor_code.regex' => 'The vendor code may contain only letters, numbers, - / and _.',
+            'vendor_code.max' => 'The vendor code may not be longer than 30 characters.',
             'vendor_name.required' => 'Enter the vendor name.',
             'vendor_name.min' => 'The vendor name must be at least 2 characters.',
             'vendor_name.regex' => 'The vendor name must contain letters.',
@@ -371,7 +400,7 @@ class OutsourceDetailsService
     {
         return 'Reason: '.$job->reasonLabel().'. Media Type: '.$job->mediaTypeLabel().'. Sq/Ft: '.rtrim(rtrim(number_format((float) $job->square_feet, 2, '.', ''), '0'), '.')
             .'. Zoho PO URL: '.$job->zoho_url.'. Zoho PO Document: '.($job->zoho_po_document['name'] ?? '-')
-            .'. Vendor Name: '.($job->vendor_name ?: '-').'. Vendor Phone No: '.($job->vendor_contact ?: '-').'. Vendor Address: '.($job->vendor_address ?: '-')
+            .'. Vendor Code: '.($job->vendor_code ?: '-').'. Vendor Name: '.($job->vendor_name ?: '-').'. Vendor Phone No: '.($job->vendor_contact ?: '-').'. Vendor Address: '.($job->vendor_address ?: '-')
             .($job->vendor_attachments ? '. Vendor Attachments: '.collect($job->vendor_attachments)->pluck('name')->join(', ') : '')
             .'. Printing File: '.($job->design_file['name'] ?? '-')
             .'. Outsource Deadline: '.($job->outsource_deadline_at?->format('d M Y, h:i A') ?? '-').'.';
@@ -388,6 +417,7 @@ class OutsourceDetailsService
             'zoho_url' => (string) $job->zoho_url,
             'vendor_attachments' => collect($job->vendor_attachments ?? [])->pluck('path')->join('|'),
             'design_file' => (string) ($job->design_file['path'] ?? ''),
+            'vendor_code' => (string) $job->vendor_code,
             'vendor_name' => (string) $job->vendor_name,
             'vendor_contact' => (string) $job->vendor_contact,
             'vendor_address' => (string) $job->vendor_address,
@@ -408,6 +438,7 @@ class OutsourceDetailsService
         }
 
         $data = array_map(fn ($v) => is_string($v) ? trim($v) : $v, $data);
+        $data['vendor_code'] = self::vendorCode($data['vendor_code'] ?? null);
         $vendorFiles = array_values(array_filter($vendorFiles, fn ($f) => $f instanceof UploadedFile));
         $approved = collect($this->approvedFiles($task))->keyBy('index');
 
@@ -415,6 +446,7 @@ class OutsourceDetailsService
             'outsource_reason' => ['required', 'string', Rule::in(array_keys(OperationsOutsourceJob::REASONS))],
             'media_type' => ['required', 'string', Rule::in(array_keys(DesignTask::MEDIA_TYPES))],
             'square_feet' => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'vendor_code' => self::vendorRules()['vendor_code'],
             'vendor_name' => ['required', 'string', 'max:191'],
             'vendor_contact' => ['nullable', 'string', 'max:191'],
             'vendor_address' => ['nullable', 'string', 'max:1000'],
@@ -440,6 +472,7 @@ class OutsourceDetailsService
             'square_feet.required' => 'Enter the square feet.',
             'square_feet.numeric' => 'Square feet must be a number, for example 120 or 120.5.',
             'square_feet.gt' => 'Square feet must be more than 0.',
+            ...array_intersect_key(self::vendorMessages(), array_flip(['vendor_code.required', 'vendor_code.regex', 'vendor_code.max'])),
             'vendor_name.required' => 'Enter the vendor name.',
             'zoho_url.required_without' => 'Enter the Zoho URL or upload the Zoho PO document.',
             'zoho_url.url' => 'Enter a valid Zoho URL starting with http:// or https://.',
@@ -450,7 +483,7 @@ class OutsourceDetailsService
             'design_file.required' => 'Select the verified design file.',
             'design_upload.required' => 'Upload the verified design file.',
             'design_upload.max' => 'The design file may not be larger than 50 MB.',
-        ])->after(self::deadlineCheck($data))->validate();
+        ])->after(self::deadlineCheck($data, $task))->validate();
         $deadline = self::deadline($data['outsource_deadline'] ?? null);
 
         // Files are stored first; if the confirmation fails they are removed again.

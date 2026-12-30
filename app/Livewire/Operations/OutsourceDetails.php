@@ -31,6 +31,8 @@ class OutsourceDetails extends Component
 
     public string $squareFeet = '';
 
+    public string $vendorCode = '';
+
     public string $vendorName = '';
 
     public string $vendorContact = '';
@@ -80,6 +82,7 @@ class OutsourceDetails extends Component
                 'outsource_reason' => $this->outsourceReason,
                 'media_type' => $this->mediaType,
                 'square_feet' => $this->squareFeet,
+                'vendor_code' => $this->vendorCode,
                 'vendor_name' => $this->vendorName,
                 'vendor_contact' => $this->vendorContact,
                 'vendor_address' => $this->vendorAddress,
@@ -90,7 +93,7 @@ class OutsourceDetails extends Component
             ], $this->zohoPo, $this->vendorFiles, $this->designFile === 'upload' ? $this->designUpload : null);
         } catch (ValidationException $e) {
             // Map the service's keys onto this form's fields.
-            $map = ['outsource_reason' => 'outsourceReason', 'media_type' => 'mediaType', 'square_feet' => 'squareFeet', 'vendor_name' => 'vendorName',
+            $map = ['outsource_reason' => 'outsourceReason', 'media_type' => 'mediaType', 'square_feet' => 'squareFeet', 'vendor_code' => 'vendorCode', 'vendor_name' => 'vendorName',
                 'vendor_contact' => 'vendorContact', 'vendor_address' => 'vendorAddress', 'vendor_info' => 'vendorInfo', 'zoho_url' => 'zohoUrl', 'outsource_deadline' => 'outsourceDeadline',
                 'zoho_po_document' => 'zohoPo', 'design_file' => 'designFile', 'design_upload' => 'designUpload'];
             foreach ($e->errors() as $key => $messages) {

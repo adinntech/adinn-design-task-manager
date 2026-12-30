@@ -1,0 +1,57 @@
+/* The calendar while it is used to choose a deadline (operations.calendar / printing.calendar ?deadline=…). */
+.notif-bell-wrap,.ops-shell .ops-profile,.app-toasts{display:none!important}
+.gcal-pick .gcal-views{display:none!important} /* the day panel with the time stands beside the month only */
+.gcal-pick :is(.gcal-row,.gcal-tag,.at-job){pointer-events:none}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free:not(.is-sel)::before{background:#fff;box-shadow:inset 0 0 0 1px #DAD3D5}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free:not(.is-sel):hover::before{background:#FFF3F2;box-shadow:inset 0 0 0 1px #E9A9A4}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free>*{opacity:1}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free .gcal-daynum{color:var(--ink);font-weight:600}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free.is-sel .gcal-daynum{color:var(--accent)}
+/* not available: no card any more, only a quiet ground with the reason; a day that is over has nothing at all */
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-shut{cursor:not-allowed}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-shut::before,.gcal.gcal-atelier.gcal-pick .gcal-cell.is-shut:hover::before{background:#F3F2F3;box-shadow:none}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-off::before,.gcal.gcal-atelier.gcal-pick .gcal-cell.is-off:hover::before{background:none;box-shadow:none}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-shut .gcal-daynum{color:#A9A3A5!important;font-weight:450;background:none!important}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-shut>:not(.gcal-daynum,.dp-cap,.dp-campaign){opacity:.6}
+.gcal.gcal-atelier.gcal-pick .at-n{display:none}
+.gcal.gcal-atelier.gcal-pick .gcal-cell .dp-cap{position:absolute;top:calc(var(--top) + 5px);right:14px;font-size:12px;font-weight:550;line-height:1.3;color:#94898C}
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free .dp-cap{color:#2C7A4B}
+
+.gcal.gcal-atelier.gcal-pick .gcal-cell .dp-campaign{position:absolute;left:14px;bottom:12px;padding:3px 8px;border-radius:7px;background:var(--accent);color:#fff;font-size:11.5px;font-weight:650;line-height:1.3;opacity:1!important;filter:none}
+.gcal.gcal-atelier>.dp-facts{grid-area:2/2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 26px;margin-top:14px;padding-inline:2px;font-size:13px;color:#3B3335}
+.dp-facts p{margin:0}
+.dp-facts b{margin-right:8px;font-weight:650;color:#171213}
+.dp-facts small{margin-right:6px;font-size:12.5px;color:#7A7073}
+.dp-key{display:flex;gap:16px;margin-left:auto!important;font-size:12.5px}
+.dp-key span{display:inline-flex;align-items:center;gap:7px}
+.dp-key i{width:14px;height:14px;border-radius:4px;background:#fff;box-shadow:inset 0 0 0 1px #CFC9CB}
+.dp-key i.is-shut{background:#E6E4E5;box-shadow:none}
+
+.at-foot.dp{display:grid;gap:10px;padding:10px var(--pad) var(--pad)}
+.dp p{margin:0;font-size:12.5px;line-height:1.45;color:rgba(255,255,255,.82)}
+.dp .dp-why{font-size:13.5px;font-weight:600;color:#fff}
+.dp-now{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:550;color:rgba(255,255,255,.82)}
+.dp-now b{font-size:19px;font-weight:650;letter-spacing:-.02em;color:#fff}
+.dp-time{display:grid;gap:8px}
+.dp-hours small{display:block;margin-bottom:4px;font-size:11.5px;font-weight:500;color:rgba(255,255,255,.7)}
+.dp-hours>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.dp :is(.dp-hours,.dp-mins) button{height:30px;padding:0;border:0;border-radius:9px;background:rgba(255,255,255,.13);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
+.dp :is(.dp-hours,.dp-mins) button:hover:not(:disabled):not(.is-on){background:rgba(255,255,255,.26)}
+.dp :is(.dp-hours,.dp-mins) button.is-on{background:#fff;color:#A31515}
+.dp .dp-hours button:disabled{background:none;color:rgba(255,255,255,.34);cursor:not-allowed}
+.dp-mins{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:2px}
+.dp .dp-mins button{height:34px}
+.dp-set{height:44px;border:0;border-radius:12px;background:#fff;color:#A31515;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;transition:background .2s,opacity .2s}
+.dp-set:hover:not(:disabled){background:#FFE9E7}
+.dp-set:disabled{opacity:.4;cursor:not-allowed}
+@media (max-width:900px){.gcal.gcal-atelier>.dp-facts{grid-area:auto}.dp-key{margin-left:0!important}}
+@media (max-width:900px){.gcal.gcal-atelier.gcal-pick .gcal-cell .dp-campaign{left:50%;bottom:6px;width:8px;height:8px;margin-left:-4px;padding:0;border-radius:50%;font-size:0}}
+.dp-quick{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:#7A7073}
+.dp-quick span{margin-right:4px}
+.dp-quick button{height:36px;padding:0 14px;border:0;border-radius:18px;background:#F4F1F2;color:#171213;font:inherit;font-size:13px;cursor:pointer;transition:background .15s,color .15s}
+.dp-quick button b{font-weight:600}
+.dp-quick button:hover{background:#FBE3E1}
+.dp-quick button.is-on{background:var(--accent);color:#fff}
+@media (max-width:900px){.dp-quick{flex:1 1 100%;order:3;margin:0;flex-wrap:wrap}.gcal.gcal-atelier.gcal-pick .gcal-cell .dp-cap{display:none}}
+/* a day of the next or the last month can be chosen too: as clear as the others */
+.gcal.gcal-atelier.gcal-pick .gcal-cell.is-free.is-out>*{opacity:1}

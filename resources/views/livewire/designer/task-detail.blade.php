@@ -479,6 +479,7 @@
                                 'Task Nature' => ucwords(str_replace('_', ' ', $task->task_nature)),
                                 'Priority' => ucfirst($task->priority),
                                 'Due Date' => \Illuminate\Support\Carbon::parse($task->due_at)->format('d M Y · h:i A'),
+                                'Campaign Start Date' => $task->campaign_start_date?->format('d M Y') ?? '—',
                                 'Assigned By' => $task->assigner?->name ?? 'BD',
                                 'Assigned At' => \Illuminate\Support\Carbon::parse($task->assigned_at)->format('d M Y'),
                                 'Total Creatives' => $task->total_creatives,

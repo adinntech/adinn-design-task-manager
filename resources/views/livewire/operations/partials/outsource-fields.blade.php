@@ -32,11 +32,6 @@
         @error('zoho_url')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
     </div>
     <div class="jr-field">
-        <label for="outDl-{{ $ctx }}">Outsource Deadline <span class="opsr-req-mark">*</span></label>
-        <input id="outDl-{{ $ctx }}" class="ops-control" type="datetime-local" wire:model="outDeadline" min="{{ now()->format('Y-m-d\TH:i') }}" required data-testid="opsr-out-deadline">
-        @error('outsource_deadline')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
-    </div>
-    <div class="jr-field">
         <label for="outPo-{{ $ctx }}">Zoho PO Document <small>optional</small></label>
         @if($job?->zoho_po_document)
             <p class="jr-saved-file">Saved: <a href="{{ route('operations.outsource.files', [$task->task_id, 'po', 0]) }}" data-review-safe>{{ $job->zoho_po_document['name'] }}</a> <small>Attach a file only to replace it.</small></p>
@@ -54,10 +49,17 @@
         <div class="jr-uploading" wire:loading wire:target="outPrintingFile">Uploading&hellip;</div>
         @if($msg = $fileErr(['printing_file', 'outPrintingFile']))<div class="opsr-error" role="alert">{{ $msg }}</div>@endif
     </div>
-    <div class="jr-vendor" role="group" aria-labelledby="outVendorTitle-{{ $ctx }}" data-testid="opsr-out-vendor">
+    <div class="jr-vendor" role="group" aria-labelledby="outVendorTitle-{{ $ctx }}" data-testid="opsr-out-vendor"
+         x-data="{ vendors: @js((object) $vendors), fill(code) { const v = this.vendors[code.replace(/\s+/g, '').toUpperCase()]; if (v) [['outVendorName', v.name], ['outVendorPhone', v.phone], ['outVendorAddress', v.address]].forEach(([k, x]) => this.$wire.$set(k, x, false)); } }">
         <div class="jr-vendor-head">
             <h4 id="outVendorTitle-{{ $ctx }}">Printing Vendor Details <span class="opsr-req-mark">*</span></h4>
-            <p>Name, phone number and address of the external printing vendor.</p>
+            <p>A code used before fills in the vendor's name, phone number and address.</p>
+        </div>
+        <div class="jr-field">
+            <label for="outVcode-{{ $ctx }}">Vendor Code <span class="opsr-req-mark">*</span></label>
+            <input id="outVcode-{{ $ctx }}" class="ops-control" type="text" maxlength="30" wire:model="outVendorCode" list="outVendors-{{ $ctx }}" @change="fill($event.target.value)" placeholder="e.g. V-101" autocomplete="off" style="text-transform:uppercase" data-testid="opsr-out-vcode">
+            <datalist id="outVendors-{{ $ctx }}">@foreach($vendors as $code => $v)<option value="{{ $code }}">{{ $v['name'] }}</option>@endforeach</datalist>
+            @error('vendor_code')<div class="opsr-error" role="alert">{{ $message }}</div>@enderror
         </div>
         <div class="jr-field">
             <label for="outVname-{{ $ctx }}">Vendor Name <span class="opsr-req-mark">*</span></label>

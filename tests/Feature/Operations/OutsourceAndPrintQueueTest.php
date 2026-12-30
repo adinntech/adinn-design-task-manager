@@ -124,7 +124,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $form = $this->form($task)->assertSet('mediaType', 'backlit_flex')->assertSet('squareFeet', '120.5')->assertSet('designFile', 'creative:0')
             ->set('mediaType', '')->set('squareFeet', 'abc')
             ->call('confirm')
-            ->assertHasErrors(['outsourceReason', 'mediaType', 'squareFeet', 'vendorName', 'zohoUrl', 'zohoPo']);
+            ->assertHasErrors(['outsourceReason', 'mediaType', 'squareFeet', 'vendorCode', 'vendorName', 'zohoUrl', 'zohoPo']);
 
         $form->set('outsourceReason', 'not_a_reason')->set('mediaType', 'paper')->set('squareFeet', '-2')
             ->set('outsourceDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('vendorName', 'Vendor '.$this->tag)->set('zohoUrl', 'not a url')
@@ -140,7 +140,7 @@ class OutsourceAndPrintQueueTest extends TestCase
 
         $this->form($task)
             ->set('outsourceReason', 'deadline_was_short')->set('mediaType', 'vinyl')->set('squareFeet', '240.75')
-            ->set('outsourceDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('vendorName', 'PrintHub '.$this->tag)->set('vendorContact', '9000000001')->set('vendorAddress', 'Guindy, Chennai')
+            ->set('outsourceDeadline', now()->addDays(3)->format('Y-m-d\TH:i'))->set('vendorCode', 'PH-1')->set('vendorName', 'PrintHub '.$this->tag)->set('vendorContact', '9000000001')->set('vendorAddress', 'Guindy, Chennai')
             ->set('zohoPo', UploadedFile::fake()->create('PO-123.pdf', 40, 'application/pdf'))
             ->set('vendorFiles', [UploadedFile::fake()->create('quote.xlsx', 20)])
             ->call('confirm')->assertHasNoErrors()->assertRedirect(route('operations.queue', ['tab' => 'outsource']));
@@ -172,7 +172,7 @@ class OutsourceAndPrintQueueTest extends TestCase
 
         try {
             app(OutsourceDetailsService::class)->confirm($task, $this->ops, [
-                'outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'vinyl', 'square_feet' => 10, 'vendor_name' => 'X',
+                'outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'vendor_code' => 'V-101', 'media_type' => 'vinyl', 'square_feet' => 10, 'vendor_name' => 'X',
                 'zoho_url' => 'https://books.zoho.in/po/1', 'design_file' => 'creative:0',
             ]);
             $this->fail('A second outsource task was created.');
@@ -195,7 +195,7 @@ class OutsourceAndPrintQueueTest extends TestCase
             ['disk' => 'spaces', 'path' => 'p/board-v2-unreviewed.pdf', 'name' => 'board-v2-unreviewed.pdf', 'size' => 10, 'version' => 2],
         ])]);
 
-        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '50', 'vendor_name' => 'V', 'zoho_url' => 'https://books.zoho.in/po/77'];
+        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'vendor_code' => 'V-101', 'media_type' => 'backlit_flex', 'square_feet' => '50', 'vendor_name' => 'V', 'zoho_url' => 'https://books.zoho.in/po/77'];
 
         try {
             app(OutsourceDetailsService::class)->confirm($task->fresh(), $this->ops, $data + ['design_file' => 'creative:1']);
@@ -215,7 +215,7 @@ class OutsourceAndPrintQueueTest extends TestCase
         $task->update(['printing_method' => 'outsource', 'operations_status' => 'under_review']);
 
         $this->actingAs($this->ops)->get(route('operations.outsource.edit', $task->task_id))->assertNotFound();
-        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'media_type' => 'backlit_flex', 'square_feet' => '5', 'vendor_name' => 'V', 'zoho_url' => 'https://z.example/po', 'design_file' => 'creative:0'];
+        $data = ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'location_too_far', 'vendor_code' => 'V-101', 'media_type' => 'backlit_flex', 'square_feet' => '5', 'vendor_name' => 'V', 'zoho_url' => 'https://z.example/po', 'design_file' => 'creative:0'];
 
         try {
             app(OutsourceDetailsService::class)->confirm($task->fresh(), $this->ops, $data);

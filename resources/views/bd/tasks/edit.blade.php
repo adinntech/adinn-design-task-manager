@@ -152,6 +152,18 @@
                             required
                         >
                     </div>
+
+                    <div class="edit-field">
+                        <label>Campaign Start Date</label>
+                        <input
+                            class="premium-input"
+                            type="date"
+                            name="campaign_start_date"
+                            value="{{ old('campaign_start_date', $task->campaign_start_date?->format('Y-m-d')) }}"
+                            min="{{ $task->campaign_start_date?->isPast() ? $task->campaign_start_date->format('Y-m-d') : now()->format('Y-m-d') }}"
+                            @required($task->campaign_start_date)
+                        >
+                    </div>
                 </div>
             </div>
         </section>

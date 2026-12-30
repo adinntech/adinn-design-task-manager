@@ -13,6 +13,7 @@ use App\Models\OperationsReviewItem;
 use App\Models\OperationsReviewStage;
 use App\Models\User;
 use App\Services\TaskNotificationService;
+use App\Services\Printing\DeadlinePlanner;
 use App\Support\Operations\ReviewChecklist;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -1182,6 +1183,11 @@ class SubmissionReviewService
 
             if (in_array($locked->printing_method, ['in_house', 'outsource'], true)) {
                 $confirmed ??= $this->futureDeadline($deadline); // the caller's model may predate the method being set
+                if ($locked->printing_method === 'in_house') {
+                    app(DeadlinePlanner::class)->ensureOpen($locked, $confirmed); // only a date the machines can keep
+                } else {
+                    DeadlinePlanner::ensureBeforeCampaign($locked, $confirmed);
+                }
                 $previous = $locked->flex_ready_deadline_at;
 
                 if (! $previous?->equalTo($confirmed)) {

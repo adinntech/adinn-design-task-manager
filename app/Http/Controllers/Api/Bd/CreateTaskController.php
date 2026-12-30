@@ -180,6 +180,7 @@ class CreateTaskController extends Controller
                 'designer_id' => $task->designer_id,
                 'total_creatives' => $task->total_creatives,
                 'due_at' => $task->due_at?->format('Y-m-d H:i:s'),
+                'campaign_start_date' => $task->campaign_start_date?->format('Y-m-d'),
             ],
             'requirements' => array_merge($rows, $values),
             'attachments' => $attachments,

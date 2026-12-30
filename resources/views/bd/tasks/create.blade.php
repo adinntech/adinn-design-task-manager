@@ -38,6 +38,7 @@
             'mobile_number' => $draft->mobile_number,
             'priority' => $draft->priority,
             'due_at' => $draft->due_at ? \Illuminate\Support\Carbon::parse($draft->due_at)->format('Y-m-d\TH:i') : '',
+            'campaign_start_date' => $draft->campaign_start_date?->format('Y-m-d'),
             'designer_id' => $draft->designer_id,
             'total_creatives' => $draft->total_creatives,
             'dimension_rows' => $draftReq['board_details'] ?? [],
@@ -284,6 +285,7 @@
             min="{{ $minDueDate }}"
             max="{{ $maxDueDateInput }}"
         ></div>
+        <div><label class="label" for="campaignStart">Campaign Start Date *</label><input class="field" id="campaignStart" type="date" name="campaign_start_date" value="{{ $formValues['campaign_start_date'] ?? '' }}" min="{{ now()->format('Y-m-d') }}" required></div>
         <div>
             <label class="label" for="zoho_project_number">Zoho Project Number</label>
             <input class="field" id="zoho_project_number" name="zoho_project_number" type="text" maxlength="60" placeholder="ZOHO-12345" value="{{ $formValues['zoho_project_number'] ?? '' }}">

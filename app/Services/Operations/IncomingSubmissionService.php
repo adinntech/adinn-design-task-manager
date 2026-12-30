@@ -367,6 +367,7 @@ class IncomingSubmissionService
             'material' => $task->print_material,
             'sq_ft' => $task->print_sq_ft !== null ? (float) $task->print_sq_ft : null,
             'material_and_area' => $task->printMaterialAndArea(),
+            'campaign_date' => ($task->campaign_start_date ?? $task->requested_delivery_at)?->format('Y-m-d'),
             'requested_delivery_at' => $task->requested_delivery_at?->toIso8601String(),
             'requested_delivery_label' => $task->requested_delivery_at?->format('d-M-Y g:i A'),
             'submitted_at' => $task->operations_handed_over_at?->toIso8601String(),

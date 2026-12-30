@@ -89,7 +89,7 @@ class JobReviewWorkflowTest extends TestCase
 
     private function outsourceDetails(array $override = []): array
     {
-        return $override + ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'flex_size_huge', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => '12 Anna Salai, Chennai'];
+        return $override + ['outsource_deadline' => now()->addDays(3)->format('Y-m-d\TH:i'), 'outsource_reason' => 'flex_size_huge', 'vendor_code' => 'V-101', 'media_type' => 'vinyl', 'square_feet' => '80', 'zoho_url' => 'https://books.zoho.in/po/9', 'vendor_name' => 'Vendor '.$this->tag, 'vendor_contact' => '+91 98765 43210', 'vendor_address' => '12 Anna Salai, Chennai'];
     }
 
     private function outsourceFiles(): array
@@ -160,7 +160,7 @@ class JobReviewWorkflowTest extends TestCase
         }
 
         $errors = $this->errorsOf(fn () => $this->review->startReview($task, $this->ops, 'outsource', '2040-01-10T17:00',
-            $this->outsourceDetails(['outsource_reason' => 'bogus', 'media_type' => 'no_such_media', 'square_feet' => '0', 'zoho_url' => 'javascript:alert(1)', 'vendor_contact' => 'call me']), $this->outsourceFiles()));
+            $this->outsourceDetails(['outsource_reason' => 'bogus', 'vendor_code' => 'V-101', 'media_type' => 'no_such_media', 'square_feet' => '0', 'zoho_url' => 'javascript:alert(1)', 'vendor_contact' => 'call me']), $this->outsourceFiles()));
         foreach (['outsource_reason', 'media_type', 'zoho_url', 'vendor_contact'] as $key) {
             $this->assertArrayHasKey($key, $errors, $key);
         }

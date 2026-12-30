@@ -1,0 +1,221 @@
+/* Admin > Printing Module: Machines -> each machine -> its sq.ft per hour, drawn as a flow chart in the look of the Printing
+   Calendar (calendar-atelier.css): light paper sheets behind it, maroon for the first node and the speeds, white for the machines and their jobs. */
+.pm{--red:#C62828;--red-dk:#A81F1F;--ink:#1C1214;--mute:#75686B;--hair:#ECE7E6;--line:#C4B2B0;--glass:#4A181E;--rim:inset 0 0 0 1px rgba(255,255,255,.14);--ease:cubic-bezier(.2,.75,.2,1);color:var(--ink);font-family:"Mona Sans","Segoe UI",system-ui,sans-serif;font-size:13px}
+.pm :is(h1,h2,h3,input,label){font-family:inherit}
+.pm>.pm-pop{display:contents}
+.pm [x-cloak]{display:none!important}
+.pm button{font:inherit;color:inherit;cursor:pointer}
+.pm svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pm :is(button,a):focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.pm-canvas{position:relative;overflow:auto;height:calc(100dvh - 124px);min-height:360px}
+.pm-stage{position:relative;isolation:isolate;border-radius:24px;overflow:hidden;background:#F4EFED}
+.pm-bg,.pm-bg::before,.pm-bg::after{position:absolute;inset:0;transition:transform 1.1s var(--ease),opacity .6s}
+.pm-bg::before,.pm-bg::after{content:''}
+/* large sheets of paper, one over the other; they slide when a machine is opened */
+.pm-bg{background:linear-gradient(120deg,#FBF8F6,#EFE7E4)}
+.pm-bg::before{inset:-30% 36% -30% -14%;border-radius:70px;background:linear-gradient(100deg,#F8E9E6,#FBF6F4);box-shadow:26px 0 60px -8px rgba(74,24,30,.17);transform:rotate(14deg)}
+.pm-bg::after{inset:-30% 73% -30% -24%;border-radius:70px;background:linear-gradient(100deg,#EFC3BD,#F6DCD8);box-shadow:22px 0 50px -8px rgba(74,24,30,.2);transform:rotate(14deg)}
+.is-focus .pm-bg::before{transform:rotate(14deg) translateX(32%)}
+.is-focus .pm-bg::after{transform:rotate(14deg) translateX(-24%)}
+.pm-tree{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;width:max-content;transform-origin:0 0} /* placed and zoomed by fit() */
+.pm-canvas.is-fitted .pm-tree{transition:transform .45s var(--ease)}
+
+/* first node */
+.pm-root{position:relative;z-index:1;display:flex;align-items:center;gap:18px;padding:16px 30px 30px 26px;border-radius:24px;background:var(--glass);box-shadow:0 24px 36px -22px rgba(58,20,24,.7);color:#fff;animation:pmIn .5s var(--ease) both}
+.pm-root>b{font-size:66px;font-weight:750;line-height:1;letter-spacing:-.06em}
+.pm-root h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.03em;color:#fff}
+.pm-root p{margin:2px 0 0;font-size:12.5px;font-weight:500;color:rgba(255,255,255,.84)}
+.pm .pm-plus{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--red);color:#fff;transition:transform .25s var(--ease),background .2s,box-shadow .25s}
+.pm-plus svg{transition:transform .35s var(--ease)}
+.pm-plus:hover{background:#E53935;box-shadow:0 0 0 6px rgba(229,57,53,.14)}
+.pm-plus:hover svg{transform:rotate(90deg)}
+.pm-plus:active{transform:scale(.92)}
+.pm-root .pm-plus{position:absolute;left:50%;bottom:-18px;margin-left:-18px;box-shadow:0 0 0 4px rgba(255,255,255,.92)}
+.pm-root .pm-plus:hover{box-shadow:0 0 0 4px rgba(255,255,255,.92),0 0 0 10px rgba(229,57,53,.16)}
+.pm .pm-plus.is-soft{background:var(--glass);box-shadow:var(--rim);color:#fff;animation:pmPop .4s calc(var(--d) + .55s) var(--ease) both}
+.pm .pm-plus.is-soft:hover{background:#fff;color:var(--red)}
+
+/* lines: drawn once, then still */
+.pm-stem,.pm-link{display:block;width:0;border-left:1.5px solid var(--line);transform-origin:top;animation:pmDrop .3s var(--ease) both}
+.pm-stem{height:48px;animation-delay:.25s}
+.pm-link{height:30px;animation-delay:calc(var(--d) + .4s)}
+.pm-stem.is-dotted,.pm-link.is-dotted{border-left-style:dashed}
+.pm-row{display:flex;align-items:flex-start;margin:0;padding:0;list-style:none}
+.pm-col{position:relative;display:flex;flex-direction:column;align-items:center;width:262px;padding:28px 13px 0;transition:opacity .25s,transform .25s var(--ease)}
+.pm-col.is-leaving{opacity:0;transform:translateY(10px) scale(.96)}
+.pm-col::before{content:'';position:absolute;top:0;left:0;right:0;border-top:1.5px solid var(--line);transition:left .4s var(--ease),right .4s var(--ease);animation:pmFade .4s calc(var(--d) + .3s) both}
+.pm-col:first-of-type::before{left:50%}
+.pm-col:last-of-type::before{right:50%}
+.pm-col::after{content:'';position:absolute;top:0;left:50%;height:28px;margin-left:-.75px;border-left:1.5px solid var(--line);transform-origin:top;animation:pmDrop .3s calc(var(--d) + .3s) var(--ease) both}
+
+/* machine */
+.pm .pm-card{display:block;width:100%;padding:16px 18px;border:0;border-radius:18px;background:#fff;text-align:left;box-shadow:0 22px 34px -24px rgba(58,20,24,.45),0 0 0 1px rgba(58,20,24,.06);transition:transform .25s var(--ease),border-color .2s,box-shadow .25s;animation:pmIn .45s calc(var(--d) + .35s) var(--ease) backwards}
+.pm-card:hover{transform:translateY(-4px);box-shadow:0 30px 40px -24px rgba(58,20,24,.6),0 0 0 1px rgba(198,40,40,.3)}
+.pm-card strong,.pm-model{display:block;overflow-wrap:anywhere}
+.pm-card strong{font-size:16px;font-weight:700;letter-spacing:-.03em}
+.pm-model{margin-top:1px;color:var(--mute)}
+.pm-serial{display:flex;justify-content:space-between;gap:12px;margin:12px 0;padding-top:10px;border-top:1px solid var(--hair);font-size:12px}
+.pm-serial.is-next{margin-top:-6px;padding-top:0;border-top:0}
+.pm-serial small{flex:none;font-size:12px;color:var(--mute)}
+.pm-serial b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.pm-media{display:block;font-size:12px;line-height:1.6;color:#5D5154}
+.pm-media em{font-style:normal}
+.pm-media em:not(:last-of-type)::after{content:', '}
+
+/* the whole card opens the jobs, the pencil edits */
+.pm-card{position:relative}
+.pm .pm-open{display:block;width:100%;padding:0 34px 0 0;border:0;background:none;text-align:left}
+.pm-open::after{content:'';position:absolute;inset:0;border-radius:18px}
+.pm .pm-open:focus-visible{outline:0}
+.pm-open:focus-visible::after{outline:2px solid var(--red);outline-offset:3px}
+.pm .pm-edit{position:absolute;top:12px;right:12px;z-index:1;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:none;color:#a08d8d;transition:background .2s,color .2s,transform .25s var(--ease)}
+.pm-edit svg{width:15px;height:15px}
+.pm .pm-edit:hover{background:var(--red);color:#fff;transform:rotate(-8deg)}
+
+/* one machine and its jobs by status */
+.pm-scene{display:flex;flex-direction:column;align-items:center}
+.pm .pm-back{position:absolute;top:22px;left:22px;z-index:2;display:flex;align-items:center;gap:7px;height:34px;padding:0 15px 0 11px;border:0;border-radius:20px;background:var(--glass);box-shadow:var(--rim);color:#fff;font-size:12.5px;font-weight:600;transition:background .2s}
+.pm .pm-back:hover{background:#6A323A}
+.pm .pm-back:focus-visible,.pm-tree :focus-visible{outline-color:var(--red)!important}
+.pm-back svg{transition:transform .25s var(--ease)}
+.pm-back:hover svg{transform:translateX(-3px)}
+.pm .pm-card.is-top{width:262px;text-align:center;animation:none}
+.pm .pm-card.is-top:hover{transform:none}
+.pm-top-line{display:block;margin-top:9px;padding-top:9px;border-top:1px solid var(--hair);font-size:12px}
+.pm-none{max-width:300px;margin:22px 0 0;text-align:center;color:var(--mute);animation:pmIn .4s var(--ease) both}
+.pm-t-purple{--dot:#7352D0}.pm-t-orange{--dot:#E08A1E}.pm-t-teal{--dot:#12978B}.pm-t-blue{--dot:#3B78E7}.pm-t-green{--dot:#3A9A48}.pm-t-grey{--dot:#8D8285}.pm-t-maroon{--dot:#7F1D1D} /* as on the calendar */
+:is(.pm-branch,.pm-lines path){--c:color-mix(in srgb,var(--dot) 86%,#1C1214)}
+.pm svg.pm-lines{width:auto;height:58px;stroke-width:1.6}
+.pm-lines path{stroke:var(--c);stroke-dasharray:1;animation:pmDraw .55s var(--d) var(--ease) backwards}
+.pm-branches{display:flex;align-items:flex-start}
+.pm-branch{width:256px;padding:0 11px}
+.pm-branch h2{display:flex;align-items:center;gap:8px;width:max-content;margin:0;padding:6px 14px 6px 13px;border-radius:20px;background:#fff;box-shadow:0 8px 16px -10px rgba(58,20,24,.4),0 0 0 1px rgba(58,20,24,.07);color:var(--ink);font-size:12.5px;font-weight:600;letter-spacing:0;animation:pmPop .35s calc(var(--d) + .35s) var(--ease) backwards}
+.pm-branch h2::before{content:'';width:16px;height:4px;border-radius:2px;background:var(--c)}
+.pm-branch h2 b{font-weight:500;color:var(--mute)}
+.pm-branch ul{margin:0;padding:0 0 0 26px;list-style:none}
+.pm-branch li{position:relative;padding-top:10px;animation:pmIn .4s calc(var(--d) + var(--n) + .45s) var(--ease) backwards}
+.pm-branch li::before{content:'';position:absolute;left:-10px;top:0;bottom:calc((100% - 10px)/2);width:10px;border:solid color-mix(in srgb,var(--c) 60%,transparent);border-width:0 0 1.5px 1.5px;border-bottom-left-radius:10px}
+.pm-branch li:not(:first-of-type)::before{top:calc((100% - 10px)/-2 - 8px)}
+/* a job as in the calendar's panel: it stands on the line of its own progress */
+.pm .pm-job{position:relative;display:flex;gap:12px;align-items:center;width:100%;min-height:72px;padding:9px 12px 13px 11px;border:0;border-radius:14px;background:#fff;box-shadow:0 14px 24px -18px rgba(58,20,24,.45),0 0 0 1px rgba(58,20,24,.06);color:var(--ink);text-align:left;transition:transform .25s var(--ease),box-shadow .25s}
+.pm .pm-job:hover{transform:translateX(3px);box-shadow:0 18px 28px -18px rgba(58,20,24,.6),0 0 0 1px var(--c)}
+.pm-job::before,.pm-job::after{content:'';position:absolute;left:12px;right:12px;bottom:6px;height:2px;border-radius:1px;background:#ECE4E3}
+.pm-job::after{background:var(--c);transform:scaleX(var(--done,0));transform-origin:0 50%;animation:at-draw .8s calc(var(--d) + var(--n) + .7s) var(--ease) backwards}
+.pm-job time{flex:none;width:32px;text-align:center;color:var(--c)}
+.pm-job time b{display:block;font-size:25px;line-height:1;font-weight:750;letter-spacing:-.05em}
+.pm-job time span{font-size:11.5px;font-weight:500}
+.pm-job-text{min-width:0}
+.pm-job-text strong{display:-webkit-box;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pm-job-text small{display:block;margin-top:1px;font-size:11px;line-height:1.4;color:var(--mute)}
+.pm-job-text small.is-late{color:var(--red);font-weight:600}
+.pm .pm-more{display:block;margin:9px 0 0 26px;padding:3px 0;border:0;background:none;color:var(--c);font-size:12px;font-weight:600}
+.pm-more:hover{text-decoration:underline;text-underline-offset:3px}
+@keyframes pmSheet{from{transform:rotate(14deg) translateX(-60%)}}
+@keyframes pmDraw{from{stroke-dashoffset:1}}
+
+/* speed */
+.pm .pm-rate{padding:8px 20px 10px;border:0;border-radius:18px;background:var(--glass);box-shadow:var(--rim);color:#fff;text-align:center;transition:background .2s,transform .25s var(--ease);animation:pmPop .4s calc(var(--d) + .55s) var(--ease) backwards}
+.pm .pm-rate:hover{background:#6A323A;transform:translateY(-2px)}
+.pm-rate b{display:block;font-size:24px;line-height:1.15;font-weight:750;letter-spacing:-.045em}
+.pm-rate span{font-size:11.5px;color:rgba(255,255,255,.82)}
+
+/* nothing added yet */
+.pm .pm-ghost{padding:18px 28px;border:0;border-radius:18px;background:var(--glass);box-shadow:var(--rim);color:#fff;text-align:center;transition:border-color .2s,transform .25s var(--ease);animation:pmIn .45s .4s var(--ease) backwards}
+.pm .pm-ghost:hover{background:#6A323A;transform:translateY(-2px)}
+.pm-ghost strong{display:block;font-size:14px}
+.pm-ghost span{font-size:12.5px;color:rgba(255,255,255,.82)}
+
+/* editors: a paper sheet beside the white form, like the job popup */
+.pm-dialog{width:min(780px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:0;border:0;border-radius:24px;background:#fff;color:inherit;box-shadow:0 50px 100px -30px rgba(28,14,17,.75);overflow:auto}
+.pm-dialog.is-rate{width:min(700px,calc(100vw - 28px))}
+.pm-dialog[open]{animation:pmDialog .4s var(--ease)}
+.pm-dialog::backdrop{background:rgba(74,24,30,.34);backdrop-filter:blur(5px);animation:pmFade .25s}
+.pm-dialog.is-closing{opacity:0;transform:translateY(10px) scale(.98);transition:.18s}
+.pm-dialog.is-closing::backdrop{opacity:0;transition:opacity .18s}
+.pm-dialog form{display:grid;grid-template-columns:212px minmax(0,1fr)}
+.pm-side{position:relative;display:flex;flex-direction:column;min-height:250px;margin:8px;padding:18px;border-radius:16px}
+/* the side of every popup of this page: the same paper sheets as behind the chart; they slide in when it opens */
+.pm-side,.pm .gcal-pop>div>.at-pop.at-pop.at-pop{isolation:isolate;overflow:hidden;background:linear-gradient(160deg,#FBF3F1,#F1E6E3);color:#4A181E}
+:is(.pm-side,.pm .at-pop)::before,:is(.pm-side,.pm .at-pop)::after{content:'';position:absolute;z-index:-1;border-radius:34px;opacity:1;transform:rotate(14deg);animation:pmSheet .9s .1s var(--ease) backwards}
+:is(.pm-side,.pm .at-pop)::before{inset:-20% 22% -20% -50%;background:linear-gradient(100deg,#F6DCD8,#FBEDEA);box-shadow:14px 0 30px -6px rgba(74,24,30,.18)}
+:is(.pm-side,.pm .at-pop)::after{inset:-20% 74% -20% -60%;background:linear-gradient(100deg,#E9ADA6,#F2C9C3);box-shadow:12px 0 26px -6px rgba(74,24,30,.24);animation-delay:.2s}
+.pm-side p{margin:0 0 7px;font-size:12.5px;font-weight:600;color:#7A3A3F}
+.pm-side strong{font-size:23px;font-weight:750;line-height:1.12;letter-spacing:-.04em;overflow-wrap:anywhere}
+.pm-side>span{margin-top:6px;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.pm-side .is-empty{opacity:.45}
+.pm-side div{margin-top:auto;padding-top:22px}
+.pm-side b{display:block;font-size:42px;font-weight:750;line-height:1;letter-spacing:-.055em}
+.pm-side small{font-size:12.5px;font-weight:500}
+/* the calendar's job popup, only on this page */
+.pm .pm-pop.pm-pop>.gcal-pop-back{background:rgba(74,24,30,.34);backdrop-filter:blur(5px)}
+.pm .at-pop :is(em,.at-stage small){color:#6B2E34}
+.pm .at-pop .at-stage{background:#fff;box-shadow:0 14px 24px -16px rgba(58,20,24,.5),0 0 0 1px rgba(58,20,24,.06);color:var(--ink)}
+.pm .at-pop .at-stage u{background:#ECE4E3}
+.pm .at-pop .at-stage u.is-done{background:var(--dot)}
+.pm-main{display:flex;flex-direction:column;min-width:0;padding:22px 26px 22px 18px}
+.pm-main>*{animation:pmIn .45s .06s var(--ease) backwards}
+.pm-main>:nth-child(n+2){animation-delay:.12s}
+.pm-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.pm-dialog h2{margin:0;font-size:22px;font-weight:700!important;letter-spacing:-.035em}
+.pm .pm-x{display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:#F6F3F2;transition:background .2s,color .2s}
+.pm .pm-x:hover{background:var(--ink);color:#fff}
+.pm-fields{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+.pm-field{position:relative;min-width:0;padding:11px 0 6px}
+.pm-field.is-wide{grid-column:1/-1}
+.pm-field label{display:block;font-size:12px;font-weight:500;color:var(--mute);transition:color .2s}
+.pm-field:focus-within label{color:var(--red)}
+/* a field is a line: it is drawn in red from the left while the field is in use */
+.pm .pm-field>input,.pm-tags{width:100%;min-height:34px;border:0!important;border-radius:0;outline:0!important;background:none!important;box-shadow:none!important}
+.pm-field .pm-unit{position:absolute;right:0;top:36px;font-size:13px;font-weight:500;color:var(--mute);pointer-events:none}
+.pm .pm-field.has-unit>input{padding-right:40px}
+.pm-line{display:block;height:2px;margin-top:-1px;background:linear-gradient(var(--red),var(--red)) no-repeat 0 0/0 2px,linear-gradient(#DDD5D4,#DDD5D4) no-repeat 0 100%/100% 1px;transition:background-size .4s var(--ease)}
+.pm .pm-field>input{padding:0;font-size:16px!important;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+:is(.pm-field>input:focus,.pm-tags:focus-within)~.pm-line,.pm-field.has-error .pm-line{background-size:100% 2px,100% 1px}
+.pm-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 0 9px;cursor:text}
+.pm .pm-tags input{flex:1;min-width:150px;width:auto;height:28px;min-height:0;padding:0 4px;border:0;outline:0;background:none;box-shadow:none;font-size:13.5px}
+.pm-tag{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:3px 4px 3px 11px;border-radius:20px;background:#F3EFEE;color:var(--ink);font-size:12.5px;font-weight:550;overflow-wrap:anywhere;animation:pmPop .25s var(--ease)}
+.pm .pm-tag button{display:grid;flex:none;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);transition:background .2s,color .2s}
+.pm .pm-tag button:hover{background:var(--red);color:#fff}
+.pm-tag svg{width:12px;height:12px}
+.pm-suggest{display:flex;flex-wrap:wrap;gap:3px 15px;margin-top:9px}
+.pm-suggest button{padding:2px 0;border:0;background:none;font-size:12.5px;color:#5D5154;transition:color .2s}
+.pm-suggest i{margin-right:4px;font-style:normal;color:var(--red)}
+.pm-suggest button:hover{color:var(--red)}
+.pm-error{margin:6px 0 0;font-size:12px;font-weight:500;color:var(--red)}
+.pm-dialog footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:20px}
+.pm .pm-btn{height:38px;padding:0 18px;border:0;border-radius:22px;background:#F3EFEE;font-size:13px;font-weight:600;transition:background .2s,transform .15s,opacity .2s}
+.pm .pm-btn:hover{background:#E8E1E0}
+.pm .pm-btn:active{transform:scale(.97)}
+.pm .pm-btn.is-main{background:var(--red);color:#fff}
+.pm .pm-btn.is-main:hover{background:var(--red-dk)}
+.pm .pm-btn.is-remove{margin-right:auto;padding:0;background:none;color:var(--red)}
+.pm .pm-btn:disabled{opacity:.45;cursor:default}
+/* the speed: a large figure over a ruler */
+.pm-figure{display:flex;align-items:center;gap:10px;margin-top:4px}
+.pm .pm-figure input{flex:1;min-width:0;width:0;height:78px;padding:0;border:0;outline:0;background:none;box-shadow:none;text-align:center;font-size:68px!important;font-weight:750;line-height:1;letter-spacing:-.06em;color:var(--ink);caret-color:var(--red)}
+.pm .pm-figure input::placeholder{color:#D6CDCD}
+.pm .pm-figure input::selection{background:#FBDDD9;color:var(--ink)}
+.pm-figure button{display:grid;flex:none;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:#F3EFEE;transition:background .2s,color .2s,transform .15s}
+.pm .pm-figure button:hover{background:var(--red);color:#fff}
+.pm .pm-figure button:active{transform:scale(.92)}
+.pm-ruler{position:relative;margin-top:10px;border-radius:14px;background:#F6F3F2}
+.pm-ruler::after{content:'';position:absolute;top:0;left:50%;width:3px;height:36px;margin-left:-1.5px;border-radius:0 0 3px 3px;background:var(--red);pointer-events:none}
+.pm-ruler>div{overflow-x:scroll;padding:0 50%;scrollbar-width:none;cursor:grab;touch-action:pan-x;user-select:none;mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+.pm-ruler>div::-webkit-scrollbar{display:none}
+.pm-ruler>div:active{cursor:grabbing}
+.pm-ruler>div>div{position:relative;height:62px;background:repeating-linear-gradient(90deg,#8C7F81 0 1.5px,transparent 1.5px 160px) -.75px 0/100% 26px repeat-x,repeating-linear-gradient(90deg,#C6BBBB 0 1px,transparent 1px 16px) -.5px 0/100% 14px no-repeat}
+.pm-ruler span{position:absolute;top:33px;transform:translateX(-50%);font-size:12px;font-weight:550;color:#5D5154}
+
+/* calendar button, as on the Operational Team's pages */
+.pm-cal{position:fixed;right:24px;bottom:24px;z-index:40;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--red);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.28);transition:transform .3s var(--ease),background .2s,box-shadow .3s;animation:pmPop .4s .6s var(--ease) backwards}
+.pm-cal:hover{background:var(--red-dk);transform:translateY(-3px)}
+.pm .pm-cal svg{width:26px;height:26px}
+body.cal-leaving .pm-cal{transform:scale(1.25);box-shadow:0 0 0 14px rgba(198,40,40,.18)}
+
+@keyframes pmIn{from{opacity:0;transform:translateY(12px)}}
+@keyframes pmPop{from{opacity:0;transform:scale(.8)}}
+@keyframes pmDrop{from{transform:scaleY(0)}}
+@keyframes pmFade{from{opacity:0}}
+@keyframes pmDialog{from{opacity:0;transform:translateY(18px) scale(.97)}}
+@media(max-width:640px){.pm-dialog form,.pm-fields{grid-template-columns:minmax(0,1fr)}.pm-side{min-height:0}.pm-side div{padding-top:12px}.pm-side b{font-size:30px}.pm-main{padding:10px 18px 18px}.pm .pm-figure input{font-size:54px!important}.pm-cal{right:16px;bottom:16px}}
+@media(prefers-reduced-motion:reduce){.pm *,.pm *::before,.pm *::after,.pm-dialog::backdrop{animation:none!important;transition:none!important}}

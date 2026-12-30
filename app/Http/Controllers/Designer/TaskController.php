@@ -66,6 +66,7 @@ class TaskController extends BdTaskController
                 'after_or_equal:today',
                 'before_or_equal:'.$this->maximumAllowedDueDate()->format('Y-m-d H:i:s'),
             ],
+            'campaign_start_date' => $this->campaignDateRule($request),
             'bd_id' => [
                 'required',
                 Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'bd')->where('is_active', true)),
@@ -95,6 +96,7 @@ class TaskController extends BdTaskController
                 'mobile_number' => $data['mobile_number'] ?? '',
                 'priority' => $data['priority'],
                 'due_at' => $data['due_at'],
+                'campaign_start_date' => $data['campaign_start_date'] ?? null,
                 'designer_id' => auth()->id(),
                 'total_creatives' => $data['total_creatives'],
                 'status' => 'pending_bd_approval',

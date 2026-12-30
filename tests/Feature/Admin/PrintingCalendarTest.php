@@ -37,7 +37,7 @@ class PrintingCalendarTest extends TestCase
         ]);
     }
 
-    public function test_admin_sees_every_job_read_only_beside_the_sidebar(): void
+    public function test_admin_sees_every_job_read_only_in_full_screen(): void
     {
         $bd = $this->user('bd');
         $jobs = [
@@ -48,8 +48,8 @@ class PrintingCalendarTest extends TestCase
         $review = $this->job($bd, ['operations_status' => 'under_review']);
 
         $this->actingAs($this->user('admin'));
-        $page = $this->get(route('admin.printing-calendar'))->assertOk()->assertSee('id="workspaceSidebar"', false)
-            ->assertSee('data-testid="admin-nav-printing-calendar"', false)->assertDontSee('data-testid="cal-ctl"', false)->getContent();
+        $page = $this->get(route('admin.printing-calendar'))->assertOk()->assertDontSee('id="workspaceSidebar"', false)
+            ->assertSee('data-testid="cal-close"', false)->assertSee(route('admin.printing-module'), false)->assertDontSee('data-testid="cal-ctl"', false)->getContent();
         preg_match('/<script type="application\/json" x-ref="data">(.*?)<\/script>/s', $page, $m);
         $byId = collect(json_decode($m[1], true))->keyBy('task_id');
 
